@@ -120,6 +120,13 @@ SELECT pg_temp.verifier((SELECT sum(montant) FROM v_revenus) = 84100,
 SELECT pg_temp.verifier(NOT EXISTS (SELECT 1 FROM v_alertes_stock),
     'pas d''alerte : 8 en stock, seuil 3');
 
+-- V1 (sans module fournisseurs) : un réassort est un ajustement motivé
+INSERT INTO mouvements_stock (produit_id, type, quantite, stock_apres, motif, auteur_id)
+SELECT p.id, 'ajustement', 5, 13, 'Réassort V1 : 5 routeurs achetés au comptant', u.id FROM produits p, utilisateurs u;
+UPDATE produits SET stock_actuel = stock_actuel + 5 WHERE reference = 'RES-0001';
+SELECT pg_temp.verifier((SELECT stock_actuel FROM produits) = 13 AND NOT EXISTS (SELECT 1 FROM v_controle_stock),
+    'V1 : réassort par ajustement, stock 8 + 5 = 13 et cohérent');
+
 -- -----------------------------------------------------------------------------
 -- 5. Les règles métier protégées par la base
 -- -----------------------------------------------------------------------------
@@ -180,6 +187,9 @@ SELECT pg_temp.doit_echouer(
 SELECT pg_temp.doit_echouer(
     $$INSERT INTO interactions (type, contenu) VALUES ('appel', 'Appel sans destinataire')$$,
     'une interaction concerne un client ou un lead');
+SELECT pg_temp.doit_echouer(
+    $$INSERT INTO demandes_contact (nom, sujet, message, consentement) VALUES ('Anonyme', 'produit', 'Bonjour, avez-vous des onduleurs ?', true)$$,
+    'COR-04 : une demande de contact laisse un e-mail ou un téléphone');
 SELECT pg_temp.doit_echouer(
     $$UPDATE journal_audit SET action = 'x'$$,
     'le journal d''audit ne se modifie pas');

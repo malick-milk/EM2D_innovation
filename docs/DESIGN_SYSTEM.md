@@ -2,7 +2,9 @@
 
 Ce document répond au livrable de la section 8 du cahier des charges : **analyse comparative des trois palettes, recommandation**, puis les règles visuelles (couleurs, typographie, espacements, composants) que tout le site et le back-office appliquent.
 
-**Décision : palette 1 (Navy / Cream / Coral), avec des règles d'usage strictes pour le Coral.** Voir [DECISIONS.md](DECISIONS.md) (D-003).
+**Décision : Navy + tons de terre (crème, sable, terracotta).** Le Navy de la palette 1 apporte le sérieux d'une marque technologique ; les tons de terre proposés par le fondateur apportent la chaleur et l'ancrage sénégalais. Voir [DECISIONS.md](DECISIONS.md) (D-011, qui remplace D-003).
+
+![Palette retenue](assets/palette_retenue.png)
 
 ---
 
@@ -58,11 +60,34 @@ Les ratios ci-dessous ont été **calculés** (formule de luminance relative WCA
 - Mais **aucun des deux accents ne passe le seuil 4,5:1**, ni en texte, ni avec du texte blanc ou Navy dessus. Il faudrait foncer le vert (#1F7A4D → 5,3:1) et le cuivre (#9A5B26 → 5,4:1), ce qui les rend plus ternes.
 - Deux accents au lieu d'un : plus de décisions à chaque écran, risque d'incohérence pour un développeur seul.
 
-### 1.4 Recommandation
+### 1.4 Première recommandation (remplacée, voir §1.5)
 
 **Palette 1**, parce qu'elle a le meilleur contraste de base, qu'elle est la préférée du fondateur et que son seul défaut (le Coral en texte) se règle par une règle d'usage simple, sans modifier la couleur de marque.
 
 On emprunte à la palette 3 le **vert foncé #1F7A4D comme couleur sémantique « succès »** (stock disponible, paiement reçu) : il apporte un rappel discret de l'agriculture là où il a un sens.
+
+### 1.5 Proposition du fondateur et palette retenue
+
+Le fondateur a proposé une palette chaude : brun `#2B1E17`, orange `#E4572E`, sable `#E8D8C3`, crème `#FBF6EE`.
+
+| Combinaison | Ratio | Verdict |
+|---|---|---|
+| Brun sur crème | 15,01 | ✓ excellent |
+| Brun sur sable | 11,56 | ✓ excellent |
+| Texte blanc sur orange `#E4572E` | 3,68 | ✗ |
+| Orange sur crème | 3,42 | ✗ |
+| Brun sur orange | 4,38 | ✗ de justesse |
+| Sable sur crème | 1,30 | se distinguent à peine |
+
+**Lecture.** Les fonds et le texte sont excellents ; l'orange, comme le Coral, est trop clair pour porter du texte. Surtout, une palette entièrement terreuse évoque l'artisanat, le café ou la cosmétique plus que la technologie : risqué pour une boutique de routeurs et de SSD dont le cahier demande un style « Stripe, Vercel, Microsoft, Linear ».
+
+**Palette retenue : un mélange.**
+- **Navy `#0B1F3A`** reste la couleur principale (texte, en-tête, bouton principal) : le sérieux technologique.
+- **Crème `#FBF6EE`** (fondateur) remplace le Cream de la palette 1 : même contraste (15,35:1 avec le Navy), plus chaleureux.
+- **Sable `#E8D8C3`** (fondateur) pour les touches : bordures de cartes, sections, texte d'accent sur fond Navy. Il évoque la terre et l'agriculture.
+- **Terracotta `#B5401D`** : l'orange du fondateur assombri pour passer le contraste. Texte blanc dessus = 5,65:1 ✓, contre 3,68:1 pour l'orange d'origine et 2,78:1 pour le Coral.
+
+Le brun `#2B1E17` n'est pas retenu : à côté du Navy, deux couleurs très foncées se font concurrence.
 
 ---
 
@@ -72,31 +97,56 @@ On emprunte à la palette 3 le **vert foncé #1F7A4D comme couleur sémantique �
 
 | Jeton (token) | Valeur | Rôle |
 |---|---|---|
-| `navy` | `#0B1F3A` | Texte principal, boutons principaux, en-tête, pied de page |
+| `navy` | `#0B1F3A` | Texte principal, bouton principal, en-tête, pied de page |
 | `navy-800` | `#13294B` | Survol des boutons Navy |
-| `cream` | `#F8F5F0` | Fond des sections alternées, cartes produits |
-| `white` | `#FFFFFF` | Fond de page, texte sur Navy |
-| `coral` | `#FF6B6B` | Accent : bouton secondaire, badge « Nouveau », soulignement actif, illustration |
-| `coral-100` | `#FFE5E5` | Fond léger d'un badge ou d'une alerte d'information marketing |
+| `cream` | `#FBF6EE` | Fond des sections alternées, fond des fiches produits |
+| `white` | `#FFFFFF` | Fond de page, cartes, texte sur Navy et sur Terracotta |
+| `sand` | `#E8D8C3` | Bordures de cartes, bandeaux, texte d'accent **sur fond Navy uniquement** |
+| `terracotta` | `#B5401D` | Accent : **une** action mise en avant par écran (« Commander », « Demander un devis »), badge « Nouveau » |
+| `terracotta-700` | `#9A3517` | Survol des boutons Terracotta (texte blanc : 7,25:1) |
+| `terracotta-100` | `#F7E4DB` | Fond léger d'un badge Terracotta (texte Terracotta dessus : 4,60:1) |
 
 ### 2.2 Couleurs neutres et sémantiques
 
-| Jeton | Valeur | Rôle | Contraste sur blanc |
-|---|---|---|---|
-| `ink-muted` | `#5B6B80` | Texte secondaire (catégorie, date, aide) | 5,44 ✓ |
-| `border` | `#E2E8F0` | Bordures, séparateurs (décoratif) | — |
-| `success` | `#1F7A4D` | En stock, payé, livré | 5,32 ✓ |
-| `warning` | `#B45309` | Stock bas, paiement en attente | 5,02 ✓ |
-| `danger` | `#B91C1C` | Rupture, erreur, annulation | 6,47 ✓ |
+| Jeton | Valeur | Rôle | Sur blanc | Sur crème |
+|---|---|---|---|---|
+| `ink-muted` | `#5B6B80` | Texte secondaire (catégorie, date, aide) | 5,44 ✓ | 5,06 ✓ |
+| `border` | `#E2E8F0` | Séparateurs neutres (back-office) | — | — |
+| `success` | `#1F7A4D` | En stock, payé, livré | 5,32 ✓ | 4,94 ✓ |
+| `warning` | `#B45309` | Stock bas, paiement en attente | 5,02 ✓ | 4,67 ✓ |
+| `danger` | `#B91C1C` | Rupture, erreur, annulation | 6,47 ✓ | 6,01 ✓ |
 
-### 2.3 Règles d'usage (obligatoires)
+### 2.3 Tableau des combinaisons
 
-1. **Le Coral n'est jamais une couleur de texte** sur fond blanc ou Cream.
-2. **Un bouton Coral porte un texte Navy**, jamais blanc.
-3. **Les liens sont Navy et soulignés**, pas Coral.
-4. **Une seule action Coral par écran** au maximum : c'est l'accent, il perd sa force s'il est partout.
-5. **Un état n'est jamais signalé par la couleur seule** : toujours une icône ou un mot en plus (« En stock », « Rupture »). Environ 8 % des hommes ont une forme de daltonisme.
-6. Le back-office (ERP, CRM) utilise surtout Navy, blanc et neutres ; le Coral y est réservé à l'action principale d'un écran.
+| Texte ↓ / Fond → | Blanc | Crème | Sable | Navy | Terracotta |
+|---|---|---|---|---|---|
+| **Navy** | 16,52 ✓ | 15,35 ✓ | 11,83 ✓ | — | 2,92 ✗ |
+| **Blanc** | — | — | — | 16,52 ✓ | 5,65 ✓ |
+| **Sable** | — | — | — | 11,83 ✓ | — |
+| **Terracotta** | 5,65 ✓ | 5,25 ✓ | 4,05 ✗ | 2,92 ✗ | — |
+| **Gris `ink-muted`** | 5,44 ✓ | 5,06 ✓ | 3,90 ✗ | — | — |
+
+### 2.4 Règles d'usage (obligatoires)
+
+1. **Bouton Terracotta = texte blanc.** Survol en `terracotta-700`.
+2. **Jamais de Terracotta sur fond Navy** (2,92:1), ni en texte ni en bouton isolé : sur fond Navy, l'accent est le **Sable** (texte) ou un bouton **blanc à texte Navy**. Exception tolérée : un bouton Terracotta à texte blanc dans un bandeau Navy, car c'est le texte du bouton (5,65:1) qui doit être lisible.
+3. **Sur fond Sable, tout le texte est Navy** : ni gris secondaire, ni Terracotta.
+4. **Les liens sont Navy et soulignés**, jamais Terracotta (on les confondrait avec un bouton).
+5. **Une seule action Terracotta par écran** : c'est l'accent, il perd sa force s'il est partout.
+6. **Terracotta et rouge d'erreur sont proches** : le Terracotta n'est **jamais** utilisé pour un état. Une erreur est toujours en `danger` **avec une icône et un texte**.
+7. **Un état n'est jamais signalé par la couleur seule** : toujours un mot (« En stock », « Rupture »). Environ 8 % des hommes ont une forme de daltonisme.
+8. **Sable et Crème côte à côte se distinguent mal** (1,30:1) : séparer par une bordure ou par du blanc.
+9. Le back-office utilise surtout Navy, blanc et neutres ; le Terracotta y est réservé à l'action principale d'un écran.
+
+### 2.5 Répartition : la règle 60 / 30 / 10
+
+| Part de l'écran | Couleurs | Où |
+|---|---|---|
+| ~60 % | Blanc et Crème | Fonds |
+| ~30 % | Navy (et Sable en touche) | Texte, titres, en-tête, pied de page, bordures |
+| ~10 % | Terracotta | L'action principale, un badge |
+
+La retenue fait l'effet « premium ». Le caractère vient aussi de **photos produits homogènes** (fond Crème uni, même cadrage) et d'**espaces généreux** (96 px entre sections), pas de couleurs supplémentaires.
 
 ---
 
@@ -139,11 +189,11 @@ Les composants viennent de **Shadcn/UI** (cahier, section 7.1), recolorés avec 
 
 | Composant | Variantes | Règle |
 |---|---|---|
-| Bouton | `primaire` (fond Navy, texte blanc) · `accent` (fond Coral, texte Navy) · `secondaire` (bordure Navy, fond transparent) · `danger` (fond `danger`, texte blanc) | Hauteur minimale 44 px (cible tactile mobile) |
+| Bouton | `primaire` (fond Navy, texte blanc) · `accent` (fond Terracotta, texte blanc) · `secondaire` (bordure Navy, fond transparent) · `danger` (fond `danger`, texte blanc, icône) | Hauteur minimale 44 px (cible tactile mobile) |
 | Champ de saisie | normal · erreur | Libellé toujours visible au-dessus du champ ; message d'erreur sous le champ en `danger` avec icône |
-| Carte produit | — | Photo, nom, catégorie (`ink-muted`), prix, badge de disponibilité |
-| Badge | `succès` · `alerte` · `danger` · `nouveau` (Coral) | Toujours un mot, jamais une pastille seule |
-| Tableau (back-office) | — | Lignes alternées Cream, chiffres alignés à droite, en-têtes figés au défilement |
+| Carte produit | — | Fond blanc, bordure Sable, photo sur fond Crème, nom, catégorie (`ink-muted`), prix, badge de disponibilité |
+| Badge | `succès` · `alerte` · `danger` · `nouveau` (fond `terracotta-100`, texte Terracotta) | Toujours un mot, jamais une pastille seule |
+| Tableau (back-office) | — | Lignes alternées Crème, chiffres alignés à droite, en-têtes figés au défilement |
 
 ---
 
@@ -160,6 +210,6 @@ Le cahier (section 14.2) note que le ton de la marque n'est pas défini. Proposi
 
 ## 7. Mise en œuvre dans le code
 
-Les jetons sont déclarés une seule fois dans `frontend/src/app/globals.css` (bloc `@theme` de Tailwind CSS v4). Ils deviennent des classes utilisables partout : `bg-navy`, `text-ink-muted`, `bg-coral`, `border-border`…
+Les jetons sont déclarés une seule fois dans `frontend/src/app/globals.css` (bloc `@theme` de Tailwind CSS v4). Ils deviennent des classes utilisables partout : `bg-navy`, `text-ink-muted`, `bg-terracotta`, `border-sand`…
 
 **Règle :** aucune couleur en dur (`#0B1F3A`, `bg-[#...]`) dans les composants. Si une couleur manque, on l'ajoute d'abord ici, puis dans `globals.css`.

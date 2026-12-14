@@ -2,12 +2,12 @@
 
 Ce document décrit **toutes les tables de la base PostgreSQL** : ce qu'elles contiennent, comment elles sont reliées et quelles règles la base fait respecter elle-même. Il détaille la section 7.3 bis du cahier des charges.
 
-Le modèle est **vérifié, pas seulement dessiné** :
+Le modèle est **vérifié, pas seulement dessiné**. Il décrit la plateforme complète ; **la V1 n'en utilise qu'une partie** (la boutique seule, décision D-012) : voir [§12](#12-périmètre-de-la-v1--la-boutique).
 
 | Fichier | Rôle |
 |---|---|
-| [database/schema_reference.sql](database/schema_reference.sql) | Le modèle complet en SQL exécutable : 30 tables, 4 vues |
-| [database/verification.sql](database/verification.sql) | Un scénario réel (achat → vente → paiement → facture) + 20 opérations interdites qui doivent être refusées |
+| [database/schema_reference.sql](database/schema_reference.sql) | Le modèle complet en SQL exécutable : 31 tables, 4 vues |
+| [database/verification.sql](database/verification.sql) | Un scénario réel (achat → vente → paiement → facture) + 21 opérations interdites qui doivent être refusées |
 
 ```bash
 docker compose exec -T db psql -U em2d -c "CREATE DATABASE em2d_reference"
@@ -21,9 +21,9 @@ docker compose exec -T db psql -U em2d -d em2d_reference -v ON_ERROR_STOP=1 < do
 docker compose exec -T db psql -U em2d -d em2d_reference -v ON_ERROR_STOP=1 < docs/database/verification.sql
 ```
 
-Résultat attendu : 6 lignes « OK vérifié », 20 lignes « OK refusé », puis « Vérification terminée ».
+Résultat attendu : 7 lignes « OK vérifié », 21 lignes « OK refusé », puis « Vérification terminée ».
 
-> **Important.** `schema_reference.sql` sert de plan et de test. La base de l'application, elle, sera créée **par les migrations Alembic**, module par module, au fil des étapes 1 à 5 (règle de l'ARCHITECTURE §4). Chaque migration doit être fidèle à ce document. Si un besoin change, on modifie d'abord ce document et le script de référence, puis on écrit la migration.
+> **Important.** `schema_reference.sql` sert de plan et de test. La base de l'application, elle, sera créée **par les migrations Alembic**, module par module, au fil des étapes de la V1 puis de la V2 (règle de l'ARCHITECTURE §4). Chaque migration doit être fidèle à ce document. Si un besoin change, on modifie d'abord ce document et le script de référence, puis on écrit la migration.
 
 ---
 
@@ -48,7 +48,7 @@ Résultat attendu : 6 lignes « OK vérifié », 20 lignes « OK refusé », pui
 
 ## 2. Vue d'ensemble
 
-Le modèle compte **30 tables** réparties en 7 domaines. Le schéma ci-dessous montre les relations principales (une flèche `||--o{` se lit « un … pour zéro ou plusieurs … »).
+Le modèle compte **31 tables** réparties en 7 domaines. Le schéma ci-dessous montre les relations principales (une flèche `||--o{` se lit « un … pour zéro ou plusieurs … »).
 
 ```mermaid
 erDiagram
@@ -76,14 +76,14 @@ erDiagram
 
 | Domaine | Tables | Module backend | Étape |
 |---|---|---|---|
-| Sécurité | `roles`, `utilisateurs`, `journal_audit` | `auth` | 2 |
-| Catalogue | `categories`, `produits`, `images_produits`, `services` | `catalogue` | 1 |
-| Fournisseurs et stock | `fournisseurs`, `produits_fournisseurs`, `bons_commande_fournisseur`, `lignes_bon_commande`, `mouvements_stock` | `erp` | 2 |
-| Ventes | `zones_livraison`, `devis`, `lignes_devis`, `commandes`, `lignes_commande`, `paiements`, `livraisons`, `factures` | `commandes` | 2-3 |
-| CRM | `clients`, `etapes_pipeline`, `leads`, `interactions`, `relances` | `crm` | 1 (contact), 4 |
-| Finances | `categories_depenses`, `depenses`, `revenus_divers` | `erp` | 2 |
-| Services | `interventions` | `services` | phase 2 |
-| Outils | `sequences_documents` | `core` | 2 |
+| Sécurité | `roles`, `utilisateurs`, `journal_audit` | `auth` | V1 |
+| Catalogue | `categories`, `produits`, `images_produits`, `services` | `catalogue` | V1 (sauf `services`) |
+| Fournisseurs et stock | `fournisseurs`, `produits_fournisseurs`, `bons_commande_fournisseur`, `lignes_bon_commande`, `mouvements_stock` | `erp` | V1 : `mouvements_stock` seul |
+| Ventes | `zones_livraison`, `devis`, `lignes_devis`, `commandes`, `lignes_commande`, `paiements`, `livraisons`, `factures` | `commandes` | V1 sauf devis et factures |
+| Clients et CRM | `clients`, `demandes_contact`, `etapes_pipeline`, `leads`, `interactions`, `relances` | `clients` (V1), `crm` (V2) | V1 : clients, demandes de contact |
+| Finances | `categories_depenses`, `depenses`, `revenus_divers` | `erp` | V2 |
+| Services | `interventions` | `services` | V2 |
+| Outils | `sequences_documents` | `core` | V1 (numéros de commande) |
 
 Les entités `Revenu` et `Rôle` du cahier sont traitées ainsi : les revenus sont une **vue** (`v_revenus`, section 9) plutôt qu'une table, pour ne jamais saisir deux fois une vente ; `Rôle` est la table `roles`. `Devis` et `ZoneLivraison` ont été ajoutés : ils sont exigés par ECO-06, ECO-09 et ERP-11 mais absents de la liste 7.3 bis.
 
@@ -130,6 +130,9 @@ Un client existe **une seule fois**, qu'il commande en ligne, soit saisi par un 
 
 > **Pourquoi un format de téléphone imposé ?** « 77 123 45 67 », « 771234567 » et « +221 77 123 45 67 » sont le même numéro. Sans normalisation, l'unicité ne sert à rien. Le backend convertit toute saisie au format `+221…` avant d'enregistrer.
 
+### `demandes_contact` (COR-04)
+Le formulaire de contact du site. En V1, sans CRM, c'est une simple boîte de réception traitée depuis le back-office : statut `nouvelle` → `traitee` → `archivee`. Un e-mail ou un téléphone est obligatoire, ainsi que le consentement à être recontacté (6.4). En V2, chaque demande sera convertie en lead.
+
 ### `etapes_pipeline` — configurables (CRM-02)
 Les étapes du pipeline commercial sont des **données**, pas du code : on peut en ajouter sans développeur. Exemple de départ : Nouveau → Qualifié → Devis envoyé → Négociation → Gagné / Perdu. `est_gagnee` implique `est_finale`.
 
@@ -170,7 +173,7 @@ Le chemin du fichier, pas l'image elle-même (les images vivront sur le disque o
 ### `services` (ERP-12)
 Conseil, maintenance, réseau, agriculture, IA. Code `SRV-0001`, unité (heure, jour, forfait, mois), tarif HT. Un service n'a **pas de stock**.
 
-> **Agriculture : deux métiers séparés** (cahier 14.2). Une *semence* ou une *pompe* est un **produit** de la catégorie Agriculture. Une *installation de capteurs avec suivi* est un **service** du domaine `agriculture`. Les données des capteurs (étape 7) auront leurs propres tables.
+> **Agriculture : deux métiers séparés** (cahier 14.2). Une *semence* ou une *pompe* est un **produit** de la catégorie Agriculture. Une *installation de capteurs avec suivi* est un **service** du domaine `agriculture`. Les données des capteurs (V2) auront leurs propres tables.
 
 ---
 
@@ -276,13 +279,13 @@ Les ventes sont déjà dans `paiements`. Pour ne rien saisir deux fois, `v_reven
 | `v_ventes_mensuelles` | ANA-01, ERP-08 | Nombre de commandes, CA HT et marge brute par mois |
 | `v_controle_stock` | ANA-06 | Contrôle : doit rester vide |
 
-Les tableaux de bord plus riches (par catégorie, par commercial, prévisions) seront calculés en Python avec pandas à l'étape 5, à partir des mêmes tables.
+Les tableaux de bord plus riches (par catégorie, par commercial, prévisions) seront calculés en Python avec pandas en V2, à partir des mêmes tables.
 
 ---
 
 ## 10. Ce que vérifie `verification.sql`
 
-Scénario joué : réception de 10 routeurs achetés 26 000 FCFA, puis vente de 2 routeurs à 35 000 FCFA HT livrés à Dakar, payés par Wave, facturés.
+Scénario joué : réception de 10 routeurs achetés 26 000 FCFA, puis vente de 2 routeurs à 35 000 FCFA HT livrés à Dakar, payés par Wave, facturés ; enfin un réassort de 5 routeurs saisi comme en V1 (ajustement motivé, sans fournisseur).
 
 | Vérifié (calcul manuel = résultat de la base) | Attendu |
 |---|---|
@@ -292,6 +295,7 @@ Scénario joué : réception de 10 routeurs achetés 26 000 FCFA, puis vente de 
 | Marge brute | 2 × (35 000 − 26 000) = **18 000** |
 | Revenus encaissés | 70 000 + 12 600 TVA + 1 500 livraison = **84 100** |
 | Alertes de stock | aucune (8 > seuil 3) |
+| Réassort V1 par ajustement | 8 + 5 = **13**, toujours cohérent |
 
 | Refusé par la base | Règle |
 |---|---|
@@ -305,6 +309,7 @@ Scénario joué : réception de 10 routeurs achetés 26 000 FCFA, puis vente de 
 | Même transaction Wave enregistrée deux fois ; moyen de paiement inconnu | ECO-05 |
 | Référence produit mal formée ; 1,5 routeur vendu | Catalogue |
 | Interaction sans client ni lead ; modification du journal d'audit | CRM-04, sécurité |
+| Demande de contact sans e-mail ni téléphone | COR-04 |
 
 ---
 
@@ -323,4 +328,49 @@ Elles viennent du cahier (section 14.1) ou de la construction du modèle. Le mod
 | Mentions légales obligatoires sur facture au Sénégal (14.1-5) | NINEA client + `client_snapshot` | Ajouter les champs manquants au snapshot |
 | Durée de conservation des données (6.4) | `anonymise_le` prévu | Tâche planifiée d'anonymisation |
 
-Les tables des **agents IA** (journaux de conversation, actions proposées en attente de validation humaine, IA-02) seront conçues à l'étape 6 : `journal_audit.acteur = 'agent_ia'` est déjà prévu.
+Les tables des **agents IA** (journaux de conversation, actions proposées en attente de validation humaine, IA-02) seront conçues en V2 : `journal_audit.acteur = 'agent_ia'` est déjà prévu.
+
+---
+
+## 12. Périmètre de la V1 : la boutique
+
+Décision D-012 : la V1 permet **seulement d'acheter des produits**. Elle utilise 15 des 31 tables. Les autres sont conçues et vérifiées ; elles seront créées par les migrations de la V2 **sans modifier les données de la V1**.
+
+| Table | V1 | Usage en V1 |
+|---|---|---|
+| `roles` | ✓ | Deux rôles actifs : `administrateur` et `client` |
+| `utilisateurs` | ✓ | Comptes de l'administrateur et des clients |
+| `journal_audit` | ✓ | Changements de prix, de stock, de statut de commande |
+| `clients` | ✓ | Créé ou retrouvé à la commande, avec ou sans compte (ECO-04) |
+| `demandes_contact` | ✓ | Formulaire de contact |
+| `categories` | ✓ | Informatique, Réseaux, Bureautique, Agriculture |
+| `produits` | ✓ | Catalogue et stock |
+| `images_produits` | ✓ | Photos |
+| `mouvements_stock` | ✓ | Types utilisés : `stock_initial`, `ajustement` (réassort, inventaire), `sortie_vente`, `retour_client` |
+| `zones_livraison` | ✓ | Frais et délais |
+| `commandes` | ✓ | — |
+| `lignes_commande` | ✓ | Produits uniquement |
+| `paiements` | ✓ | À la livraison, Wave, Orange Money |
+| `livraisons` | ✓ | Suivi (ECO-07) |
+| `sequences_documents` | ✓ | Numéros `CMD-2026-000001` |
+| `fournisseurs`, `produits_fournisseurs`, `bons_commande_fournisseur`, `lignes_bon_commande` | V2 | Réassort saisi en ajustement de stock en attendant |
+| `devis`, `lignes_devis`, `factures` | V2 | Le client reçoit un récapitulatif de commande **[À VALIDER : facture dès la V1 pour les entreprises ?]** |
+| `services`, `interventions` | V2 | — |
+| `etapes_pipeline`, `leads`, `interactions`, `relances` | V2 | Les demandes de contact seront reprises en leads |
+| `categories_depenses`, `depenses`, `revenus_divers` | V2 | — |
+
+### Colonnes ajoutées seulement en V2
+
+Une table de la V1 ne peut pas pointer vers une table qui n'existe pas encore. Trois colonnes du modèle complet seront donc **ajoutées par une migration V2** (simple `ADD COLUMN`, sans risque pour les données) :
+
+| Colonne | Pointe vers | En V1 |
+|---|---|---|
+| `commandes.devis_id` | `devis` | Absente |
+| `lignes_commande.service_id` | `services` | Absente ; `produit_id` est obligatoire, la contrainte `lignes_commande_un_article` sera ajoutée en V2 |
+| `mouvements_stock.ligne_bon_commande_id` | `lignes_bon_commande` | Absente ; la contrainte `mouvements_achat_lie` sera ajoutée en V2 |
+
+Plus tard, `demandes_contact.lead_id` sera ajoutée de la même façon pour relier une demande au lead créé.
+
+### Les vues en V1
+
+`v_alertes_stock` et `v_controle_stock` sont utiles dès la V1 (back-office). `v_ventes_mensuelles` aussi, pour un premier chiffre d'affaires. `v_revenus` attend la V2 (elle utilise `revenus_divers`).

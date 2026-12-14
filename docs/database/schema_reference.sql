@@ -116,6 +116,25 @@ CREATE INDEX journal_audit_entite_idx ON journal_audit (entite, entite_id);
 CREATE INDEX journal_audit_date_idx ON journal_audit (cree_le);
 CREATE TRIGGER journal_audit_ajout_seul BEFORE UPDATE OR DELETE ON journal_audit FOR EACH ROW EXECUTE FUNCTION interdire_modification();
 
+-- Formulaire de contact du site (COR-04). V1 : simple boîte de réception.
+-- V2 : chaque demande sera convertie en lead (colonne lead_id ajoutée avec le CRM).
+CREATE TABLE demandes_contact (
+    id                  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nom                 text NOT NULL,
+    email               text,
+    telephone           text,
+    sujet               text NOT NULL CHECK (sujet IN ('produit', 'commande', 'entreprise', 'autre')),
+    message             text NOT NULL CHECK (length(message) BETWEEN 10 AND 5000),
+    consentement        boolean NOT NULL,                  -- accepte d'être recontacté (6.4)
+    statut              text NOT NULL DEFAULT 'nouvelle' CHECK (statut IN ('nouvelle', 'traitee', 'archivee')),
+    traitee_par_id      bigint REFERENCES utilisateurs (id),
+    traitee_le          timestamptz,
+    cree_le             timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT demandes_contact_moyen CHECK (email IS NOT NULL OR telephone IS NOT NULL),
+    CONSTRAINT demandes_contact_consentement CHECK (consentement)
+);
+CREATE INDEX demandes_contact_nouvelles_idx ON demandes_contact (cree_le) WHERE statut = 'nouvelle';
+
 -- Étapes configurables du pipeline commercial (CRM-02)
 CREATE TABLE etapes_pipeline (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

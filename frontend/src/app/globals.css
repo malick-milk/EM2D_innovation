@@ -7,12 +7,15 @@
  * Règle : aucune couleur en dur dans les composants.
  */
 @theme {
-  /* Marque (palette 1) */
+  /* Marque : Navy (sérieux, technologie) + tons de terre (chaleur, Sénégal, agriculture)
+     Décision D-011, contrastes dans DESIGN_SYSTEM.md §2 */
   --color-navy: #0b1f3a;
   --color-navy-800: #13294b;
-  --color-cream: #f8f5f0;
-  --color-coral: #ff6b6b;
-  --color-coral-100: #ffe5e5;
+  --color-cream: #fbf6ee;
+  --color-sand: #e8d8c3;
+  --color-terracotta: #b5401d;
+  --color-terracotta-700: #9a3517;
+  --color-terracotta-100: #f7e4db;
 
   /* Neutres et sémantiques (contrastes vérifiés, voir DESIGN_SYSTEM.md §2.2) */
   --color-ink-muted: #5b6b80;

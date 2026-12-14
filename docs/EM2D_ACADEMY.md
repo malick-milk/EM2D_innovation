@@ -181,11 +181,11 @@ Dans `frontend/src/app/globals.css` :
 ```css
 @theme {
   --color-navy: #0b1f3a;
-  --color-coral: #ff6b6b;
+  --color-terracotta: #b5401d;
 }
 ```
 
-Tailwind transforme chaque `--color-xxx` en classes : `bg-navy`, `text-navy`, `border-coral`… Les composants n'écrivent jamais une couleur en hexadécimal : si la marque change de Navy un jour, on modifie **une** ligne.
+Tailwind transforme chaque `--color-xxx` en classes : `bg-navy`, `text-navy`, `bg-terracotta`… Les composants n'écrivent jamais une couleur en hexadécimal : si la marque change de Navy un jour, on modifie **une** ligne.
 
 ---
 

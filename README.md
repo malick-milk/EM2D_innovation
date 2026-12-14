@@ -2,7 +2,7 @@
 
 Plateforme numérique sénégalaise réunissant la boutique en ligne (informatique, réseaux, bureautique, agriculture), un ERP, un CRM, l'analyse de données et, à terme, des agents IA.
 
-> **État : étape 0 (socle technique).** Les quatre services démarrent ensemble et la page d'accueil affiche leur état. Prochaine étape : site corporate + catalogue produits.
+> **État : étape 0 (socle technique).** Les quatre services démarrent ensemble et la page d'accueil affiche leur état. Prochaine étape : catalogue produits. **La V1 est la boutique seule** (décision D-012) : ERP, CRM et services viendront en V2.
 
 ## Démarrage rapide
 
@@ -65,13 +65,23 @@ Détail : [ARCHITECTURE.md §2.1](docs/ARCHITECTURE.md#21-organisation-du-dépô
 
 ## Planification
 
+### V1 : la boutique (décision D-012)
+
 | Étape | Contenu | Résultat utilisable |
 |---|---|---|
-| 0 | Cahier des charges, palette, architecture, modèle de données, squelette Docker | Dépôt prêt, décisions tracées |
-| 1 | Site corporate + catalogue produits | Vitrine en ligne |
-| 2 | ERP minimal : produits, fournisseurs, stock, ventes | Gestion quotidienne possible |
-| 3 | Commandes en ligne, paiements, livraisons | Boutique opérationnelle |
-| 4 | CRM, liaison avec ERP et boutique | Suivi client complet |
-| 5 | Analytics et reporting | Pilotage par la donnée |
-| 6 | Agents IA | Automatisation assistée |
-| 7 | Services avancés : réseau, agriculture intelligente | Offres sectorielles |
+| 0 ✓ | Palette, architecture, modèle de données, squelette Docker | Dépôt prêt, décisions tracées |
+| 1 | Connexion administrateur, catalogue (catégories, produits, photos, stock), recherche et filtres, pages vitrine et formulaire de contact | Vitrine en ligne, catalogue géré depuis le back-office |
+| 2 | Panier, commande avec ou sans compte, fiche client unique, zones et frais de livraison | Les clients peuvent commander |
+| 3 | Paiement à la livraison puis Wave / Orange Money, suivi de commande, traitement des commandes dans le back-office | Boutique opérationnelle |
+| 4 | Mise en production : nom de domaine, HTTPS, sauvegardes testées | **V1 en ligne** |
+
+### V2 et suite
+
+| Contenu | Résultat |
+|---|---|
+| ERP : fournisseurs, achats, factures et devis, dépenses, KPI | Gestion complète |
+| CRM : leads, interactions, relances, pipeline | Suivi commercial |
+| Services : maintenance, réseaux, interventions | Offres de services |
+| Analytics et reporting | Pilotage par la donnée |
+| Agents IA | Automatisation assistée |
+| Agriculture intelligente | Offres sectorielles |

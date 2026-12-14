@@ -15,7 +15,7 @@ flowchart LR
     F -->|"http://backend:8000"| B[backend<br/>FastAPI]
     B --> DB[(db<br/>PostgreSQL 17)]
     B --> R[(redis<br/>Redis 7)]
-    B -.->|étape 6| IA[agents IA]
+    B -.->|V2| IA[agents IA]
 ```
 
 | Service | Rôle | Port sur ton PC |
@@ -24,7 +24,7 @@ flowchart LR
 | `backend` | Toute la logique métier : catalogue, stock, commandes, CRM, KPI. Expose une API REST. | 8000 |
 | `db` | Base de données unique, source de vérité. | 5432 |
 | `redis` | Cache (pages catalogue, sessions) puis files de tâches (e-mails, rapports). | non exposé |
-| `agents` | Agents IA (étape 6), désactivés pour l'instant. | — |
+| `agents` | Agents IA (V2), désactivés pour l'instant. | — |
 
 Tout démarre avec une seule commande (critère d'acceptation n°1) :
 
@@ -73,11 +73,16 @@ em2d_innovation/
 │   │   │   └── events.py       # bus d'événements entre modules
 │   │   └── modules/
 │   │       ├── systeme/        # santé de la plateforme (étape 0)
-│   │       ├── catalogue/      # produits, catégories (étape 1)
-│   │       ├── erp/            # fournisseurs, stock, achats, ventes (étape 2)
-│   │       ├── commandes/      # panier, commande, paiement, livraison (étape 3)
-│   │       ├── crm/            # leads, clients, interactions (étape 4)
-│   │       └── analytics/      # KPI, tableaux de bord (étape 5)
+│   │       ├── auth/           # connexion, rôles, journal d'audit (étape 1)
+│   │       ├── catalogue/      # catégories, produits, photos, stock (étape 1)
+│   │       ├── contact/        # formulaire de contact (étape 1)
+│   │       ├── clients/        # fiche client unique (étape 2)
+│   │       ├── commandes/      # panier, commande, paiement, livraison (étapes 2-3)
+│   │       │   --- V2 ---
+│   │       ├── erp/            # fournisseurs, achats, factures, dépenses
+│   │       ├── crm/            # leads, interactions, relances
+│   │       ├── services/       # interventions
+│   │       └── analytics/      # KPI, tableaux de bord
 │   └── tests/
 ├── frontend/
 │   ├── Dockerfile
@@ -147,12 +152,15 @@ Le module `commandes` ne connaît ni l'ERP ni le CRM : il annonce un fait. Pour 
 
 Événements prévus (liste à compléter au fil des étapes) :
 
-| Événement | Publié par | Écouté par |
-|---|---|---|
-| `commande.validee` | commandes | erp (stock, revenu), crm (client) |
-| `commande.livree` | commandes | crm (historique) |
-| `achat.receptionne` | erp | erp (stock), analytics |
-| `contact.recu` | site corporate | crm (création de lead, COR-04) |
+| Événement | Publié par | Écouté par | Version |
+|---|---|---|---|
+| `commande.confirmee` | commandes | catalogue (sortie de stock, ECO-10) | V1 |
+| `commande.livree` | commandes | — (prêt pour le CRM) | V1 |
+| `commande.confirmee` | commandes | erp (revenu), crm (historique client) | V2 : nouveaux abonnés, sans toucher au module commandes |
+| `achat.receptionne` | erp | catalogue (entrée de stock) | V2 |
+| `contact.recu` | contact | crm (création de lead, COR-04) | V2 |
+
+Les abonnés V2 s'ajoutent au même événement : c'est tout l'intérêt du bus.
 
 ---
 
@@ -163,7 +171,7 @@ Le module `commandes` ne connaît ni l'ERP ni le CRM : il annonce un fait. Pour 
 - **Argent :** type `NUMERIC(14, 2)` en base, `Decimal` en Python, jamais de `float` (décision D-005).
 - **Dates :** stockées en UTC (`timestamptz`). Le Sénégal est en UTC+0 toute l'année, mais la règle évite les surprises si un jour des utilisateurs sont ailleurs.
 - **Pas de suppression physique des mouvements** (ANA-06) : un mouvement de stock erroné est corrigé par un mouvement d'ajustement, pas effacé.
-- **Agriculture :** deux notions à ne pas mélanger (cahier, section 14.2) : les *produits agricoles vendus* (une catégorie du catalogue) et les *solutions d'agriculture intelligente* (services, données capteurs, étape 7).
+- **Agriculture :** deux notions à ne pas mélanger (cahier, section 14.2) : les *produits agricoles vendus* (une catégorie du catalogue) et les *solutions d'agriculture intelligente* (services, données capteurs, V2).
 - **Évolution du schéma :** uniquement par migrations Alembic, appliquées automatiquement au démarrage du backend.
 
 Entités principales (cahier, section 7.3 bis) : Utilisateur, Rôle, Client, Lead, Interaction, Relance, Produit, Catégorie, Fournisseur, MouvementStock, BonDeCommandeFournisseur, Commande, LigneDeCommande, Paiement, Livraison, Facture, Dépense, Service, Intervention. Le modèle détaillé (colonnes, relations, contraintes) est dans [DATABASE.md](DATABASE.md), avec un script SQL de référence vérifié.
@@ -210,11 +218,13 @@ La documentation complète est générée automatiquement sur `/docs` (format Op
 | Erreurs sans fuite d'informations | `/api/sante` ne renvoie jamais le détail technique d'une panne | 0 ✓ |
 | Validation des entrées | Schémas Pydantic sur chaque route | 1 |
 | Protection contre les injections SQL | Requêtes SQLAlchemy paramétrées, jamais de SQL construit avec des f-strings | 1 |
-| Mots de passe hachés | Argon2 | 2 |
-| Authentification JWT avec expiration et renouvellement | Jeton d'accès court (15 min) + jeton de renouvellement (7 jours) en cookie `httpOnly` | 2 |
-| Contrôle d'accès par rôle | Dépendance FastAPI `exiger_role("gestionnaire")` sur chaque route du back-office ; matrice rôle × action dans `SECURITY_GUIDE.md` | 2 |
-| Journal d'audit | Table `journal_audit` (qui, quoi, quand, avant/après) | 2 |
-| HTTPS en production | Reverse proxy (Caddy ou Nginx) avec certificat Let's Encrypt | déploiement |
+| Mots de passe hachés | Argon2 | 1 |
+| Authentification JWT avec expiration et renouvellement | Jeton d'accès court (15 min) + jeton de renouvellement (7 jours) en cookie `httpOnly` | 1 |
+| Contrôle d'accès par rôle | Dépendance FastAPI `exiger_role("administrateur")` sur chaque route du back-office. V1 : deux rôles (`administrateur`, `client`) ; matrice complète dans `SECURITY_GUIDE.md` en V2 | 1 |
+| Journal d'audit | Table `journal_audit` (qui, quoi, quand, avant/après) | 1 |
+| Protection anti-abus du formulaire de contact et de la commande sans compte | Limitation du nombre de requêtes par adresse IP (Redis) | 2 |
+| HTTPS en production | Reverse proxy (Caddy ou Nginx) avec certificat Let's Encrypt | 4 |
+| Sauvegardes quotidiennes et restauration testée | `pg_dump` planifié | 4 |
 
 ---
 

@@ -21,7 +21,7 @@ export default function Accueil() {
     <main className="flex flex-1 flex-col">
       <section className="bg-navy text-white">
         <div className="mx-auto max-w-[1200px] px-6 py-24">
-          <p className="text-sm font-semibold tracking-wide text-coral uppercase">
+          <p className="text-sm font-semibold tracking-wide text-sand uppercase">
             Étape 0 · socle technique
           </p>
           <h1 className="mt-4 max-w-2xl text-3xl font-bold sm:text-4xl">
@@ -34,7 +34,7 @@ export default function Accueil() {
           <div className="mt-8 flex flex-wrap gap-3">
             <a
               href="http://localhost:8000/docs"
-              className="inline-flex min-h-11 items-center rounded-lg bg-coral px-5 font-semibold text-navy"
+              className="inline-flex min-h-11 items-center rounded-lg bg-terracotta px-5 font-semibold text-white hover:bg-terracotta-700"
             >
               Documentation de l&apos;API
             </a>
@@ -45,7 +45,7 @@ export default function Accueil() {
       <section className="bg-cream">
         <div className="mx-auto grid max-w-[1200px] gap-6 px-6 py-16 sm:grid-cols-2 lg:grid-cols-4">
           {DOMAINES.map((d) => (
-            <article key={d.titre} className="rounded-xl border border-border bg-white p-6">
+            <article key={d.titre} className="rounded-xl border border-sand bg-white p-6">
               <h2 className="text-lg font-semibold">{d.titre}</h2>
               <p className="mt-2 text-ink-muted">{d.texte}</p>
             </article>

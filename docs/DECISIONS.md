@@ -12,7 +12,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 |---|---|---|---|
 | D-001 | Monolithe modulaire | 2026-12-14 | Acceptée |
 | D-002 | Docker Compose avec valeurs par défaut | 2026-12-14 | Acceptée |
-| D-003 | Palette 1 (Navy / Cream / Coral) | 2026-12-14 | Proposée, à valider |
+| D-003 | Palette 1 (Navy / Cream / Coral) | 2026-12-14 | Remplacée par D-011 |
 | D-004 | Bus d'événements synchrone | 2026-12-14 | Acceptée |
 | D-005 | Decimal et NUMERIC pour l'argent | 2026-12-14 | Acceptée |
 | D-006 | Routes FastAPI synchrones par défaut | 2026-12-14 | Acceptée |
@@ -20,6 +20,8 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-008 | Next.js 16 avec Cache Components | 2026-12-14 | Acceptée |
 | D-009 | Listes de valeurs en `text` + `CHECK` | 2026-12-14 | Acceptée |
 | D-010 | Le stock est la somme des mouvements | 2026-12-14 | Acceptée |
+| D-011 | Palette Navy + tons de terre | 2026-12-14 | Acceptée |
+| D-012 | Périmètre V1 : la boutique seule | 2026-12-14 | Acceptée |
 
 ---
 
@@ -46,6 +48,8 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 
 ## D-003 — Palette 1 (Navy / Cream / Coral)
 
+> **Remplacée par D-011.**
+
 **Contexte.** Le cahier (section 8) propose trois palettes et demande une analyse avant tout développement.
 
 **Décision.** Palette 1, avec des règles d'usage : Coral jamais en texte sur fond clair, texte Navy sur les boutons Coral, vert `#1F7A4D` comme couleur de succès. Analyse chiffrée dans [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) §1.
@@ -55,7 +59,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 - − Le Coral seul échoue au contraste (2,8:1) : les règles d'usage doivent être respectées à chaque écran.
 - − Aucune couleur n'évoque l'agriculture : à compenser par la photographie.
 
-**À valider** par le fondateur.
+**Statut :** non validée ; le fondateur a proposé une autre palette (voir D-011).
 
 ## D-004 — Bus d'événements synchrone
 
@@ -129,3 +133,37 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 - + Historique complet et inaltérable ; stock à n'importe quelle date passée ; correction par ajustement motivé.
 - + Affichage rapide grâce à la copie ; `CHECK (stock_actuel >= 0)` empêche de vendre ce qu'on n'a pas.
 - − Deux informations à garder alignées : seul le service ERP a le droit de modifier le stock, et un test vérifie `v_controle_stock`.
+
+## D-011 — Palette Navy + tons de terre
+
+> Remplace D-003.
+
+**Contexte.** Le fondateur a proposé une palette chaude (brun `#2B1E17`, orange `#E4572E`, sable `#E8D8C3`, crème `#FBF6EE`). Les fonds et le texte sont excellents, mais l'orange échoue au contraste (texte blanc dessus : 3,68:1), et une palette entièrement terreuse éloigne la marque de l'univers technologique demandé par le cahier (section 8).
+
+**Décision.** Garder le **Navy `#0B1F3A`** comme couleur principale, adopter le **crème `#FBF6EE`** et le **sable `#E8D8C3`** du fondateur, et remplacer le Coral par un **terracotta `#B5401D`** (l'orange du fondateur, assombri). Validé par le fondateur. Détails et règles : [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) §1.5 et §2.
+
+**Conséquences.**
+- + L'accent passe enfin le contraste avec un texte blanc (5,65:1, contre 2,78:1 pour le Coral) : boutons d'accent lisibles.
+- + Sérieux technologique (Navy) et ancrage sénégalais, agricole (tons de terre).
+- − Le terracotta est illisible sur le Navy (2,92:1) : sur fond Navy, l'accent est le sable.
+- − Le terracotta est proche du rouge d'erreur : il n'est jamais utilisé pour un état, et les erreurs ont toujours une icône.
+
+## D-012 — Périmètre V1 : la boutique seule
+
+**Contexte.** Le cahier prévoit boutique, ERP, CRM, services, analytics et agents IA. Le risque n°1 du cahier est un « périmètre trop large pour une seule personne ». Le fondateur a tranché : la V1 doit **seulement permettre d'acheter des produits**.
+
+**Décision.** La V1 contient :
+- une **vitrine** minimale (accueil, présentation, contact) ;
+- le **catalogue** (catégories, fiches produits, recherche et filtres) ;
+- le **panier**, la **commande** avec ou sans compte, le **paiement** (à la livraison, Wave, Orange Money), la **livraison** par zones et le **suivi de commande** ;
+- un **stock simple** : une quantité par produit, saisie par l'administrateur, décrémentée automatiquement à chaque commande ;
+- un **back-office minimal** : gérer produits, catégories, stock, zones de livraison et traiter les commandes.
+
+Sont reportés en **V2** : fournisseurs et achats, factures et devis, dépenses et revenus, CRM (leads, interactions, relances, pipeline), services et interventions, tableaux de bord analytics, agents IA. Le détail table par table est dans [DATABASE.md](DATABASE.md) §12.
+
+**Conséquences.**
+- + Une boutique utilisable beaucoup plus tôt, avec de vrais clients pour guider la suite.
+- + Le modèle de données complet est déjà conçu et vérifié : la V2 ajoute des tables sans modifier celles de la V1.
+- − Sans fournisseurs, le réassort se saisit comme un « ajustement » de stock avec un motif, au lieu d'une réception de bon de commande.
+- − Sans CRM, le formulaire de contact enregistre les demandes dans une table simple (`demandes_contact`), qui sera reprise en leads en V2.
+- − Sans module de facturation, le client reçoit un **récapitulatif de commande**, pas une facture. **[À VALIDER]** : les clients entreprises exigeront souvent une facture ; si c'est le cas dès le départ, la table `factures` devra entrer dans la V1.
