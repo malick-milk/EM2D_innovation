@@ -166,7 +166,7 @@ Le module `commandes` ne connaît ni l'ERP ni le CRM : il annonce un fait. Pour 
 - **Agriculture :** deux notions à ne pas mélanger (cahier, section 14.2) : les *produits agricoles vendus* (une catégorie du catalogue) et les *solutions d'agriculture intelligente* (services, données capteurs, étape 7).
 - **Évolution du schéma :** uniquement par migrations Alembic, appliquées automatiquement au démarrage du backend.
 
-Entités principales (cahier, section 7.3 bis) : Utilisateur, Rôle, Client, Lead, Interaction, Relance, Produit, Catégorie, Fournisseur, MouvementStock, BonDeCommandeFournisseur, Commande, LigneDeCommande, Paiement, Livraison, Facture, Dépense, Service, Intervention. Le modèle détaillé (colonnes, relations, contraintes) sera dans `DATABASE.md`.
+Entités principales (cahier, section 7.3 bis) : Utilisateur, Rôle, Client, Lead, Interaction, Relance, Produit, Catégorie, Fournisseur, MouvementStock, BonDeCommandeFournisseur, Commande, LigneDeCommande, Paiement, Livraison, Facture, Dépense, Service, Intervention. Le modèle détaillé (colonnes, relations, contraintes) est dans [DATABASE.md](DATABASE.md), avec un script SQL de référence vérifié.
 
 ---
 

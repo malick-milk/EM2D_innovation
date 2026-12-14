@@ -18,6 +18,8 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-006 | Routes FastAPI synchrones par défaut | 2026-12-14 | Acceptée |
 | D-007 | Conteneur backend non-root, UID 1000 | 2026-12-14 | Acceptée |
 | D-008 | Next.js 16 avec Cache Components | 2026-12-14 | Acceptée |
+| D-009 | Listes de valeurs en `text` + `CHECK` | 2026-12-14 | Acceptée |
+| D-010 | Le stock est la somme des mouvements | 2026-12-14 | Acceptée |
 
 ---
 
@@ -105,3 +107,25 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 **Conséquences.**
 - + Pages publiques très rapides (exigence 6.1 : moins de 3 s sur mobile) : la structure s'affiche tout de suite, les données arrivent ensuite.
 - − Différent de la plupart des tutoriels en ligne (écrits pour Next.js 13-15). Référence : la documentation livrée avec Next.js dans `frontend/node_modules/next/dist/docs/`.
+
+## D-009 — Listes de valeurs en `text` + `CHECK`
+
+**Contexte.** Beaucoup de colonnes n'acceptent qu'une liste fermée de valeurs (statut de commande, moyen de paiement). PostgreSQL propose un type `ENUM`, ou une colonne `text` avec une contrainte `CHECK (statut IN (...))`.
+
+**Décision.** `text` + `CHECK`.
+
+**Conséquences.**
+- + Ajouter ou retirer une valeur = remplacer la contrainte dans une migration Alembic, simplement. Modifier un `ENUM` est plus contraignant (on ne peut pas retirer une valeur).
+- + Côté Python, les valeurs sont décrites par une `StrEnum` (ROADMAP_PYTHON §4.4) : l'éditeur les propose, et Pydantic les valide.
+- − La liste est écrite à deux endroits (Python et base) ; une migration doit les garder alignées.
+
+## D-010 — Le stock est la somme des mouvements
+
+**Contexte.** ERP-05 (mouvements tracés) et ANA-06 (aucune suppression physique). Il faut pouvoir expliquer chaque unité en stock, et afficher le stock rapidement sur la boutique.
+
+**Décision.** La table `mouvements_stock` est en ajout seul (déclencheur qui interdit UPDATE et DELETE) et fait foi. `produits.stock_actuel` en est une copie, mise à jour par le service ERP dans la même transaction, avec un verrou sur la ligne du produit. La vue `v_controle_stock` détecte tout écart. Détails : [DATABASE.md](DATABASE.md) §7.
+
+**Conséquences.**
+- + Historique complet et inaltérable ; stock à n'importe quelle date passée ; correction par ajustement motivé.
+- + Affichage rapide grâce à la copie ; `CHECK (stock_actuel >= 0)` empêche de vendre ce qu'on n'a pas.
+- − Deux informations à garder alignées : seul le service ERP a le droit de modifier le stock, et un test vérifie `v_controle_stock`.

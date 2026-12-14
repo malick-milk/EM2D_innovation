@@ -1,0 +1,326 @@
+# Modèle de données — EM2D Innovation
+
+Ce document décrit **toutes les tables de la base PostgreSQL** : ce qu'elles contiennent, comment elles sont reliées et quelles règles la base fait respecter elle-même. Il détaille la section 7.3 bis du cahier des charges.
+
+Le modèle est **vérifié, pas seulement dessiné** :
+
+| Fichier | Rôle |
+|---|---|
+| [database/schema_reference.sql](database/schema_reference.sql) | Le modèle complet en SQL exécutable : 30 tables, 4 vues |
+| [database/verification.sql](database/verification.sql) | Un scénario réel (achat → vente → paiement → facture) + 20 opérations interdites qui doivent être refusées |
+
+```bash
+docker compose exec -T db psql -U em2d -c "CREATE DATABASE em2d_reference"
+```
+
+```bash
+docker compose exec -T db psql -U em2d -d em2d_reference -v ON_ERROR_STOP=1 < docs/database/schema_reference.sql
+```
+
+```bash
+docker compose exec -T db psql -U em2d -d em2d_reference -v ON_ERROR_STOP=1 < docs/database/verification.sql
+```
+
+Résultat attendu : 6 lignes « OK vérifié », 20 lignes « OK refusé », puis « Vérification terminée ».
+
+> **Important.** `schema_reference.sql` sert de plan et de test. La base de l'application, elle, sera créée **par les migrations Alembic**, module par module, au fil des étapes 1 à 5 (règle de l'ARCHITECTURE §4). Chaque migration doit être fidèle à ce document. Si un besoin change, on modifie d'abord ce document et le script de référence, puis on écrit la migration.
+
+---
+
+## 1. Conventions
+
+| Règle | Exemple | Pourquoi |
+|---|---|---|
+| Tables en français, au pluriel, `snake_case` | `lignes_commande` | Cohérent avec l'API (`/api/commandes`) |
+| Clé primaire `id bigint GENERATED ALWAYS AS IDENTITY` | — | Standard SQL moderne ; `bigint` ne sera jamais à court de numéros |
+| Clé étrangère `<entite>_id` | `client_id` | Lisible : on sait tout de suite vers quelle table elle pointe |
+| Montants en `numeric(14, 2)` | `prix_vente_ht` | Calcul exact (décision D-005) ; jusqu'à 999 milliards FCFA |
+| Taux en `numeric(5, 2)` | `taux_tva = 18.00` | Pourcentage avec 2 décimales |
+| Dates d'événements en `timestamptz` | `cree_le` | Stockées en UTC, sans ambiguïté |
+| Dates « calendrier » en `date` | `date_depense` | Pas d'heure utile |
+| Listes fermées en `text` + `CHECK` | `statut IN ('en_attente', ...)` | Plus simple à faire évoluer avec Alembic qu'un type `ENUM` PostgreSQL (décision D-009) |
+| `cree_le` / `modifie_le` sur les tables modifiables | — | `modifie_le` est mis à jour par un déclencheur, impossible de l'oublier |
+| Référentiels archivés, jamais supprimés | `produits.actif = false` | Un produit vendu l'an dernier doit rester dans l'historique |
+| Montants HT dans les lignes, TTC calculé | `total_ttc = sous_total_ht + total_tva + frais_livraison` | Vérifié par un `CHECK` |
+| Numéros de documents lisibles et continus | `FAC-2026-000001` | Obligation de facturation (ERP-11) |
+
+---
+
+## 2. Vue d'ensemble
+
+Le modèle compte **30 tables** réparties en 7 domaines. Le schéma ci-dessous montre les relations principales (une flèche `||--o{` se lit « un … pour zéro ou plusieurs … »).
+
+```mermaid
+erDiagram
+    CLIENTS ||--o{ COMMANDES : passe
+    CLIENTS ||--o{ DEVIS : recoit
+    CLIENTS ||--o| UTILISATEURS : "compte en ligne"
+    CLIENTS ||--o{ INTERACTIONS : historique
+    LEADS }o--o| CLIENTS : "devient"
+    COMMANDES ||--|{ LIGNES_COMMANDE : contient
+    COMMANDES ||--o{ PAIEMENTS : "est réglée par"
+    COMMANDES ||--o| LIVRAISONS : "est livrée par"
+    COMMANDES ||--o{ FACTURES : "donne lieu à"
+    DEVIS ||--o| COMMANDES : "devient"
+    LIGNES_COMMANDE }o--o| PRODUITS : "vend"
+    LIGNES_COMMANDE }o--o| SERVICES : "vend"
+    PRODUITS }o--|| CATEGORIES : "appartient à"
+    PRODUITS ||--o{ MOUVEMENTS_STOCK : "historique du stock"
+    PRODUITS ||--o{ PRODUITS_FOURNISSEURS : "acheté chez"
+    FOURNISSEURS ||--o{ PRODUITS_FOURNISSEURS : fournit
+    FOURNISSEURS ||--o{ BONS_COMMANDE_FOURNISSEUR : recoit
+    BONS_COMMANDE_FOURNISSEUR ||--|{ LIGNES_BON_COMMANDE : contient
+    LIGNES_BON_COMMANDE ||--o{ MOUVEMENTS_STOCK : "entrée en stock"
+    LIGNES_COMMANDE ||--o{ MOUVEMENTS_STOCK : "sortie de stock"
+```
+
+| Domaine | Tables | Module backend | Étape |
+|---|---|---|---|
+| Sécurité | `roles`, `utilisateurs`, `journal_audit` | `auth` | 2 |
+| Catalogue | `categories`, `produits`, `images_produits`, `services` | `catalogue` | 1 |
+| Fournisseurs et stock | `fournisseurs`, `produits_fournisseurs`, `bons_commande_fournisseur`, `lignes_bon_commande`, `mouvements_stock` | `erp` | 2 |
+| Ventes | `zones_livraison`, `devis`, `lignes_devis`, `commandes`, `lignes_commande`, `paiements`, `livraisons`, `factures` | `commandes` | 2-3 |
+| CRM | `clients`, `etapes_pipeline`, `leads`, `interactions`, `relances` | `crm` | 1 (contact), 4 |
+| Finances | `categories_depenses`, `depenses`, `revenus_divers` | `erp` | 2 |
+| Services | `interventions` | `services` | phase 2 |
+| Outils | `sequences_documents` | `core` | 2 |
+
+Les entités `Revenu` et `Rôle` du cahier sont traitées ainsi : les revenus sont une **vue** (`v_revenus`, section 9) plutôt qu'une table, pour ne jamais saisir deux fois une vente ; `Rôle` est la table `roles`. `Devis` et `ZoneLivraison` ont été ajoutés : ils sont exigés par ECO-06, ECO-09 et ERP-11 mais absents de la liste 7.3 bis.
+
+---
+
+## 3. Sécurité
+
+### `roles`
+Les cinq rôles de la section 6.7 du cahier : `administrateur`, `gestionnaire`, `commercial`, `comptable`, `client`.
+
+### `utilisateurs`
+Toute personne qui se connecte : équipe interne et clients ayant un compte.
+
+| Colonne | Type | Règle |
+|---|---|---|
+| `email` | text | Unique, sans tenir compte des majuscules |
+| `mot_de_passe_hash` | text | Hachage Argon2, **jamais** le mot de passe |
+| `role_id` | → `roles` | Un rôle par utilisateur en V1 |
+| `client_id` | → `clients` | Rempli seulement pour un compte client ; unique |
+| `actif` | boolean | Désactiver plutôt que supprimer |
+
+**Choix V1 :** un seul rôle par utilisateur. Si le fondateur a besoin d'être à la fois commercial et comptable, il garde le rôle `administrateur`. Une table `utilisateurs_roles` pourra remplacer la colonne plus tard si une même personne doit cumuler deux rôles limités.
+
+### `journal_audit` — ajout seul
+Qui a fait quoi, quand, avec l'état avant/après (en JSON). `acteur` distingue un humain, le système et un agent IA (exigence IA-03). **Un déclencheur interdit toute modification ou suppression.**
+
+---
+
+## 4. Clients et CRM
+
+### `clients` — l'identité unique (CRM-06)
+Un client existe **une seule fois**, qu'il commande en ligne, soit saisi par un commercial ou vienne d'un lead converti.
+
+| Colonne | Règle |
+|---|---|
+| `type_client` | `particulier` ou `entreprise` |
+| `raison_sociale`, `ninea` | Obligatoire (raison sociale) pour une entreprise ; NINEA = identifiant fiscal sénégalais |
+| `email` | **Unique**, sans tenir compte des majuscules |
+| `telephone` | **Unique**, format international obligatoire (`+221771234567`) |
+| `consentement_marketing`, `consentement_le` | Protection des données (6.4) : on ne relance pas un client qui n'a pas accepté |
+| `anonymise_le` | Droit à l'effacement : on remplace les données personnelles, on garde les commandes pour la comptabilité |
+
+**Comment éviter les doublons à la commande en ligne :** le service cherche d'abord un client avec le même e-mail ou le même téléphone. S'il existe, la commande lui est rattachée ; sinon, il est créé. L'index unique est le **filet de sécurité** si le code oublie de chercher.
+
+> **Pourquoi un format de téléphone imposé ?** « 77 123 45 67 », « 771234567 » et « +221 77 123 45 67 » sont le même numéro. Sans normalisation, l'unicité ne sert à rien. Le backend convertit toute saisie au format `+221…` avant d'enregistrer.
+
+### `etapes_pipeline` — configurables (CRM-02)
+Les étapes du pipeline commercial sont des **données**, pas du code : on peut en ajouter sans développeur. Exemple de départ : Nouveau → Qualifié → Devis envoyé → Négociation → Gagné / Perdu. `est_gagnee` implique `est_finale`.
+
+### `leads`
+Un contact qui n'a pas encore acheté. `source` (CRM-01) : site, recommandation, réseaux sociaux, salon, téléphone, autre. Quand il devient client : `client_id` et `converti_le` sont remplis **ensemble** (contrainte `leads_conversion_coherente`). Le délai de conversion (ANA-03) est `converti_le - cree_le`.
+
+### `interactions` (CRM-04) et `relances` (CRM-05)
+Rattachées à **un client OU un lead, jamais aucun, jamais les deux** (`num_nonnulls(client_id, lead_id) = 1`). Une relance marquée `faite` a obligatoirement une date `faite_le`, et peut pointer vers l'interaction qui l'a réalisée.
+
+---
+
+## 5. Catalogue
+
+### `categories` — arborescence
+`parent_id` permet des sous-catégories : Réseaux → Routeurs. `slug` sert dans l'URL (`/boutique/reseaux/routeurs`) et n'accepte que minuscules, chiffres et tirets.
+
+Catégories de départ (ECO-02) : Informatique, Réseaux, Bureautique, Agriculture.
+
+### `produits`
+
+| Colonne | Type | Règle |
+|---|---|---|
+| `reference` | text | Unique, format `ABC-0000` (`INF-0001`, `RES-0042`) |
+| `prix_achat_ref` | numeric | Dernier prix d'achat connu ; sert à estimer la marge |
+| `prix_vente_ht` | numeric | Prix public hors taxes |
+| `taux_tva` | numeric | 18 % par défaut **[À VALIDER, ECO-08]**, modifiable par produit (exonérations) |
+| `stock_actuel` | integer | **Jamais négatif** (`CHECK`). Copie du total des mouvements (section 7) |
+| `seuil_alerte` | integer | Alerte quand le stock passe sous ce seuil (ERP-10) |
+| `suivi_numero_serie` | boolean | Prévu pour le matériel informatique **[À VALIDER, question 14.1-4]** |
+| `publie` | boolean | Visible sur la boutique |
+| `actif` | boolean | `false` = archivé |
+
+Un index de **recherche plein texte en français** (`to_tsvector('french', ...)`) couvre nom, marque et description (ECO-03) : « routeurs » trouve « routeur ».
+
+### `images_produits`
+Le chemin du fichier, pas l'image elle-même (les images vivront sur le disque ou un stockage objet). `texte_alternatif` est obligatoire (accessibilité, 6.8).
+
+### `services` (ERP-12)
+Conseil, maintenance, réseau, agriculture, IA. Code `SRV-0001`, unité (heure, jour, forfait, mois), tarif HT. Un service n'a **pas de stock**.
+
+> **Agriculture : deux métiers séparés** (cahier 14.2). Une *semence* ou une *pompe* est un **produit** de la catégorie Agriculture. Une *installation de capteurs avec suivi* est un **service** du domaine `agriculture`. Les données des capteurs (étape 7) auront leurs propres tables.
+
+---
+
+## 6. Fournisseurs et achats
+
+### `fournisseurs` et `produits_fournisseurs` (ERP-02)
+Un produit peut être acheté chez plusieurs fournisseurs, à des prix et délais différents : c'est une relation **plusieurs-à-plusieurs**, d'où la table de liaison `produits_fournisseurs` (clé primaire composée `produit_id + fournisseur_id`). Un index garantit **au plus un fournisseur principal** par produit.
+
+### `bons_commande_fournisseur` et `lignes_bon_commande` (ERP-03)
+Statuts : brouillon → envoyé → partiellement reçu → reçu (ou annulé). Chaque ligne suit `quantite_commandee` et `quantite_recue`, avec la règle `quantite_recue <= quantite_commandee`. Chaque réception crée un mouvement de stock `entree_achat` lié à la ligne.
+
+---
+
+## 7. Stock : les mouvements font foi
+
+C'est la partie la plus importante du modèle.
+
+**Principe :** on n'écrit jamais « le stock vaut 8 ». On écrit **ce qui s'est passé** : « +10 reçus le 2 décembre », « −2 vendus le 14 décembre ». Le stock est la **somme des mouvements**.
+
+### `mouvements_stock` — ajout seul (ERP-05, ANA-06)
+
+| Colonne | Règle |
+|---|---|
+| `type` | `stock_initial`, `entree_achat`, `sortie_vente`, `retour_client`, `retour_fournisseur`, `ajustement` |
+| `quantite` | Positive = entrée, négative = sortie, jamais 0. Le signe doit correspondre au type |
+| `stock_apres` | Stock du produit juste après ce mouvement (lecture rapide de l'historique) |
+| `motif` | **Obligatoire** |
+| `auteur_id` | Qui ; `NULL` = automatique (commande en ligne) |
+| `ligne_commande_id` | **Obligatoire** pour une `sortie_vente` |
+| `ligne_bon_commande_id` | **Obligatoire** pour une `entree_achat` |
+
+**Un déclencheur interdit UPDATE et DELETE.** Une erreur de saisie se corrige par un mouvement `ajustement` avec un motif. Résultat : on peut toujours expliquer d'où vient chaque unité.
+
+### Et `produits.stock_actuel` ?
+Recalculer la somme de tous les mouvements à chaque affichage du catalogue serait lent. On garde donc une **copie** du total dans `produits.stock_actuel`, mise à jour par le service ERP **dans la même transaction** que l'ajout du mouvement.
+
+La vue `v_controle_stock` vérifie que la copie et la somme sont égales : elle doit **toujours être vide**. Elle sera lancée par un test automatique et par une tâche planifiée.
+
+### Vendre le dernier article deux fois ?
+Deux clients valident en même temps une commande pour le dernier routeur. Le service ERP verrouille la ligne du produit (`SELECT ... FOR UPDATE`) avant de décrémenter : le second attend, voit le stock à 0 et reçoit « Stock insuffisant ». Et si le code oubliait le verrou, le `CHECK (stock_actuel >= 0)` refuserait quand même la seconde vente.
+
+---
+
+## 8. Ventes
+
+### `zones_livraison` (ECO-06)
+Nom, frais, seuil de gratuité éventuel, délai. Exemple : Dakar 1 500 FCFA, offerte dès 100 000 FCFA.
+
+### `devis` et `lignes_devis` (ECO-09, ERP-11)
+Statuts : brouillon → envoyé → accepté / refusé / expiré. Un devis accepté devient une commande (`commandes.devis_id`, unique). Une ligne de devis peut être un produit, un service ou une ligne libre.
+
+### `commandes`
+
+| Colonne | Règle |
+|---|---|
+| `canal` | `site` (boutique) ou `interne` (saisie par l'équipe, ERP-04) |
+| `statut` | en_attente → confirmée → préparée → expédiée → livrée (ou annulée) |
+| `statut_paiement` | non_payé, partiel, payé, remboursé |
+| `sous_total_ht`, `total_tva`, `frais_livraison`, `total_ttc` | `total_ttc = sous_total_ht + total_tva + frais_livraison` (`CHECK`) |
+| `zone_livraison_id` | Obligatoire pour une commande du site |
+| `confirmee_le` | Moment où le stock est décrémenté (ECO-10) ; sert de date pour le chiffre d'affaires |
+
+Les transitions de statut autorisées sont vérifiées par le service (voir ROADMAP_PYTHON §4.4), pas par la base.
+
+### `lignes_commande` — une photo du moment de la vente
+Une ligne **copie** le libellé, le prix de vente, le **coût d'achat** et le taux de TVA au moment de la vente. Si le prix du routeur change demain, la commande d'hier ne change pas, et la marge (ERP-08) reste exacte.
+
+Une ligne vend un produit **ou** un service. La quantité est décimale (1,5 h de maintenance), mais **entière pour un produit** (`CHECK`).
+
+### `paiements` (ECO-05)
+Plusieurs paiements par commande possibles (acompte + solde). Moyens : espèces à la livraison, Wave, Orange Money, carte, virement, chèque **[À VALIDER]**. `reference_externe` (identifiant de transaction Wave / Orange Money) est **unique** : si l'opérateur notifie deux fois le même paiement, il n'est enregistré qu'une fois.
+
+### `livraisons`
+Une livraison par commande, avec ses dates (préparée, expédiée, livrée) pour le suivi client (ECO-07).
+
+### `factures` — ajout seul (ERP-11)
+- Numéro continu, sans trou, par année : `FAC-2026-000001`. Il est attribué par la table `sequences_documents`, verrouillée pendant l'attribution pour que deux factures simultanées n'obtiennent jamais le même numéro.
+- **Une facture émise ne se modifie ni ne se supprime** (déclencheur). Pour l'annuler, on émet un **avoir** (`type_facture = 'avoir'`) qui référence la facture d'origine.
+- `client_snapshot` copie le nom, l'adresse et le NINEA du client au moment de l'émission : si le client déménage, l'ancienne facture reste juste.
+- Une seule facture par commande.
+
+> **Erreur trouvée grâce au script de vérification.** La première version oubliait `frais_livraison` dans les factures : la règle `total_ttc = sous_total_ht + total_tva` refusait la facture de 84 100 FCFA (70 000 + 12 600 + 1 500 de livraison). C'est exactement pour ça qu'on teste un modèle avant de coder. **[À VALIDER]** : la livraison est-elle soumise à la TVA ? Le modèle la traite pour l'instant comme un montant sans TVA.
+
+### `interventions` (phases 2 et 3 des services)
+Planning des techniciens, compte rendu. Une intervention est facturée par une **commande interne** contenant une ligne de service : ventes, factures et KPI passent ainsi tous par le même chemin.
+
+---
+
+## 9. Finances et vues d'analyse
+
+### `depenses` (ERP-06)
+Catégorie, montant, date, moyen de paiement, **pièce justificative** (chemin du fichier). Peut être liée à un fournisseur ou au règlement d'un bon de commande.
+
+### `revenus_divers` et la vue `v_revenus` (ERP-07)
+Les ventes sont déjà dans `paiements`. Pour ne rien saisir deux fois, `v_revenus` **assemble** les paiements réussis et les revenus hors ventes (`revenus_divers` : subvention, apport…).
+
+### Les vues
+
+| Vue | Exigence | Contenu |
+|---|---|---|
+| `v_revenus` | ERP-07 | Tous les encaissements |
+| `v_alertes_stock` | ERP-10 | Produits actifs sous le seuil, niveau `rupture` ou `stock_bas` |
+| `v_ventes_mensuelles` | ANA-01, ERP-08 | Nombre de commandes, CA HT et marge brute par mois |
+| `v_controle_stock` | ANA-06 | Contrôle : doit rester vide |
+
+Les tableaux de bord plus riches (par catégorie, par commercial, prévisions) seront calculés en Python avec pandas à l'étape 5, à partir des mêmes tables.
+
+---
+
+## 10. Ce que vérifie `verification.sql`
+
+Scénario joué : réception de 10 routeurs achetés 26 000 FCFA, puis vente de 2 routeurs à 35 000 FCFA HT livrés à Dakar, payés par Wave, facturés.
+
+| Vérifié (calcul manuel = résultat de la base) | Attendu |
+|---|---|
+| Stock du routeur | 10 − 2 = **8** |
+| Cohérence stock / mouvements | `v_controle_stock` vide |
+| CA HT du mois | **70 000** |
+| Marge brute | 2 × (35 000 − 26 000) = **18 000** |
+| Revenus encaissés | 70 000 + 12 600 TVA + 1 500 livraison = **84 100** |
+| Alertes de stock | aucune (8 > seuil 3) |
+
+| Refusé par la base | Règle |
+|---|---|
+| Client avec un e-mail existant (même en majuscules), ou un téléphone existant | CRM-06 |
+| Client sans aucun moyen de contact ; téléphone mal formaté ; entreprise sans raison sociale | Qualité des données |
+| Stock négatif | Stock |
+| Modifier ou supprimer un mouvement de stock | ANA-06 |
+| Entrée d'achat négative ; sortie de vente sans ligne de commande | ERP-05 |
+| Modifier ou supprimer une facture ; deux factures pour une commande | ERP-11 |
+| Total TTC incohérent | Facturation |
+| Même transaction Wave enregistrée deux fois ; moyen de paiement inconnu | ECO-05 |
+| Référence produit mal formée ; 1,5 routeur vendu | Catalogue |
+| Interaction sans client ni lead ; modification du journal d'audit | CRM-04, sécurité |
+
+---
+
+## 11. Questions ouvertes
+
+Elles viennent du cahier (section 14.1) ou de la construction du modèle. Le modèle est conçu pour que chaque réponse se traduise par une migration simple.
+
+| Question | Choix actuel du modèle | Si la réponse change |
+|---|---|---|
+| Taux de TVA et exonérations (ECO-08) | 18 % par défaut, modifiable par produit et service | Rien à changer dans la structure |
+| La livraison est-elle soumise à la TVA ? | Non (montant sans TVA) | Ajouter `tva_livraison` aux commandes et factures |
+| Numéros de série pour le matériel (14.1-4) | Colonne `suivi_numero_serie`, pas encore de table | Ajouter `numeros_serie` (produit, numéro, mouvement d'entrée, ligne de vente) |
+| Plusieurs lieux de stockage (14.1-4) | Un seul lieu | Ajouter `entrepots` et `entrepot_id` aux mouvements ; le stock devient par produit et par entrepôt |
+| Moyens de paiement réels (14.1-3) | Liste du `CHECK` | Modifier la liste |
+| Un utilisateur avec plusieurs rôles limités | Un rôle par utilisateur | Table de liaison `utilisateurs_roles` |
+| Mentions légales obligatoires sur facture au Sénégal (14.1-5) | NINEA client + `client_snapshot` | Ajouter les champs manquants au snapshot |
+| Durée de conservation des données (6.4) | `anonymise_le` prévu | Tâche planifiée d'anonymisation |
+
+Les tables des **agents IA** (journaux de conversation, actions proposées en attente de validation humaine, IA-02) seront conçues à l'étape 6 : `journal_audit.acteur = 'agent_ia'` est déjà prévu.

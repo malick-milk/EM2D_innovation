@@ -42,6 +42,7 @@ Tests : `docker compose exec backend pytest`
 | Document | Contenu |
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Services, organisation du code, modules, événements, conventions d'API |
+| [DATABASE.md](docs/DATABASE.md) | Modèle de données : 30 tables, règles protégées par la base, script de vérification |
 | [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Analyse des palettes, couleurs, typographie, composants |
 | [DECISIONS.md](docs/DECISIONS.md) | Les choix importants et leurs raisons |
 | [EM2D_ACADEMY.md](docs/EM2D_ACADEMY.md) | Leçons pédagogiques, étape par étape |
