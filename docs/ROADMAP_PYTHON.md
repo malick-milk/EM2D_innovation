@@ -1327,3 +1327,4 @@ Quand c'est fait, tu auras manipulé : variables, conditions, boucles, listes, d
 |---|---|---|
 | 2026-12-14 | Création du document, niveaux 1 à 8 | Étape 0 : préparation |
 | 2026-12-14 | `pydantic-settings`, `functools.lru_cache`, `typing.Annotated`, `collections.defaultdict` | Étape 0 : configuration, injection de dépendances, bus d'événements. Expliqués dans EM2D_ACADEMY.md, leçon 0 |
+| 2026-12-14 | `re.findall`, `collections.Counter` (`most_common`), déballage d’une expression génératrice (`r, g, b = (... for ...)`) | Analyse de la palette de LDLC (fréquence des couleurs, contraste WCAG). Expliqués dans EM2D_ACADEMY.md, section 0.6 bis |
