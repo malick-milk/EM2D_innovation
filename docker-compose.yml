@@ -52,6 +52,9 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-em2d}:${POSTGRES_PASSWORD:-em2d_dev}@db:5432/${POSTGRES_DB:-em2d}
       REDIS_URL: redis://redis:6379/0
       CORS_ORIGINES: '["http://localhost:3000"]'
+      # Clé de signature des jetons de connexion. En production : clé longue et
+      # aléatoire dans .env (l'API refuse de démarrer avec la valeur de développement).
+      JWT_CLE: ${JWT_CLE:-cle-de-developpement-a-ne-jamais-utiliser-en-production}
     volumes:
       - ./backend:/app        # le code de ton PC est vu par le conteneur : rechargement à chaud
     ports:

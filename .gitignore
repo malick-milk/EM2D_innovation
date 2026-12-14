@@ -27,3 +27,6 @@ Thumbs.db
 catalogue.json
 catalogue.csv
 rapport_*.xlsx
+
+# Photos produits envoyées en développement (stockées sur le disque, pas dans Git)
+backend/media/

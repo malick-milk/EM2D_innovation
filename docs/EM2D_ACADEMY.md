@@ -8,6 +8,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | Leçon | Étape | Sujet |
 |---|---|---|
 | [0](#leçon-0--le-socle-technique) | 0 | Docker, configuration, trajet d'une requête, injection de dépendances, Server Components |
+| [1](#leçon-1--connexion-catalogue-et-vitrine) | 1 | Modèles SQLAlchemy, schémas Pydantic, mots de passe et JWT, migration écrite à la main, recherche plein texte, tests sur une vraie base, Server Actions, cache de Next.js |
 
 ---
 
@@ -261,12 +262,286 @@ def version(settings: Annotated[Settings, Depends(get_settings)]) -> InfoVersion
 ```
 
 ```python
-# backend/tests/test_systeme.py
+# backend/tests/test_systeme.py  (ajouter : from app.core.config import get_settings)
 def test_version(client):
     reponse = client.get("/api/version")
     assert reponse.status_code == 200
-    assert reponse.json()["version"] == "0.1.0"
+    assert reponse.json()["version"] == get_settings().app_version  # 0.2.0 depuis l'étape 1
 ```
 
 Lancer les tests : `docker compose exec backend pytest`.
 </details>
+
+---
+
+# Leçon 1 — Connexion, catalogue et vitrine
+
+**Ce qui a été construit :**
+- **la vitrine** : accueil, boutique avec recherche et filtres par catégorie, fiche produit, formulaire de contact ;
+- **le back-office** (`/admin`) : connexion, produits et photos, messages reçus, comptes de l'équipe ;
+- **l'API** : trois nouveaux modules, `auth`, `catalogue` et `contact`, avec 70 tests.
+
+**Avant de commencer :**
+
+```bash
+docker compose up --build
+docker compose exec backend python -m app.modules.auth.creer_admin          # ton compte
+docker compose exec backend python -m app.modules.catalogue.donnees_demo    # 10 produits d'exemple
+```
+
+Puis ouvre <http://localhost:3000> (la boutique) et <http://localhost:3000/admin> (le back-office).
+
+---
+
+## 1.1 Un module, quatre fichiers
+
+Ouvre `backend/app/modules/catalogue/`. On retrouve le découpage annoncé dans ARCHITECTURE §2.2 :
+
+| Fichier | Question à laquelle il répond | Exemple |
+|---|---|---|
+| `models.py` | Comment les données sont **rangées** ? | `class Produit(Base)` → table `produits` |
+| `schemas.py` | Qu'est-ce qui **entre** et **sort** de l'API ? | `ProduitCreation`, `ProduitResume`, `ProduitAdmin` |
+| `service.py` | Quelles sont les **règles** ? | `creer_produit()`, `slugifier()`, `prix_ttc()` |
+| `routes.py` | Quelle **URL** déclenche quoi, et pour qui ? | `POST /api/admin/produits` réservé au gestionnaire |
+
+**Pourquoi trois schémas de sortie pour un seul produit ?** `ProduitResume` (liste de la boutique), `ProduitDetail` (fiche) et `ProduitAdmin` (back-office) n'exposent pas les mêmes champs. Le **prix d'achat et la marge** n'existent que dans `ProduitAdmin` : il est impossible de les envoyer par erreur à un visiteur, puisque le schéma public ne les contient pas. Un test le vérifie (`test_boutique_ne_divulgue_pas_le_prix_d_achat`).
+
+---
+
+## 1.2 SQLAlchemy 2 : des classes qui décrivent des tables
+
+```python
+class Produit(Base):
+    __tablename__ = "produits"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    prix_vente_ht: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    marque: Mapped[str | None] = mapped_column(Text)        # « | None » = colonne facultative
+
+    categorie: Mapped[Categorie] = relationship(lazy="joined")
+    images: Mapped[list["ImageProduit"]] = relationship(lazy="selectin")
+```
+
+- `Mapped[...]` donne le **type Python** de la colonne : ton éditeur sait que `produit.prix_vente_ht` est un `Decimal`.
+- `relationship` crée un attribut qui suit la clé étrangère : `produit.categorie.nom` fonctionne sans écrire de jointure.
+
+**Le piège des « N+1 requêtes ».** Une page de 20 produits affiche la photo de chacun. Sans précaution, SQLAlchemy ferait 1 requête pour les produits, puis 1 requête par produit pour ses images, soit 21 requêtes. Avec `lazy="selectin"`, il en fait **2** : les produits, puis les images de tous les produits d'un coup (`WHERE produit_id IN (...)`). `lazy="joined"` charge la catégorie dans la même requête que le produit (`JOIN`).
+
+---
+
+## 1.3 Pydantic : la porte d'entrée de l'API
+
+Tout ce qui entre dans l'API passe par un schéma. Si les données ne conviennent pas, FastAPI répond **422** avant même d'exécuter ta fonction.
+
+```python
+Reference = Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}-[0-9]{4,}$")]
+Montant = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
+
+class ProduitCreation(BaseModel):
+    reference: Reference           # « abc-1 » est refusé
+    prix_vente_ht: Montant         # « -5 » est refusé
+```
+
+`Annotated` attache une règle à un type : on l'écrit **une fois** et on la réutilise partout.
+
+**Un validateur qui transforme.** Dans `contact/schemas.py`, le téléphone est **normalisé** :
+
+```python
+@field_validator("telephone")
+@classmethod
+def valider_telephone(cls, valeur):
+    return normaliser_telephone(valeur) if valeur else None   # « 77 123 45 67 » -> « +221771234567 »
+```
+
+**PATCH : ne modifier que ce qui est envoyé.** `donnees.model_dump(exclude_unset=True)` ne renvoie que les champs **présents dans la requête**. Envoyer `{"prix_vente_ht": "42000"}` change le prix et rien d'autre.
+
+**Pourquoi les montants sont-ils du texte dans le JSON ?** `"prix_vente_ht": "65000.00"`. Un nombre JavaScript est un nombre à virgule flottante : `0.1 + 0.2` vaut `0.30000000000000004`. Le texte garde la valeur exacte ; seul l'affichage la convertit (`formatPrix`).
+
+---
+
+## 1.4 Mots de passe et jetons JWT
+
+### Hacher n'est pas chiffrer
+
+On ne stocke **jamais** un mot de passe, seulement son **hachage** : une empreinte calculée à sens unique.
+
+```python
+>>> hacher_mot_de_passe("mon mot de passe")
+'$argon2id$v=19$m=65536,t=3,p=4$...'
+```
+
+- Impossible de revenir au mot de passe depuis l'empreinte. Pour vérifier, on recalcule et on compare.
+- Argon2 est **lent exprès** (environ 50 ms et 64 Mo de mémoire) : négligeable pour une connexion, mais un pirate qui voudrait essayer des milliards de mots de passe sur une base volée en serait empêché.
+- Le même mot de passe donne une empreinte différente à chaque fois (un « sel » aléatoire est inclus) : deux utilisateurs au même mot de passe ne se trahissent pas.
+
+### Un JWT, c'est trois morceaux
+
+```
+eyJhbGciOiJIUzI1NiJ9 . eyJzdWIiOiI0MiIsInJvbGUiOiJnZXN0aW9ubmFpcmUiLCJleHAiOjE3...} . 4f9a...
+     en-tête                         contenu (lisible par tous !)                   signature
+```
+
+Le contenu est simplement encodé en base64, **pas chiffré** : n'importe qui peut le lire. On n'y met donc jamais de secret, seulement l'identifiant, le rôle et la date d'expiration. Ce qui le rend sûr, c'est la **signature**, calculée avec `JWT_CLE` que seul le serveur connaît. Modifie un seul caractère du contenu (`"role": "administrateur"`) et la signature ne correspond plus : jeton refusé (`test_jeton_signe_avec_une_autre_cle_refuse`).
+
+### Une fonction qui fabrique une fonction
+
+```python
+def exiger_role(*roles: str):
+    autorises = {"administrateur", *roles}
+
+    def verifier(utilisateur = Depends(utilisateur_courant)):
+        if utilisateur.role.code not in autorises:
+            raise HTTPException(403, "Accès refusé pour ce rôle")
+        return utilisateur
+
+    return verifier
+
+Gestionnaire = Annotated[Utilisateur, Depends(exiger_role("gestionnaire"))]
+```
+
+`exiger_role("gestionnaire")` renvoie une **nouvelle fonction** `verifier` qui « se souvient » de `autorises` : c'est une **fermeture** (closure). FastAPI l'appelle avant la route. Une route n'a plus qu'à déclarer `auteur: Gestionnaire` pour être protégée, et reçoit l'utilisateur connecté en prime.
+
+---
+
+## 1.5 Une migration écrite à la main
+
+`backend/migrations/versions/0001_etape_1_auth_catalogue_contact.py` contient du SQL. On aurait pu laisser Alembic comparer les modèles à la base (`--autogenerate`), mais il ne voit pas :
+- les **déclencheurs** (journal d'audit en ajout seul, `modifie_le` automatique) ;
+- les **index sur une expression** (la recherche plein texte) ;
+- les **données de départ** (les quatre rôles, les catégories).
+
+**Règle :** une migration déjà appliquée sur une base réelle ne se modifie plus jamais. On en écrit une nouvelle (`0002_...`). Alembic note dans la table `alembic_version` celles qui sont passées.
+
+### La recherche plein texte
+
+```sql
+SELECT to_tsvector('francais_sans_accents', 'Câble réseau Cat6 pour routeurs');
+-- 'cabl':1 'cat6':3 'reseau':2 'routeur':5
+```
+
+Chaque mot est ramené à sa **racine**, sans accent (« pour » disparaît : c'est un mot vide). La recherche « cable routeurs » donne `'cabl' & 'routeur'` : les racines correspondent. Un **index GIN** fait la correspondance sans lire toute la table. Pour le vérifier, on demande son plan à PostgreSQL :
+
+```sql
+EXPLAIN SELECT ... WHERE to_tsvector(...) @@ websearch_to_tsquery(...);
+--  Bitmap Index Scan on produits_recherche_idx      <- l'index est utilisé
+```
+
+C'est ainsi qu'on a découvert un piège : si l'expression de la requête diffère de celle de l'index, **même d'un espace passé en paramètre**, PostgreSQL ne peut pas s'en servir (D-017).
+
+---
+
+## 1.6 Des tests sur une vraie base
+
+`backend/tests/conftest.py` crée une base **`em2d_test`**, lui applique les migrations, puis exécute chaque test dans une transaction **annulée à la fin**.
+
+```python
+@pytest.fixture
+def db(base_de_test):
+    connexion = engine.connect()
+    transaction = connexion.begin()
+    session = Session(bind=connexion, join_transaction_mode="create_savepoint")
+    yield session                 # le test s'exécute ici
+    transaction.rollback()        # tout ce qu'il a écrit disparaît
+```
+
+Pourquoi pas une base SQLite en mémoire, plus rapide ? Parce qu'elle ne connaît ni les `CHECK` de PostgreSQL, ni les déclencheurs, ni la recherche en français : les tests passeraient alors que le vrai code échouerait.
+
+Les **fixtures** se combinent : `entete("gestionnaire")` crée un compte et renvoie l'en-tête `Authorization` qui va avec. Un test de droits tient en une ligne :
+
+```python
+assert client.get("/api/admin/produits", headers=entete("client")).status_code == 403
+```
+
+---
+
+## 1.7 Côté Next.js : Server Actions et cache
+
+### Une Server Action
+
+```tsx
+// actions.ts
+"use server";
+export async function envoyerMessage(precedent, formulaire: FormData) { ... }
+
+// formulaire-contact.tsx
+"use client";
+const [etat, action, enCours] = useActionState(envoyerMessage, {});
+<form action={action}> ... </form>
+```
+
+La fonction marquée `"use server"` s'exécute **sur le serveur**, même si elle est appelée depuis un formulaire du navigateur. Next.js crée l'URL et l'appel réseau pour toi. Avantages : le formulaire marche même sans JavaScript, et le code serveur (adresse interne de l'API, cookies) n'est jamais envoyé au navigateur.
+
+### Le cache du catalogue
+
+```ts
+export async function rechercherProduits(filtres) {
+  "use cache";              // résultat gardé et partagé entre visiteurs
+  cacheTag("catalogue");    // étiquette
+  cacheLife("minutes");     // durée de vie
+  return lireJson(`/api/produits?...`);
+}
+```
+
+Mille visiteurs sur l'accueil donnent **un seul** appel à l'API par minute. Quand un gestionnaire modifie un produit, l'action appelle `updateTag("catalogue")` : le cache est vidé, et le changement apparaît **immédiatement** sur la boutique.
+
+### Le proxy
+
+`frontend/src/proxy.ts` s'exécute **avant** chaque page `/admin`. C'est le seul endroit, avec les Server Actions, où l'on peut écrire un cookie avant l'affichage d'une page : il renouvelle la session expirée (SECURITY_GUIDE §1).
+
+### Une surprise : les pages gardées en mémoire
+
+Avec les Cache Components, Next.js garde les pages déjà visitées **montées mais cachées**, pour que le retour en arrière soit instantané. Les tests de bout en bout trouvaient donc deux titres `<h1>` après une navigation. La solution a été de ne viser que les éléments **visibles**. À retenir : un élément présent dans le DOM n'est pas forcément affiché.
+
+---
+
+## Exercices de la leçon 1
+
+1. **Lire le journal d'audit.** Modifie le prix d'un produit dans le back-office, puis ouvre DBeaver et lance :
+   ```sql
+   SELECT action, avant, apres, cree_le FROM journal_audit ORDER BY id DESC LIMIT 5;
+   ```
+   Essaie ensuite `UPDATE journal_audit SET action = 'x';`. Que répond PostgreSQL, et quelle ligne de la migration en est responsable ?
+2. **Lire un JWT.** Connecte-toi au back-office, ouvre les outils de développement du navigateur, onglet *Application* → *Cookies*. Pourquoi la colonne *HttpOnly* est-elle cochée ? Copie la partie du milieu du cookie `em2d_acces` et décode-la en Python avec `base64.urlsafe_b64decode(milieu + "==")`. Qu'y trouves-tu ? Qu'est-ce qui n'y est **pas** ?
+3. **Une règle métier, de bout en bout.** Ajoute la règle « le prix de vente ne peut pas être inférieur au prix d'achat ». Où l'écrire : schéma, service ou base ? (Indice : une règle qui compare deux champs du même produit, et qui doit aussi valoir pour un PATCH qui ne change qu'un seul des deux.) Écris d'abord le test, vérifie qu'il échoue, puis fais-le passer.
+4. **Recherche.** Dans `psql` ou DBeaver, compare `to_tsvector('french', 'Écrans')` et `to_tsvector('francais_sans_accents', 'Écrans')`. Explique la différence.
+5. **Analyse de données.** Écris une requête SQL qui donne, par catégorie racine (Informatique, Réseaux…), le nombre de produits publiés et la marge moyenne (`prix_vente_ht - prix_achat_ref`). Indice : une jointure de `categories` sur elle-même (`parent_id`) ou un `coalesce(parent_id, id)`.
+
+<details><summary>Correction de l'exercice 3</summary>
+
+La règle compare deux champs, et un PATCH peut n'en envoyer qu'un : le schéma ne voit donc pas toujours les deux valeurs. Elle va dans le **service**, après application des changements (et pourrait être doublée d'un `CHECK` en base) :
+
+```python
+# catalogue/service.py, dans creer_produit et modifier_produit, avant db.commit()
+def _verifier_marge(produit: Produit) -> None:
+    if produit.prix_vente_ht < produit.prix_achat_ref:
+        raise ErreurCatalogue("Le prix de vente est inférieur au prix d'achat")
+```
+
+```python
+# tests/test_catalogue.py
+def test_vente_a_perte_refusee(client, gestionnaire, creer_produit):
+    produit = creer_produit()  # achat 30 000, vente 45 000
+    reponse = client.patch(
+        f"/api/admin/produits/{produit['id']}", headers=gestionnaire, json={"prix_vente_ht": "20000"}
+    )
+    assert reponse.status_code == 400
+```
+
+Attention : dans `modifier_produit`, il faut aussi annuler les changements déjà appliqués à l'objet (`db.rollback()`) avant de lever l'erreur. Sinon, ils pourraient être enregistrés par un `commit` ultérieur.
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+```sql
+SELECT racine.nom                                   AS rayon,
+       count(*)                                     AS produits_publies,
+       round(avg(p.prix_vente_ht - p.prix_achat_ref)) AS marge_moyenne_fcfa
+FROM produits p
+JOIN categories c      ON c.id = p.categorie_id
+JOIN categories racine ON racine.id = coalesce(c.parent_id, c.id)
+WHERE p.publie AND p.actif
+GROUP BY racine.nom
+ORDER BY marge_moyenne_fcfa DESC;
+```
+</details>
+

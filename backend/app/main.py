@@ -7,10 +7,16 @@ assemble les routes de chaque module. Pour ajouter un module :
 3. importer ses modèles dans migrations/env.py pour Alembic.
 """
 
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
+from app.modules.auth.routes import router as auth_router
+from app.modules.catalogue.routes import router as catalogue_router
+from app.modules.contact.routes import router as contact_router
 from app.modules.systeme.routes import router as systeme_router
 
 settings = get_settings()
@@ -32,5 +38,12 @@ app.add_middleware(
 
 # Modules
 app.include_router(systeme_router)
-# app.include_router(catalogue_router)   <- étape 1
-# app.include_router(erp_router)         <- étape 2
+app.include_router(auth_router)
+app.include_router(catalogue_router)
+app.include_router(contact_router)
+# app.include_router(commandes_router)   <- étape 2
+
+# Photos produits : servies directement depuis le disque sous /media/...
+# (en production, le reverse proxy s'en chargera, plus rapide que Python)
+Path(settings.dossier_media).mkdir(parents=True, exist_ok=True)
+app.mount("/media", StaticFiles(directory=settings.dossier_media), name="media")

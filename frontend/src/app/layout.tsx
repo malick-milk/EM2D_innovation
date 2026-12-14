@@ -10,7 +10,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "EM2D Innovation",
+  // « %s » est remplacé par le titre de chaque page : « Boutique · EM2D Innovation »
+  title: { default: "EM2D Innovation", template: "%s · EM2D Innovation" },
   description:
     "Écosystème technologique sénégalais : matériel informatique, réseaux, bureautique et solutions agricoles.",
 };

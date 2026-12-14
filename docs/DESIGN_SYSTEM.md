@@ -274,3 +274,13 @@ Le cahier (section 14.2) note que le ton de la marque n'est pas défini. Proposi
 Les jetons sont déclarés une seule fois dans `frontend/src/app/globals.css` (bloc `@theme` de Tailwind CSS v4). Ils deviennent des classes utilisables partout : `bg-navy`, `bg-bleu`, `text-ink-muted`, `bg-ciel-100`, `bg-terracotta`…
 
 **Règle :** aucune couleur en dur (`#0B1F3A`, `bg-[#...]`) dans les composants. Si une couleur manque, on l'ajoute d'abord ici, puis dans `globals.css`.
+
+**Composants (étape 1).** Le registre de Shadcn/UI (`ui.shadcn.com`) n'était pas accessible depuis l'environnement de développement de l'étape 1. Les composants de base ont donc été écrits dans `frontend/src/components/ui/` en suivant les conventions de Shadcn (classes Tailwind + variantes) :
+
+| Fichier | Contenu |
+|---|---|
+| `classes.ts` | `cn()` (assemblage de classes), `classesBouton(variante)` avec les variantes du §5 (`primaire`, `secondaire`, `promo`, `danger`, `discret`), classes des champs |
+| `champ.tsx` | `Champ`, `ZoneTexte`, `Liste` : libellé relié, aide, erreur annoncée aux lecteurs d'écran ; `Message` (succès / erreur) |
+| `formulaire.ts` | `sansReinitialiser()` : garde les champs remplis quand le serveur renvoie une erreur |
+
+Les noms des variantes reprennent ceux de Shadcn : le remplacement par les composants officiels se fera sans changer les pages.

@@ -204,6 +204,12 @@ CREATE INDEX relances_a_faire_idx ON relances (assignee_id, echeance) WHERE stat
 -- 3. Catalogue et fournisseurs
 -- =============================================================================
 
+-- Recherche en français sans tenir compte des accents (« cable » trouve « Câble ») : D-017
+CREATE EXTENSION IF NOT EXISTS unaccent;
+CREATE TEXT SEARCH CONFIGURATION francais_sans_accents (COPY = french);
+ALTER TEXT SEARCH CONFIGURATION francais_sans_accents
+    ALTER MAPPING FOR hword, hword_part, word WITH unaccent, french_stem;
+
 CREATE TABLE categories (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nom        text NOT NULL,
@@ -224,7 +230,7 @@ CREATE TABLE produits (
     marque          text,
     prix_achat_ref  numeric(14, 2) NOT NULL DEFAULT 0 CHECK (prix_achat_ref >= 0),  -- dernier prix d'achat, pour la marge
     prix_vente_ht   numeric(14, 2) NOT NULL CHECK (prix_vente_ht >= 0),
-    taux_tva        numeric(5, 2) NOT NULL DEFAULT 18 CHECK (taux_tva BETWEEN 0 AND 100),  -- [À VALIDER] ECO-08
+    taux_tva        numeric(5, 2) NOT NULL DEFAULT 0 CHECK (taux_tva BETWEEN 0 AND 100),  -- pas de TVA pour le moment (D-015)
     stock_actuel    integer NOT NULL DEFAULT 0 CHECK (stock_actuel >= 0),  -- jamais négatif
     seuil_alerte    integer NOT NULL DEFAULT 5 CHECK (seuil_alerte >= 0),
     suivi_numero_serie boolean NOT NULL DEFAULT false,     -- [À VALIDER] question 14.1-4
@@ -234,7 +240,7 @@ CREATE TABLE produits (
     modifie_le      timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX produits_categorie_idx ON produits (categorie_id) WHERE actif;
-CREATE INDEX produits_recherche_idx ON produits USING gin (to_tsvector('french', nom || ' ' || coalesce(marque, '') || ' ' || coalesce(description, '')));
+CREATE INDEX produits_recherche_idx ON produits USING gin (to_tsvector('francais_sans_accents', nom || ' ' || coalesce(marque, '') || ' ' || coalesce(description, '')));
 CREATE TRIGGER produits_modifie_le BEFORE UPDATE ON produits FOR EACH ROW EXECUTE FUNCTION maj_modifie_le();
 
 CREATE TABLE images_produits (
@@ -284,7 +290,7 @@ CREATE TABLE services (
     domaine      text NOT NULL CHECK (domaine IN ('conseil', 'maintenance', 'reseau', 'agriculture', 'ia')),
     unite        text NOT NULL CHECK (unite IN ('heure', 'jour', 'forfait', 'mois')),
     tarif_ht     numeric(14, 2) NOT NULL CHECK (tarif_ht >= 0),
-    taux_tva     numeric(5, 2) NOT NULL DEFAULT 18 CHECK (taux_tva BETWEEN 0 AND 100),
+    taux_tva     numeric(5, 2) NOT NULL DEFAULT 0 CHECK (taux_tva BETWEEN 0 AND 100),
     actif        boolean NOT NULL DEFAULT true
 );
 
