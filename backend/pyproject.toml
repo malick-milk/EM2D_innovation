@@ -1,0 +1,16 @@
+[project]
+name = "em2d-backend"
+version = "0.1.0"
+description = "API du monolithe modulaire EM2D Innovation"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F : erreurs de base · I : ordre des imports · B : bugs fréquents · UP : syntaxe moderne
+select = ["E", "F", "I", "B", "UP"]

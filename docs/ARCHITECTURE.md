@@ -1,0 +1,241 @@
+# Architecture — EM2D Innovation
+
+Ce document décrit **comment la plateforme est construite** : les services, l'organisation du code, la façon dont les modules communiquent et les conventions à respecter. Il répond à la section 7 du cahier des charges.
+
+Les choix importants sont justifiés dans [DECISIONS.md](DECISIONS.md). Les notions nouvelles sont expliquées pas à pas dans [EM2D_ACADEMY.md](EM2D_ACADEMY.md).
+
+---
+
+## 1. Vue d'ensemble
+
+```mermaid
+flowchart LR
+    U[Navigateur<br/>client ou équipe] -->|":3000"| F[frontend<br/>Next.js]
+    U -->|":8000 (appels directs)"| B
+    F -->|"http://backend:8000"| B[backend<br/>FastAPI]
+    B --> DB[(db<br/>PostgreSQL 17)]
+    B --> R[(redis<br/>Redis 7)]
+    B -.->|étape 6| IA[agents IA]
+```
+
+| Service | Rôle | Port sur ton PC |
+|---|---|---|
+| `frontend` | Affiche le site public et le back-office. **Ne décide rien** : il présente ce que l'API renvoie. | 3000 |
+| `backend` | Toute la logique métier : catalogue, stock, commandes, CRM, KPI. Expose une API REST. | 8000 |
+| `db` | Base de données unique, source de vérité. | 5432 |
+| `redis` | Cache (pages catalogue, sessions) puis files de tâches (e-mails, rapports). | non exposé |
+| `agents` | Agents IA (étape 6), désactivés pour l'instant. | — |
+
+Tout démarre avec une seule commande (critère d'acceptation n°1) :
+
+```bash
+docker compose up --build
+```
+
+Adresses utiles une fois démarré :
+
+| Adresse | Contenu |
+|---|---|
+| <http://localhost:3000> | Le site |
+| <http://localhost:8000/docs> | Documentation interactive de l'API (générée par FastAPI) |
+| <http://localhost:8000/api/sante> | État de santé : API, base, cache |
+
+---
+
+## 2. Monolithe modulaire
+
+La V1 est **un seul backend** découpé en **modules internes indépendants** (décision D-001).
+
+- *Monolithe* : une seule application à déployer, une seule base, un seul processus à surveiller. C'est ce qu'un développeur seul peut maintenir.
+- *Modulaire* : chaque domaine métier vit dans son propre dossier, avec ses tables, ses règles et ses routes. On pourra plus tard en extraire un en service séparé sans tout réécrire (objectif stratégique n°2).
+
+### 2.1 Organisation du dépôt
+
+```
+em2d_innovation/
+├── docker-compose.yml          # assemble les 4 services
+├── .env.example                # modèle de configuration (copier en .env)
+├── backend/
+│   ├── Dockerfile
+│   ├── requirements.txt        # dépendances de production
+│   ├── requirements-dev.txt    # + outils de test et de qualité
+│   ├── pyproject.toml          # configuration pytest et ruff
+│   ├── alembic.ini
+│   ├── migrations/             # historique des évolutions de la base
+│   │   ├── env.py
+│   │   └── versions/
+│   ├── app/
+│   │   ├── main.py             # crée l'application, branche les modules
+│   │   ├── core/               # socle partagé, sans logique métier
+│   │   │   ├── config.py       # configuration (variables d'environnement)
+│   │   │   ├── database.py     # connexion PostgreSQL, Base des modèles
+│   │   │   ├── cache.py        # connexion Redis
+│   │   │   └── events.py       # bus d'événements entre modules
+│   │   └── modules/
+│   │       ├── systeme/        # santé de la plateforme (étape 0)
+│   │       ├── catalogue/      # produits, catégories (étape 1)
+│   │       ├── erp/            # fournisseurs, stock, achats, ventes (étape 2)
+│   │       ├── commandes/      # panier, commande, paiement, livraison (étape 3)
+│   │       ├── crm/            # leads, clients, interactions (étape 4)
+│   │       └── analytics/      # KPI, tableaux de bord (étape 5)
+│   └── tests/
+├── frontend/
+│   ├── Dockerfile
+│   └── src/
+│       ├── app/                # pages (App Router de Next.js)
+│       │   ├── globals.css     # jetons du design system
+│       │   ├── layout.tsx
+│       │   └── page.tsx
+│       └── lib/api.ts          # accès à l'API
+└── docs/
+```
+
+Seul `systeme/` existe à l'étape 0. Les autres dossiers sont créés quand leur étape commence : pas de dossier vide « pour plus tard ».
+
+### 2.2 Anatomie d'un module backend
+
+Chaque module suit le même découpage en quatre fichiers :
+
+| Fichier | Contient | Exemple (module catalogue) |
+|---|---|---|
+| `models.py` | Les **tables** (classes SQLAlchemy) | `class Produit(Base)` |
+| `schemas.py` | Les **formats d'entrée/sortie** de l'API (classes Pydantic) | `ProduitCreation`, `ProduitLecture` |
+| `service.py` | Les **règles métier** (fonctions Python testables) | `creer_produit()`, `calculer_marge()` |
+| `routes.py` | Les **URL** de l'API, qui appellent le service | `POST /api/produits` |
+
+Le trajet d'une requête suit toujours le même sens :
+
+```
+routes.py  ->  service.py  ->  models.py  ->  PostgreSQL
+(HTTP)         (règles)        (tables)
+```
+
+**Règle :** une route ne contient pas de logique métier. Elle reçoit, appelle le service, renvoie. Les tests visent `service.py`.
+
+### 2.3 Règles entre modules
+
+1. Un module **peut appeler les fonctions de `service.py` d'un autre module** (lecture : « quel est le prix de ce produit ? »).
+2. Un module **ne modifie jamais directement les tables d'un autre module**. Il passe par son service ou publie un événement.
+3. Quand une action doit déclencher des réactions ailleurs, le module **publie un événement** (section 3).
+4. `core/` ne dépend d'aucun module. Les modules dépendent de `core/`.
+
+---
+
+## 3. Communication par événements
+
+Principe 7.3-4 du cahier : « commande validée → mouvement de stock → écriture de revenu ».
+
+```mermaid
+sequenceDiagram
+    participant C as Client (site)
+    participant CMD as module commandes
+    participant BUS as core/events
+    participant ERP as module erp
+    participant CRM as module crm
+    C->>CMD: POST /api/commandes/42/valider
+    CMD->>CMD: vérifie la commande
+    CMD->>BUS: publier("commande.validee", {commande_id: 42})
+    BUS->>ERP: décrémenter le stock (ECO-10)
+    BUS->>ERP: enregistrer le revenu (ERP-07)
+    BUS->>CRM: créer ou mettre à jour la fiche client (CRM-06)
+    CMD-->>C: 200 OK (tout est enregistré, ou rien)
+```
+
+Le module `commandes` ne connaît ni l'ERP ni le CRM : il annonce un fait. Pour ajouter une réaction (envoyer un SMS, par exemple), on ajoute un abonné sans toucher au module commandes.
+
+**V1 : bus synchrone** (décision D-004). Les abonnés s'exécutent dans la même requête et la même transaction. Si le stock est insuffisant, l'exception annule tout : jamais de commande validée sans mouvement de stock.
+
+Événements prévus (liste à compléter au fil des étapes) :
+
+| Événement | Publié par | Écouté par |
+|---|---|---|
+| `commande.validee` | commandes | erp (stock, revenu), crm (client) |
+| `commande.livree` | commandes | crm (historique) |
+| `achat.receptionne` | erp | erp (stock), analytics |
+| `contact.recu` | site corporate | crm (création de lead, COR-04) |
+
+---
+
+## 4. Données
+
+- **Une seule base PostgreSQL**, un schéma cohérent (principe 7.3-2).
+- **Identité client unique** entre boutique, ERP et CRM (CRM-06) : une seule table `clients`, référencée par les commandes et par le CRM. Un client est reconnu par son e-mail ou son téléphone normalisé.
+- **Argent :** type `NUMERIC(14, 2)` en base, `Decimal` en Python, jamais de `float` (décision D-005).
+- **Dates :** stockées en UTC (`timestamptz`). Le Sénégal est en UTC+0 toute l'année, mais la règle évite les surprises si un jour des utilisateurs sont ailleurs.
+- **Pas de suppression physique des mouvements** (ANA-06) : un mouvement de stock erroné est corrigé par un mouvement d'ajustement, pas effacé.
+- **Agriculture :** deux notions à ne pas mélanger (cahier, section 14.2) : les *produits agricoles vendus* (une catégorie du catalogue) et les *solutions d'agriculture intelligente* (services, données capteurs, étape 7).
+- **Évolution du schéma :** uniquement par migrations Alembic, appliquées automatiquement au démarrage du backend.
+
+Entités principales (cahier, section 7.3 bis) : Utilisateur, Rôle, Client, Lead, Interaction, Relance, Produit, Catégorie, Fournisseur, MouvementStock, BonDeCommandeFournisseur, Commande, LigneDeCommande, Paiement, Livraison, Facture, Dépense, Service, Intervention. Le modèle détaillé (colonnes, relations, contraintes) sera dans `DATABASE.md`.
+
+---
+
+## 5. API REST
+
+Conventions (principe 7.3-3) :
+
+| Règle | Exemple |
+|---|---|
+| Toutes les routes commencent par `/api` | `/api/produits` |
+| Noms de ressources en français, au pluriel | `/api/produits`, `/api/commandes` |
+| Méthodes HTTP standard | `GET` lire, `POST` créer, `PATCH` modifier, `DELETE` supprimer |
+| Une action métier = un sous-chemin en verbe | `POST /api/commandes/42/valider` |
+| Listes paginées | `GET /api/produits?page=2&taille=20` |
+| Montants en texte décimal dans le JSON | `"prix_vente": "65000.00"` (évite les erreurs d'arrondi JavaScript) |
+| Erreurs au format FastAPI | `{"detail": "Stock insuffisant"}` |
+
+Codes de réponse utilisés :
+
+| Code | Sens |
+|---|---|
+| 200 / 201 | Succès / ressource créée |
+| 400 | Règle métier refusée (stock insuffisant…) |
+| 401 | Non connecté |
+| 403 | Connecté mais pas autorisé (rôle) |
+| 404 | Introuvable |
+| 409 | Conflit (référence déjà utilisée) |
+| 422 | Données invalides (refusées par Pydantic) |
+| 503 | Un service dont dépend l'API est indisponible |
+
+La documentation complète est générée automatiquement sur `/docs` (format OpenAPI).
+
+---
+
+## 6. Sécurité (prévue, mise en place progressivement)
+
+| Exigence (cahier 6.3) | Mise en œuvre | Étape |
+|---|---|---|
+| Secrets hors du dépôt | Variables d'environnement, `.env` ignoré par Git, `.env.example` sans vrai secret | 0 ✓ |
+| Utilisateur non-root dans les conteneurs | `USER em2d` dans le Dockerfile du backend | 0 ✓ |
+| Erreurs sans fuite d'informations | `/api/sante` ne renvoie jamais le détail technique d'une panne | 0 ✓ |
+| Validation des entrées | Schémas Pydantic sur chaque route | 1 |
+| Protection contre les injections SQL | Requêtes SQLAlchemy paramétrées, jamais de SQL construit avec des f-strings | 1 |
+| Mots de passe hachés | Argon2 | 2 |
+| Authentification JWT avec expiration et renouvellement | Jeton d'accès court (15 min) + jeton de renouvellement (7 jours) en cookie `httpOnly` | 2 |
+| Contrôle d'accès par rôle | Dépendance FastAPI `exiger_role("gestionnaire")` sur chaque route du back-office ; matrice rôle × action dans `SECURITY_GUIDE.md` | 2 |
+| Journal d'audit | Table `journal_audit` (qui, quoi, quand, avant/après) | 2 |
+| HTTPS en production | Reverse proxy (Caddy ou Nginx) avec certificat Let's Encrypt | déploiement |
+
+---
+
+## 7. Environnements
+
+| | Développement (actuel) | Production (à venir) |
+|---|---|---|
+| Lancement | `docker compose up` | `docker-compose.prod.yml` (images figées, sans `--reload`, sans montage du code) |
+| Frontend | `next dev` (rechargement à chaud) | `next build` + `next start` |
+| Base | Mot de passe par défaut `em2d_dev` | Mot de passe fort, port non exposé |
+| Sauvegardes | — | `pg_dump` quotidien + test de restauration trimestriel (cahier 6.2) |
+
+---
+
+## 8. Tests et qualité
+
+| Outil | Commande (dans le conteneur) | Rôle |
+|---|---|---|
+| pytest | `docker compose exec backend pytest` | Tests des règles métier et des routes |
+| ruff | `docker compose exec backend ruff check .` | Erreurs et style Python |
+| ESLint | `docker compose exec frontend npm run lint` | Erreurs JavaScript/TypeScript |
+| TypeScript | `docker compose exec frontend npx tsc --noEmit` | Vérification des types |
+
+Règle de livraison (cahier 9.2) : une fonctionnalité est terminée quand ses tests passent **et** que sa documentation est à jour.

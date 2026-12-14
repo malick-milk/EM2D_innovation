@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+/*
+ * Jetons de design EM2D Innovation : source unique des couleurs du site.
+ * Voir docs/DESIGN_SYSTEM.md. Chaque --color-xxx devient une classe Tailwind :
+ * --color-navy -> bg-navy, text-navy, border-navy...
+ * Règle : aucune couleur en dur dans les composants.
+ */
+@theme {
+  /* Marque (palette 1) */
+  --color-navy: #0b1f3a;
+  --color-navy-800: #13294b;
+  --color-cream: #f8f5f0;
+  --color-coral: #ff6b6b;
+  --color-coral-100: #ffe5e5;
+
+  /* Neutres et sémantiques (contrastes vérifiés, voir DESIGN_SYSTEM.md §2.2) */
+  --color-ink-muted: #5b6b80;
+  --color-border: #e2e8f0;
+  --color-success: #1f7a4d;
+  --color-warning: #b45309;
+  --color-danger: #b91c1c;
+
+  /* Typographie : Inter, chargée par next/font dans layout.tsx */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-white);
+  color: var(--color-navy);
+}

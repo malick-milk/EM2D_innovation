@@ -1,0 +1,97 @@
+# EM2D Innovation : environnement de développement complet.
+#
+#   docker compose up --build     démarre tout (la première fois : --build)
+#   docker compose down           arrête tout (les données de la base sont conservées)
+#   docker compose down -v        arrête tout ET efface les données (repartir de zéro)
+#
+# Les valeurs ${VAR:-defaut} viennent du fichier .env s'il existe, sinon du défaut :
+# le projet démarre sans configuration manuelle (critère d'acceptation n°1).
+
+name: em2d
+
+services:
+  # --- Base de données -------------------------------------------------------
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-em2d}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-em2d_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-em2d}
+      TZ: UTC
+    volumes:
+      - donnees_postgres:/var/lib/postgresql/data   # les données survivent aux redémarrages
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"               # pour DBeaver / pgAdmin depuis ton PC
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # --- Cache / files ---------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]  # persiste les données sur disque
+    volumes:
+      - donnees_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # --- API FastAPI -----------------------------------------------------------
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      ENVIRONNEMENT: developpement
+      # « db » et « redis » sont les noms des services : Docker les résout en adresses
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-em2d}:${POSTGRES_PASSWORD:-em2d_dev}@db:5432/${POSTGRES_DB:-em2d}
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINES: '["http://localhost:3000"]'
+    volumes:
+      - ./backend:/app        # le code de ton PC est vu par le conteneur : rechargement à chaud
+    ports:
+      - "8000:8000"
+    depends_on:               # n'attend pas seulement le démarrage, mais que les services soient prêts
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/sante')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  # --- Site Next.js ----------------------------------------------------------
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      API_URL_INTERNE: http://backend:8000          # appels faits par le serveur Next.js
+      NEXT_PUBLIC_API_URL: http://localhost:8000    # appels faits par le navigateur
+      WATCHPACK_POLLING: "true"                     # rechargement à chaud fiable sous Windows/WSL
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules     # garde les node_modules de l'image (pas ceux de ton PC)
+      - /app/.next
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_started
+
+  # --- Agents IA (étape 6, désactivés) ----------------------------------------
+  # Démarrés seulement avec : docker compose --profile ia up
+  # agents:
+  #   build: ./agents
+  #   profiles: ["ia"]
+
+volumes:
+  donnees_postgres:
+  donnees_redis:

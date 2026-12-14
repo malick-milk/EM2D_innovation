@@ -1,0 +1,10 @@
+# Dépendances de production du backend EM2D Innovation.
+# « ~= X.Y » accepte les correctifs et versions mineures compatibles, pas une version majeure.
+fastapi~=0.168
+uvicorn[standard]~=0.57
+pydantic~=2.13
+pydantic-settings~=2.16
+sqlalchemy~=2.1
+alembic~=1.20
+psycopg[binary]~=3.3
+redis~=8.2

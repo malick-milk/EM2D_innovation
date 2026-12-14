@@ -2,7 +2,23 @@
 
 Plateforme numérique sénégalaise réunissant la boutique en ligne (informatique, réseaux, bureautique, agriculture), un ERP, un CRM, l'analyse de données et, à terme, des agents IA.
 
-> **État : étape 0 (préparation).** Le dépôt contient pour l'instant la documentation de démarrage. Le code arrive à l'étape 1 (site corporate + catalogue).
+> **État : étape 0 (socle technique).** Les quatre services démarrent ensemble et la page d'accueil affiche leur état. Prochaine étape : site corporate + catalogue produits.
+
+## Démarrage rapide
+
+Prérequis installés ([docs/PREREQUIS_INSTALLATION.md](docs/PREREQUIS_INSTALLATION.md)), puis :
+
+```bash
+docker compose up --build
+```
+
+| Adresse | Contenu |
+|---|---|
+| <http://localhost:3000> | Le site |
+| <http://localhost:8000/docs> | Documentation interactive de l'API |
+| <http://localhost:8000/api/sante> | État de santé (API, base, cache) |
+
+Tests : `docker compose exec backend pytest`
 
 ## Stack technique
 
@@ -19,20 +35,32 @@ Plateforme numérique sénégalaise réunissant la boutique en ligne (informatiq
 1. **Installer l'environnement** : [docs/PREREQUIS_INSTALLATION.md](docs/PREREQUIS_INSTALLATION.md)
 2. **Vérifier l'installation** : `bash scripts/verifier_prerequis.sh` (ou `scripts\verifier_prerequis.ps1` sous Windows)
 3. **Apprendre Python avec les exemples du projet** : [docs/ROADMAP_PYTHON.md](docs/ROADMAP_PYTHON.md)
+4. **Comprendre le projet** : [docs/EM2D_ACADEMY.md](docs/EM2D_ACADEMY.md) (une leçon par étape)
+
+## Documentation
+
+| Document | Contenu |
+|---|---|
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Services, organisation du code, modules, événements, conventions d'API |
+| [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Analyse des palettes, couleurs, typographie, composants |
+| [DECISIONS.md](docs/DECISIONS.md) | Les choix importants et leurs raisons |
+| [EM2D_ACADEMY.md](docs/EM2D_ACADEMY.md) | Leçons pédagogiques, étape par étape |
+| [ROADMAP_PYTHON.md](docs/ROADMAP_PYTHON.md) | Apprentissage du langage Python |
+| [PREREQUIS_INSTALLATION.md](docs/PREREQUIS_INSTALLATION.md) | Installation du poste de travail |
 
 ## Organisation du dépôt
 
 ```
-em2d-innovation/
-├── docs/
-│   ├── PREREQUIS_INSTALLATION.md   # ce qu'il faut installer, pas à pas
-│   └── ROADMAP_PYTHON.md           # apprentissage Python : concepts, exemples, exercices
-├── scripts/
-│   ├── verifier_prerequis.sh       # vérification automatique (macOS / Linux / WSL)
-│   └── verifier_prerequis.ps1      # vérification automatique (Windows)
-├── backend/                        # (étape 1) API FastAPI
-└── frontend/                       # (étape 1) site Next.js
+em2d_innovation/
+├── docker-compose.yml   # les 4 services : frontend, backend, db, redis
+├── .env.example         # modèle de configuration
+├── backend/             # API FastAPI (monolithe modulaire)
+├── frontend/            # site Next.js
+├── docs/                # documentation et leçons
+└── scripts/             # vérification des prérequis
 ```
+
+Détail : [ARCHITECTURE.md §2.1](docs/ARCHITECTURE.md#21-organisation-du-dépôt).
 
 ## Planification
 

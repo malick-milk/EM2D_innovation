@@ -266,3 +266,4 @@ Chaque ligne affiche `[OK]`, `[MANQUANT]` ou `[A VERIFIER]` avec la version trou
 | Docker : « virtualization is not enabled » | Virtualisation désactivée | Activer *Intel VT-x* / *AMD-V* (SVM) dans le BIOS |
 | `port is already allocated` sur 5432 | Un PostgreSQL est déjà installé localement | L'arrêter, ou utiliser un autre port : `-p 5433:5432` |
 | `permission denied ... docker.sock` (Linux) | Utilisateur hors du groupe `docker` | `sudo usermod -aG docker $USER` puis se déconnecter/reconnecter |
+| `Permission denied` quand le backend écrit dans `backend/` (Linux) | Ton UID n'est pas 1000 (vérifier avec `id -u`) | Remplacer `--uid 1000` par ton UID dans `backend/Dockerfile` (voir DECISIONS.md, D-007) |
