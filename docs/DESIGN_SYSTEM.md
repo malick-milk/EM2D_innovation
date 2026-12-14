@@ -2,7 +2,7 @@
 
 Ce document répond au livrable de la section 8 du cahier des charges : **analyse comparative des trois palettes, recommandation**, puis les règles visuelles (couleurs, typographie, espacements, composants) que tout le site et le back-office appliquent.
 
-**Décision : Navy + tons de terre (crème, sable, terracotta).** Le Navy de la palette 1 apporte le sérieux d'une marque technologique ; les tons de terre proposés par le fondateur apportent la chaleur et l'ancrage sénégalais. Voir [DECISIONS.md](DECISIONS.md) (D-011, qui remplace D-003).
+**Décision actuelle : structure inspirée de LDLC, identité EM2D** (D-014, qui remplace D-011). L'en-tête est Navy, les actions sont bleues, le fond de page est gris clair avec des cartes blanches, et les catégories sont sur des fonds pastel : c'est l'organisation d'un grand site de matériel informatique (§1.6). Les tons de terre du fondateur (sable, terracotta) signent les promotions : ils gardent l'ancrage sénégalais et évitent de copier LDLC. Voir [DECISIONS.md](DECISIONS.md).
 
 ![Palette retenue](assets/palette_retenue.png)
 
@@ -89,20 +89,80 @@ Le fondateur a proposé une palette chaude : brun `#2B1E17`, orange `#E4572E`, s
 
 Le brun `#2B1E17` n'est pas retenu : à côté du Navy, deux couleurs très foncées se font concurrence.
 
----
-
-## 2. Couleurs
+> §1.## 2. Couleurs
 
 ### 2.1 Couleurs de marque
 
 | Jeton (token) | Valeur | Rôle |
 |---|---|---|
-| `navy` | `#0B1F3A` | Texte principal, bouton principal, en-tête, pied de page |
-| `navy-800` | `#13294B` | Survol des boutons Navy |
-| `cream` | `#FBF6EE` | Fond des sections alternées, fond des fiches produits |
-| `white` | `#FFFFFF` | Fond de page, cartes, texte sur Navy et sur Terracotta |
-| `sand` | `#E8D8C3` | Bordures de cartes, bandeaux, texte d'accent **sur fond Navy uniquement** |
-| `terracotta` | `#B5401D` | Accent : **une** action mise en avant par écran (« Commander », « Demander un devis »), badge « Nouveau » |
+| `navy` | `#0B1F3A` | Texte principal, titres, en-tête, pied de page |
+| `navy-800` | `#13294B` | Survol sur fond Navy (menus) |
+| `bleu` | `#0A4D9C` | **Action principale** (« Ajouter au panier », « Commander »), liens |
+| `bleu-700` | `#083D7D` | Survol des boutons Bleus (texte blanc : 10,64:1) |
+| `ciel` | `#0096C8` | Bleu « tech » : texte ou icône **sur fond Navy uniquement**, décor (filets, graphiques) |
+| `ciel-700` | `#00729A` | Texte bleu clair sur fond blanc (prix barré, info) |
+| `ciel-100` | `#DFF1F7` | Fond pastel : carte catégorie, encadré d'information, survol d'un bouton blanc |
+| `lavande` | `#ECE8F6` | Fond pastel : carte catégorie |
+| `surface` | `#F4F5F7` | **Fond de page** (les cartes blanches ressortent dessus) |
+| `white` | `#FFFFFF` | Cartes, texte sur Navy, Bleu et Terracotta |
+| `cream` | `#FBF6EE` | Fond des photos produits, carte catégorie |
+| `sand` | `#E8D8C3` | **Pastille promotion sur fond Navy** (texte Navy), bordures chaudes |
+| `terracotta` | `#B5401D` | **Promotion** : badge « Promo », « Nouveau », prix promotionnel |
+| `terracotta-700` | `#9A3517` | Survol d'un bouton Terracotta (rare) |
+| `terracotta-100` | `#F7E4DB` | Fond d'un badge Terracotta (texte Terracotta : 4,60:1), carte catégorie |
+
+### 2.2 Couleurs neutres et sémantiques
+
+| Jeton | Valeur | Rôle | Sur blanc | Sur surface |
+|---|---|---|---|---|
+| `ink-muted` | `#5B6B80` | Texte secondaire (catégorie, date, aide) | 5,44 ✓ | 4,99 ✓ |
+| `border` | `#E2E8F0` | Séparateurs neutres | — | — |
+| `success` | `#1F7A4D` | En stock, payé, livré | 5,32 ✓ | 4,87 ✓ |
+| `warning` | `#B45309` | Stock bas, paiement en attente | 5,02 ✓ | 4,60 ✓ |
+| `danger` | `#B91C1C` | Rupture, erreur, annulation | 6,47 ✓ | 5,93 ✓ |
+
+### 2.3 Tableau des combinaisons
+
+Ratios calculés avec la formule WCAG (luminance relative), seuil 4,5:1 pour le texte courant.
+
+| Texte ↓ / Fond → | Blanc | Surface | Crème | Sable | Navy | Bleu | Ciel-100 | Lavande | Terracotta-100 |
+|---|---|---|---|---|---|---|---|---|---|
+| **Navy** | 16,52 ✓ | 15,14 ✓ | 15,35 ✓ | 11,83 ✓ | — | 2,01 ✗ | 14,21 ✓ | 13,72 ✓ | 13,43 ✓ |
+| **Blanc** | — | — | — | — | 16,52 ✓ | 8,22 ✓ | — | — | — |
+| **Bleu** | 8,22 ✓ | 7,54 ✓ | 7,64 ✓ | 5,89 ✓ | 2,01 ✗ | — | 7,07 ✓ | 6,83 ✓ | 6,68 ✓ |
+| **Ciel** | 3,39 ✗ | 3,11 ✗ | 3,15 ✗ | 2,43 ✗ | 4,87 ✓ | ✗ | ✗ | ✗ | ✗ |
+| **Ciel-700** | 5,42 ✓ | 4,97 ✓ | 5,04 ✓ | 3,88 ✗ | 3,05 ✗ | ✗ | 4,66 ✓ | 4,50 ✓ | 4,41 ✗ |
+| **Terracotta** | 5,65 ✓ | 5,18 ✓ | 5,25 ✓ | 4,05 ✗ | 2,92 ✗ | ✗ | 4,86 ✓ | 4,69 ✓ | 4,60 ✓ |
+| **Gris `ink-muted`** | 5,44 ✓ | 4,99 ✓ | 5,06 ✓ | 3,90 ✗ | 3,04 ✗ | ✗ | 4,68 ✓ | 4,52 ✓ | 4,42 ✗ |
+| **Sable** | — | — | — | — | 11,83 ✓ | 5,89 ✓ | — | — | — |
+
+### 2.4 Règles d'usage (obligatoires)
+
+1. **Bouton principal = Bleu, texte blanc**, survol `bleu-700`. Une seule action principale par zone.
+2. **Sur fond Navy** : bouton Bleu, ou bouton **blanc à texte Navy** ; texte d'accent en **Sable** ou **Ciel**. Jamais de texte Bleu ni Terracotta sur Navy (2,01 et 2,92:1).
+3. **Le Ciel `#0096C8` ne porte jamais de texte blanc** (3,39:1) et ne s'écrit pas sur fond clair : sur blanc, utiliser `ciel-700`.
+4. **Les liens sont Bleus et soulignés.**
+5. **Terracotta = promotion uniquement** (badge « Promo », « Nouveau », prix promotionnel). Ce n'est plus la couleur du bouton principal, et ce n'est **jamais** un état.
+6. **Cartes pastel** (ciel-100, lavande, crème, terracotta-100) : texte **Navy** uniquement ; le gris `ink-muted` y est trop juste.
+7. **Un état n'est jamais signalé par la couleur seule** : toujours un mot (« En stock », « Rupture »). Environ 8 % des hommes ont une forme de daltonisme.
+8. **Erreur = `danger` + icône + texte**, pour la distinguer du Terracotta.
+9. **Sur fond Sable, tout le texte est Navy.**
+
+### 2.5 Répartition : la règle 60 / 30 / 10
+
+| Part de l'écran | Couleurs | Où |
+|---|---|---|
+| ~60 % | Surface, blanc, pastels | Fond de page, cartes, catégories |
+| ~30 % | Navy | Texte, titres, en-tête, pied de page |
+| ~10 % | Bleu (actions), Terracotta et Sable (promotions) | Boutons, liens, badges |
+
+La retenue fait l'effet « premium ». Le caractère vient aussi de **photos produits homogènes** (fond Crème uni, même cadrage) et d'**espaces généreux** (96 px entre sections), pas de couleurs supplémentaires.
+
+![Palette retenue](assets/palette_retenue.png)
+
+---
+
+nder un devis »), badge « Nouveau » |
 | `terracotta-700` | `#9A3517` | Survol des boutons Terracotta (texte blanc : 7,25:1) |
 | `terracotta-100` | `#F7E4DB` | Fond léger d'un badge Terracotta (texte Terracotta dessus : 4,60:1) |
 
@@ -189,11 +249,12 @@ Les composants viennent de **Shadcn/UI** (cahier, section 7.1), recolorés avec 
 
 | Composant | Variantes | Règle |
 |---|---|---|
-| Bouton | `primaire` (fond Navy, texte blanc) · `accent` (fond Terracotta, texte blanc) · `secondaire` (bordure Navy, fond transparent) · `danger` (fond `danger`, texte blanc, icône) | Hauteur minimale 44 px (cible tactile mobile) |
+| Bouton | `primaire` (fond Bleu, texte blanc) · `secondaire` (fond blanc, texte Navy, bordure `border`) · `promo` (fond Terracotta, texte blanc, rare) · `danger` (fond `danger`, texte blanc, icône) | Forme pilule (`rounded-full`) comme LDLC ; hauteur minimale 44 px (cible tactile mobile) |
 | Champ de saisie | normal · erreur | Libellé toujours visible au-dessus du champ ; message d'erreur sous le champ en `danger` avec icône |
-| Carte produit | — | Fond blanc, bordure Sable, photo sur fond Crème, nom, catégorie (`ink-muted`), prix, badge de disponibilité |
+| Carte produit | — | Fond blanc sur fond `surface`, photo sur fond Crème, nom, catégorie (`ink-muted`), prix Navy (promotion en Terracotta), badge de disponibilité, bouton Bleu |
+| Carte catégorie | — | Fond pastel (ciel-100, lavande, crème, terracotta-100), texte Navy, sans bordure |
 | Badge | `succès` · `alerte` · `danger` · `nouveau` (fond `terracotta-100`, texte Terracotta) | Toujours un mot, jamais une pastille seule |
-| Tableau (back-office) | — | Lignes alternées Crème, chiffres alignés à droite, en-têtes figés au défilement |
+| Tableau (back-office) | — | Lignes alternées `surface`, chiffres alignés à droite, en-têtes figés au défilement |
 
 ---
 
@@ -210,6 +271,6 @@ Le cahier (section 14.2) note que le ton de la marque n'est pas défini. Proposi
 
 ## 7. Mise en œuvre dans le code
 
-Les jetons sont déclarés une seule fois dans `frontend/src/app/globals.css` (bloc `@theme` de Tailwind CSS v4). Ils deviennent des classes utilisables partout : `bg-navy`, `text-ink-muted`, `bg-terracotta`, `border-sand`…
+Les jetons sont déclarés une seule fois dans `frontend/src/app/globals.css` (bloc `@theme` de Tailwind CSS v4). Ils deviennent des classes utilisables partout : `bg-navy`, `bg-bleu`, `text-ink-muted`, `bg-ciel-100`, `bg-terracotta`…
 
 **Règle :** aucune couleur en dur (`#0B1F3A`, `bg-[#...]`) dans les composants. Si une couleur manque, on l'ajoute d'abord ici, puis dans `globals.css`.

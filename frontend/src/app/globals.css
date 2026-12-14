@@ -7,10 +7,18 @@
  * Règle : aucune couleur en dur dans les composants.
  */
 @theme {
-  /* Marque : Navy (sérieux, technologie) + tons de terre (chaleur, Sénégal, agriculture)
-     Décision D-011, contrastes dans DESIGN_SYSTEM.md §2 */
+  /* Marque : structure inspirée de LDLC (en-tête Navy, actions bleues, fond gris clair,
+     cartes pastel) + identité EM2D (tons de terre pour les promotions).
+     Décision D-014, contrastes dans DESIGN_SYSTEM.md §1.6 et §2 */
   --color-navy: #0b1f3a;
   --color-navy-800: #13294b;
+  --color-bleu: #0a4d9c;
+  --color-bleu-700: #083d7d;
+  --color-ciel: #0096c8;
+  --color-ciel-700: #00729a;
+  --color-ciel-100: #dff1f7;
+  --color-lavande: #ece8f6;
+  --color-surface: #f4f5f7;
   --color-cream: #fbf6ee;
   --color-sand: #e8d8c3;
   --color-terracotta: #b5401d;
@@ -29,6 +37,6 @@
 }
 
 body {
-  background: var(--color-white);
+  background: var(--color-surface);
   color: var(--color-navy);
 }

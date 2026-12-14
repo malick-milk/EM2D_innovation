@@ -137,7 +137,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 
 ## D-011 — Palette Navy + tons de terre
 
-> Remplace D-003.
+> Remplace D-003. **Remplacée par D-014.**
 
 **Contexte.** Le fondateur a proposé une palette chaude (brun `#2B1E17`, orange `#E4572E`, sable `#E8D8C3`, crème `#FBF6EE`). Les fonds et le texte sont excellents, mais l'orange échoue au contraste (texte blanc dessus : 3,68:1), et une palette entièrement terreuse éloigne la marque de l'univers technologique demandé par le cahier (section 8).
 
@@ -194,3 +194,18 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 - − La V1 utilise quatre rôles : `administrateur`, `gestionnaire` (stock, achats), `comptable` (dépenses, factures, rapports), `client`. Le rôle `commercial` attend le CRM.
 - **[À VALIDER]** Moment d'émission de la facture : automatiquement au paiement (Wave, Orange Money) ou à la livraison (paiement à la livraison) ; pour un client entreprise, l'administrateur peut l'émettre dès la confirmation de la commande, avec une date d'échéance.
 - **[À VALIDER]** Mentions légales obligatoires sur une facture au Sénégal (NINEA et RCCM du vendeur, etc.), à confirmer avec un comptable avant l'étape 3.
+
+## D-014 — Palette adaptée de LDLC
+
+> Remplace D-011.
+
+**Contexte.** Le fondateur a demandé de s'inspirer des couleurs de LDLC, un grand site français de vente de matériel informatique. On a analysé sa feuille de style (fréquence et rôle de chaque couleur) et ses captures d'écran : [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) §1.6.
+
+**Décision.** Reprendre la **structure** de LDLC : en-tête et pied de page Navy, **bouton principal Bleu `#0A4D9C`**, fond de page gris clair `#F4F5F7` avec des cartes blanches, catégories sur fonds pastel (ciel, lavande), boutons en pilule. Garder les **tons de terre EM2D** pour les promotions : pastille Sable sur Navy, badge et prix promotionnel Terracotta. Le bleu clair `#0096C8` de LDLC est repris sous le nom `ciel`, mais seulement sur fond Navy ou en décor.
+
+**Conséquences.**
+- + Codes visuels familiers des acheteurs de matériel informatique : le bleu dit « cliquez ici », le terracotta dit « promotion ».
+- + Toutes les combinaisons utilisées passent le WCAG AA, contrairement aux couleurs vives de LDLC (orange 2,49:1, vert 2,74:1, bleu clair 3,39:1 sous un texte blanc).
+- + Identité propre (Navy, sable, terracotta) : pas de copie de la marque LDLC.
+- − Plus de jetons (15 couleurs de marque au lieu de 7) : les règles d'usage de DESIGN_SYSTEM.md §2.4 deviennent indispensables.
+- − Le terracotta perd son rôle de bouton principal : les écrans conçus avec D-011 sont à revoir (seule la page provisoire existe pour l'instant).

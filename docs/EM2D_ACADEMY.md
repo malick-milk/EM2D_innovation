@@ -181,11 +181,44 @@ Dans `frontend/src/app/globals.css` :
 ```css
 @theme {
   --color-navy: #0b1f3a;
+  --color-bleu: #0a4d9c;
   --color-terracotta: #b5401d;
 }
 ```
 
-Tailwind transforme chaque `--color-xxx` en classes : `bg-navy`, `text-navy`, `bg-terracotta`… Les composants n'écrivent jamais une couleur en hexadécimal : si la marque change de Navy un jour, on modifie **une** ligne.
+Tailwind transforme chaque `--color-xxx` en classes : `bg-navy`, `bg-bleu`, `text-navy`, `bg-terracotta`… Les composants n'écrivent jamais une couleur en hexadécimal. La preuve : quand la palette est passée de D-011 à D-014 (inspirée de LDLC), on a ajouté des jetons dans `globals.css` et changé quelques classes dans `page.tsx`, sans toucher à aucune couleur en dur.
+
+### 0.6 bis Analyser la palette d'un site existant (analyse de données)
+
+Pour s'inspirer de LDLC, on n'a pas « pris les couleurs à l'œil » : on a traité la feuille de style comme un **jeu de données**.
+
+```python
+import re
+from collections import Counter
+
+css = open("style.css", encoding="utf-8").read()
+couleurs = re.findall(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", css)   # 1. extraire
+frequences = Counter(c.lower() for c in couleurs)                    # 2. compter
+for couleur, n in frequences.most_common(10):                        # 3. classer
+    print(couleur, n)
+```
+
+Puis, pour chaque couleur fréquente, on cherche **où** elle sert (`grep "#0096c8" style.css`) : le sélecteur `.button` ou `body` dit son rôle. Enfin, on mesure le **contraste** avec la formule du WCAG :
+
+```python
+def luminance(hexa: str) -> float:
+    r, g, b = (int(hexa[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in (r, g, b)]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+def contraste(a: str, b: str) -> float:
+    clair, fonce = sorted([luminance(a), luminance(b)], reverse=True)
+    return (clair + 0.05) / (fonce + 0.05)
+
+print(round(contraste("#ffffff", "#0096c8"), 2))   # 3.39 : trop faible pour du texte
+```
+
+C'est la démarche classique : **extraire → compter → interpréter → vérifier**. Résultats complets : DESIGN_SYSTEM.md §1.6.
 
 ---
 
@@ -211,6 +244,7 @@ Lis les tests dans `tests/test_events.py` : ils décrivent le comportement atten
 3. **FastAPI.** Ajoute dans le module `systeme` une route `GET /api/version` qui renvoie `{"version": "0.1.0", "environnement": "developpement"}` en utilisant `Depends(get_settings)`. Vérifie-la dans `/docs`, puis écris son test.
 4. **Événements.** Écris un test qui inscrit deux abonnés à `contact.recu`, publie l'événement et vérifie que les deux ont reçu le même dictionnaire.
 5. **Design.** Ajoute un jeton `--color-navy-50: #eef2f7` et utilise-le comme fond d'une carte de domaine. Calcule le contraste du texte Navy sur cette couleur avec un outil en ligne (WebAIM Contrast Checker) : est-il conforme ?
+6. **Analyse de données.** Avec le script de la section 0.6 bis, analyse la feuille de style d'un autre site marchand de ton choix (enregistre la page avec « Enregistrer sous » dans ton navigateur). Quelles sont ses 5 couleurs les plus fréquentes ? Laquelle sert aux boutons ? Un texte blanc sur cette couleur passe-t-il le seuil de 4,5:1 ?
 
 <details><summary>Correction de l'exercice 3</summary>
 
