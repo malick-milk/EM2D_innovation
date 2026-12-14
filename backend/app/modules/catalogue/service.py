@@ -188,6 +188,20 @@ def produit_publie_par_slug(db: Session, slug: str) -> Produit | None:
     return db.scalar(select(Produit).where(Produit.slug == slug, Produit.publie, Produit.actif))
 
 
+def produits_vendables(db: Session, ids: list[int]) -> dict[int, Produit]:
+    """Les produits que l'on peut commander parmi `ids` (publiés et actifs), par id.
+
+    Utilisé par le module commandes (ARCHITECTURE §2.3, règle 1 : on lit les
+    produits par le service du catalogue, pas directement dans sa table).
+    """
+    if not ids:
+        return {}
+    produits = db.scalars(
+        select(Produit).where(Produit.id.in_(ids), Produit.publie, Produit.actif)
+    ).unique()
+    return {produit.id: produit for produit in produits}
+
+
 # --- Produits : back-office --------------------------------------------------
 
 # Champs dont le changement est noté dans le journal d'audit (prix surtout)

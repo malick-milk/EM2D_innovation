@@ -27,7 +27,8 @@ class Utilisateur(Base):
     mot_de_passe_hash: Mapped[str] = mapped_column(Text)  # Argon2, jamais le mot de passe
     nom_complet: Mapped[str] = mapped_column(Text)
     role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"))
-    # client_id (compte client) sera ajouté à l'étape 2, avec la table clients.
+    # Rempli seulement pour un compte client : relie le compte à sa fiche (étape 2)
+    client_id: Mapped[int | None] = mapped_column(ForeignKey("clients.id"), unique=True)
     actif: Mapped[bool] = mapped_column(Boolean, default=True)
     derniere_connexion: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

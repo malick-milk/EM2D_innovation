@@ -1,0 +1,179 @@
+"""Formats d'entrée et de sortie de l'API Commandes."""
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from app.modules.catalogue.schemas import ImageLecture
+from app.modules.clients.schemas import Coordonnees
+
+Statut = Literal["en_attente", "confirmee", "preparee", "expediee", "livree", "annulee"]
+StatutPaiement = Literal["non_paye", "partiel", "paye", "rembourse"]
+Montant = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
+
+# Limites anti-abus : un panier raisonnable, pas un tableur de 10 000 lignes
+MAX_LIGNES = 30
+MAX_QUANTITE = 99
+
+
+class LignePanier(BaseModel):
+    """Le panier ne transporte QUE des identifiants et des quantités : jamais de prix."""
+
+    produit_id: int = Field(gt=0)
+    quantite: int = Field(ge=1, le=MAX_QUANTITE)
+
+
+class DemandeCalcul(BaseModel):
+    lignes: list[LignePanier] = Field(max_length=MAX_LIGNES)
+    zone_id: int | None = None
+
+
+# --- Zones de livraison -------------------------------------------------------
+
+
+class ZoneLecture(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nom: str
+    frais: Decimal
+    seuil_gratuite: Decimal | None
+    delai_jours: int
+    actif: bool
+
+
+class ZoneCreation(BaseModel):
+    nom: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
+    frais: Montant
+    seuil_gratuite: Montant | None = None
+    delai_jours: int = Field(ge=0, le=60)
+    actif: bool = True
+
+
+class ZoneModification(BaseModel):
+    nom: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)] | None
+    ) = None  # noqa: E501
+    frais: Montant | None = None
+    seuil_gratuite: Montant | None = None
+    supprimer_seuil: bool = False  # None ne suffit pas à dire « plus de seuil »
+    delai_jours: int | None = Field(default=None, ge=0, le=60)
+    actif: bool | None = None
+
+
+# --- Panier calculé -------------------------------------------------------------
+
+
+class LigneCalculee(BaseModel):
+    produit_id: int
+    reference: str
+    nom: str
+    slug: str
+    image: ImageLecture | None
+    quantite: int
+    prix_unitaire_ht: Decimal
+    taux_tva: Decimal
+    prix_unitaire_ttc: Decimal
+    total_ht: Decimal
+    total_tva: Decimal
+    total_ttc: Decimal
+
+
+class Calcul(BaseModel):
+    lignes: list[LigneCalculee]
+    # Produits du panier qui ne sont plus en vente (retirés ou archivés)
+    retires: list[int]
+    nombre_articles: int
+    sous_total_ht: Decimal
+    total_tva: Decimal
+    sous_total_ttc: Decimal
+    zone: ZoneLecture | None
+    frais_livraison: Decimal | None  # None tant qu'aucune zone n'est choisie
+    total_ttc: Decimal
+
+
+# --- Commandes --------------------------------------------------------------------
+
+
+class CommandeCreation(BaseModel):
+    lignes: list[LignePanier] = Field(min_length=1, max_length=MAX_LIGNES)
+    zone_id: int
+    coordonnees: Coordonnees
+    notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] | None = None
+    site_web: str | None = Field(default=None, max_length=200)  # piège à robots
+
+
+class LigneLecture(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    produit_id: int
+    libelle: str
+    quantite: int
+    prix_unitaire_ht: Decimal
+    taux_tva: Decimal
+    total_ht: Decimal
+
+
+class CommandeResume(BaseModel):
+    id: int
+    numero: str
+    statut: Statut
+    statut_paiement: StatutPaiement
+    client_id: int
+    client_nom: str
+    nombre_articles: int
+    total_ttc: Decimal
+    cree_le: datetime
+
+
+class CommandeDetail(CommandeResume):
+    jeton_suivi: uuid.UUID
+    canal: str
+    lignes: list[LigneLecture]
+    sous_total_ht: Decimal
+    total_tva: Decimal
+    frais_livraison: Decimal
+    zone_livraison: str | None
+    delai_jours: int | None
+    nom_livraison: str
+    telephone_livraison: str
+    adresse_livraison: str | None
+    notes: str | None
+    confirmee_le: datetime | None
+    # Statuts vers lesquels on peut passer depuis le statut actuel (boutons du back-office)
+    statuts_suivants: list[Statut]
+
+
+class CommandeAdmin(CommandeDetail):
+    client_email: str | None
+    client_telephone: str | None
+    marge_ht: Decimal | None  # réservé au back-office (prix d'achat)
+
+
+class Suivi(BaseModel):
+    """Page de suivi publique (lien secret) : pas d'adresse ni de téléphone."""
+
+    numero: str
+    statut: Statut
+    cree_le: datetime
+    confirmee_le: datetime | None
+    lignes: list[LigneLecture]
+    sous_total_ht: Decimal
+    total_tva: Decimal
+    frais_livraison: Decimal
+    total_ttc: Decimal
+    zone_livraison: str | None
+    delai_jours: int | None
+
+
+class CommandeCreee(BaseModel):
+    numero: str
+    jeton_suivi: uuid.UUID
+    total_ttc: Decimal
+
+
+class ChangementStatut(BaseModel):
+    statut: Statut

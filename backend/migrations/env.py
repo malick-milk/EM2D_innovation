@@ -10,6 +10,8 @@ from app.core.config import get_settings
 from app.core.database import Base
 from app.modules.auth import models as auth_models  # noqa: F401
 from app.modules.catalogue import models as catalogue_models  # noqa: F401
+from app.modules.clients import models as clients_models  # noqa: F401
+from app.modules.commandes import models as commandes_models  # noqa: F401
 from app.modules.contact import models as contact_models  # noqa: F401
 
 config = context.config

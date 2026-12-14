@@ -16,6 +16,8 @@ from fastapi.staticfiles import StaticFiles
 from app.core.config import get_settings
 from app.modules.auth.routes import router as auth_router
 from app.modules.catalogue.routes import router as catalogue_router
+from app.modules.clients.routes import router as clients_router
+from app.modules.commandes.routes import router as commandes_router
 from app.modules.contact.routes import router as contact_router
 from app.modules.systeme.routes import router as systeme_router
 
@@ -41,7 +43,8 @@ app.include_router(systeme_router)
 app.include_router(auth_router)
 app.include_router(catalogue_router)
 app.include_router(contact_router)
-# app.include_router(commandes_router)   <- étape 2
+app.include_router(clients_router)
+app.include_router(commandes_router)
 
 # Photos produits : servies directement depuis le disque sous /media/...
 # (en production, le reverse proxy s'en chargera, plus rapide que Python)

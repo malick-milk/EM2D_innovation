@@ -1,6 +1,5 @@
 """Formats d'entrée et de sortie de l'API Contact."""
 
-import re
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -14,27 +13,11 @@ from pydantic import (
     model_validator,
 )
 
+from app.core.telephone import normaliser_telephone
+
 Sujet = Literal["produit", "commande", "entreprise", "autre"]
 Message = Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=5000)]
 Statut = Literal["nouvelle", "traitee", "archivee"]
-
-
-def normaliser_telephone(saisie: str) -> str:
-    """« 77 123 45 67 », « 771234567 », « 00221 77... » -> « +221771234567 ».
-
-    Sans normalisation, le même numéro écrit de trois façons serait trois numéros
-    différents (DATABASE.md §4). Un numéro sans indicatif est considéré sénégalais.
-    """
-    chiffres = re.sub(r"[^\d+]", "", saisie)
-    if chiffres.startswith("00"):
-        chiffres = "+" + chiffres[2:]
-    if not chiffres.startswith("+"):
-        chiffres = "+221" + chiffres
-    if not re.fullmatch(r"\+\d{8,15}", chiffres):
-        raise ValueError("Numéro de téléphone invalide")
-    if chiffres.startswith("+221") and len(chiffres) != 13:
-        raise ValueError("Un numéro sénégalais a 9 chiffres (ex. 77 123 45 67)")
-    return chiffres
 
 
 class DemandeContactCreation(BaseModel):

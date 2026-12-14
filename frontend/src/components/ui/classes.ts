@@ -2,14 +2,19 @@
  * Classes Tailwind partagées (DESIGN_SYSTEM.md §5).
  *
  * Même principe que Shadcn/UI : un composant = des classes Tailwind et des
- * « variantes ». Shadcn sera ajouté quand son registre sera accessible ; ces
- * noms de variantes ont été choisis pour que le remplacement soit simple.
+ * « variantes ». Pour les nouveaux écrans,
+ * préférer les composants shadcn (button.tsx, input.tsx…). classesBouton reste
+ * utile pour styler un <Link> comme un bouton dans le code existant.
  */
 
-/** Assemble des classes en ignorant les valeurs vides : cn("a", faux && "b") -> "a". */
-export function cn(...classes: (string | false | null | undefined)[]): string {
-  return classes.filter(Boolean).join(" ");
-}
+import { cn } from "@/lib/utils";
+
+/*
+ * cn vient de shadcn : il ignore les valeurs vides ET résout les conflits Tailwind.
+ * cn("px-6", "px-4") -> "px-4" (la dernière gagne), là où une simple concaténation
+ * laisserait les deux classes et le résultat dépendrait de l'ordre dans le CSS.
+ */
+export { cn };
 
 const BASE_BOUTON =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-6 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bleu disabled:cursor-not-allowed disabled:opacity-60";
