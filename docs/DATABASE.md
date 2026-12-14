@@ -2,7 +2,7 @@
 
 Ce document décrit **toutes les tables de la base PostgreSQL** : ce qu'elles contiennent, comment elles sont reliées et quelles règles la base fait respecter elle-même. Il détaille la section 7.3 bis du cahier des charges.
 
-Le modèle est **vérifié, pas seulement dessiné**. Il décrit la plateforme complète ; **la V1 n'en utilise qu'une partie** (la boutique seule, décision D-012) : voir [§12](#12-périmètre-de-la-v1--la-boutique).
+Le modèle est **vérifié, pas seulement dessiné**. Il décrit la plateforme complète ; **la V1 (boutique + ERP, décision D-013) en utilise 25 tables sur 31** : voir [§12](#12-périmètre-de-la-v1--boutique--erp).
 
 | Fichier | Rôle |
 |---|---|
@@ -78,10 +78,10 @@ erDiagram
 |---|---|---|---|
 | Sécurité | `roles`, `utilisateurs`, `journal_audit` | `auth` | V1 |
 | Catalogue | `categories`, `produits`, `images_produits`, `services` | `catalogue` | V1 (sauf `services`) |
-| Fournisseurs et stock | `fournisseurs`, `produits_fournisseurs`, `bons_commande_fournisseur`, `lignes_bon_commande`, `mouvements_stock` | `erp` | V1 : `mouvements_stock` seul |
-| Ventes | `zones_livraison`, `devis`, `lignes_devis`, `commandes`, `lignes_commande`, `paiements`, `livraisons`, `factures` | `commandes` | V1 sauf devis et factures |
+| Fournisseurs et stock | `fournisseurs`, `produits_fournisseurs`, `bons_commande_fournisseur`, `lignes_bon_commande`, `mouvements_stock` | `erp` | V1 |
+| Ventes | `zones_livraison`, `devis`, `lignes_devis`, `commandes`, `lignes_commande`, `paiements`, `livraisons`, `factures` | `commandes`, `erp` (devis, factures) | V1 |
 | Clients et CRM | `clients`, `demandes_contact`, `etapes_pipeline`, `leads`, `interactions`, `relances` | `clients` (V1), `crm` (V2) | V1 : clients, demandes de contact |
-| Finances | `categories_depenses`, `depenses`, `revenus_divers` | `erp` | V2 |
+| Finances | `categories_depenses`, `depenses`, `revenus_divers` | `erp` | V1 |
 | Services | `interventions` | `services` | V2 |
 | Outils | `sequences_documents` | `core` | V1 (numéros de commande) |
 
@@ -285,7 +285,7 @@ Les tableaux de bord plus riches (par catégorie, par commercial, prévisions) s
 
 ## 10. Ce que vérifie `verification.sql`
 
-Scénario joué : réception de 10 routeurs achetés 26 000 FCFA, puis vente de 2 routeurs à 35 000 FCFA HT livrés à Dakar, payés par Wave, facturés ; enfin un réassort de 5 routeurs saisi comme en V1 (ajustement motivé, sans fournisseur).
+Scénario joué : réception de 10 routeurs achetés 26 000 FCFA, puis vente de 2 routeurs à 35 000 FCFA HT livrés à Dakar, payés par Wave, facturés ; enfin une correction d'inventaire : 5 routeurs retrouvés en réserve, saisis comme ajustement motivé.
 
 | Vérifié (calcul manuel = résultat de la base) | Attendu |
 |---|---|
@@ -295,7 +295,7 @@ Scénario joué : réception de 10 routeurs achetés 26 000 FCFA, puis vente de 
 | Marge brute | 2 × (35 000 − 26 000) = **18 000** |
 | Revenus encaissés | 70 000 + 12 600 TVA + 1 500 livraison = **84 100** |
 | Alertes de stock | aucune (8 > seuil 3) |
-| Réassort V1 par ajustement | 8 + 5 = **13**, toujours cohérent |
+| Correction d'inventaire par ajustement | 8 + 5 = **13**, toujours cohérent |
 
 | Refusé par la base | Règle |
 |---|---|
@@ -332,45 +332,55 @@ Les tables des **agents IA** (journaux de conversation, actions proposées en at
 
 ---
 
-## 12. Périmètre de la V1 : la boutique
+## 12. Périmètre de la V1 : boutique + ERP
 
-Décision D-012 : la V1 permet **seulement d'acheter des produits**. Elle utilise 15 des 31 tables. Les autres sont conçues et vérifiées ; elles seront créées par les migrations de la V2 **sans modifier les données de la V1**.
+Décision D-013 (qui remplace D-012) : la V1 contient la boutique **et l'ERP** (exigences ERP-01 à ERP-11), factures comprises. Elle utilise **25 des 31 tables**. Les 6 autres (services et CRM) sont conçues et vérifiées ; elles seront créées par les migrations de la V2 **sans modifier les données de la V1**.
 
 | Table | V1 | Usage en V1 |
 |---|---|---|
-| `roles` | ✓ | Deux rôles actifs : `administrateur` et `client` |
-| `utilisateurs` | ✓ | Comptes de l'administrateur et des clients |
-| `journal_audit` | ✓ | Changements de prix, de stock, de statut de commande |
+| `roles` | ✓ | Quatre rôles actifs : `administrateur`, `gestionnaire`, `comptable`, `client` |
+| `utilisateurs` | ✓ | Équipe interne et comptes clients |
+| `journal_audit` | ✓ | Prix, stock, statuts, factures, dépenses |
 | `clients` | ✓ | Créé ou retrouvé à la commande, avec ou sans compte (ECO-04) |
-| `demandes_contact` | ✓ | Formulaire de contact |
+| `demandes_contact` | ✓ | Formulaire de contact (boîte de réception) |
 | `categories` | ✓ | Informatique, Réseaux, Bureautique, Agriculture |
 | `produits` | ✓ | Catalogue et stock |
 | `images_produits` | ✓ | Photos |
-| `mouvements_stock` | ✓ | Types utilisés : `stock_initial`, `ajustement` (réassort, inventaire), `sortie_vente`, `retour_client` |
+| `fournisseurs`, `produits_fournisseurs` | ✓ | ERP-02 |
+| `bons_commande_fournisseur`, `lignes_bon_commande` | ✓ | ERP-03 : la réception alimente le stock |
+| `mouvements_stock` | ✓ | Tous les types sauf ceux liés aux services |
 | `zones_livraison` | ✓ | Frais et délais |
-| `commandes` | ✓ | — |
-| `lignes_commande` | ✓ | Produits uniquement |
-| `paiements` | ✓ | À la livraison, Wave, Orange Money |
+| `devis`, `lignes_devis` | ✓ | ECO-09, ERP-11 (produits et lignes libres) |
+| `commandes`, `lignes_commande` | ✓ | Ventes en ligne et internes (ERP-04), produits uniquement |
+| `paiements` | ✓ | À la livraison, Wave, Orange Money, virement |
 | `livraisons` | ✓ | Suivi (ECO-07) |
-| `sequences_documents` | ✓ | Numéros `CMD-2026-000001` |
-| `fournisseurs`, `produits_fournisseurs`, `bons_commande_fournisseur`, `lignes_bon_commande` | V2 | Réassort saisi en ajustement de stock en attendant |
-| `devis`, `lignes_devis`, `factures` | V2 | Le client reçoit un récapitulatif de commande **[À VALIDER : facture dès la V1 pour les entreprises ?]** |
-| `services`, `interventions` | V2 | — |
-| `etapes_pipeline`, `leads`, `interactions`, `relances` | V2 | Les demandes de contact seront reprises en leads |
-| `categories_depenses`, `depenses`, `revenus_divers` | V2 | — |
+| `factures` | ✓ | Factures et avoirs, numérotation continue (ERP-11) |
+| `sequences_documents` | ✓ | `CMD-`, `FAC-`, `DEV-`, `BC-` |
+| `categories_depenses`, `depenses`, `revenus_divers` | ✓ | ERP-06, ERP-07 |
+| `services`, `interventions` | V2 | ERP-12 |
+| `etapes_pipeline`, `leads`, `interactions`, `relances` | V2 | CRM ; les demandes de contact seront reprises en leads |
 
 ### Colonnes ajoutées seulement en V2
 
-Une table de la V1 ne peut pas pointer vers une table qui n'existe pas encore. Trois colonnes du modèle complet seront donc **ajoutées par une migration V2** (simple `ADD COLUMN`, sans risque pour les données) :
+Une table de la V1 ne peut pas pointer vers une table qui n'existe pas encore. Ces colonnes du modèle complet seront donc **ajoutées par une migration V2** (simple `ADD COLUMN`, sans risque pour les données) :
 
 | Colonne | Pointe vers | En V1 |
 |---|---|---|
-| `commandes.devis_id` | `devis` | Absente |
-| `lignes_commande.service_id` | `services` | Absente ; `produit_id` est obligatoire, la contrainte `lignes_commande_un_article` sera ajoutée en V2 |
-| `mouvements_stock.ligne_bon_commande_id` | `lignes_bon_commande` | Absente ; la contrainte `mouvements_achat_lie` sera ajoutée en V2 |
+| `lignes_commande.service_id` | `services` | Absente ; `produit_id` est obligatoire. La contrainte `lignes_commande_un_article` sera ajoutée en V2 |
+| `lignes_devis.service_id` | `services` | Absente ; une ligne de devis est un produit ou une ligne libre |
+| `demandes_contact.lead_id` | `leads` | Absente |
 
-Plus tard, `demandes_contact.lead_id` sera ajoutée de la même façon pour relier une demande au lead créé.
+### Quand la facture est-elle émise ? [À VALIDER]
+
+| Situation | Émission |
+|---|---|
+| Paiement Wave ou Orange Money réussi | Automatique, au paiement |
+| Paiement à la livraison | Automatique, quand la livraison est marquée « livrée » et l'encaissement saisi |
+| Client entreprise (paiement à échéance) | Par l'administrateur ou le comptable, dès la confirmation de la commande, avec une date d'échéance |
+| Annulation après facture | Émission d'un **avoir**, jamais de modification |
+
+Le passage d'une commande à « payée » publie l'événement `commande.payee`, auquel le module ERP s'abonne pour émettre la facture (ARCHITECTURE §3).
 
 ### Les vues en V1
 
-`v_alertes_stock` et `v_controle_stock` sont utiles dès la V1 (back-office). `v_ventes_mensuelles` aussi, pour un premier chiffre d'affaires. `v_revenus` attend la V2 (elle utilise `revenus_divers`).
+Les quatre vues sont utiles dès la V1 : `v_alertes_stock` et `v_controle_stock` (back-office stock), `v_ventes_mensuelles` et `v_revenus` (KPI de l'ERP, ERP-07 et ERP-08).

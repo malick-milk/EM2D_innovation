@@ -120,12 +120,12 @@ SELECT pg_temp.verifier((SELECT sum(montant) FROM v_revenus) = 84100,
 SELECT pg_temp.verifier(NOT EXISTS (SELECT 1 FROM v_alertes_stock),
     'pas d''alerte : 8 en stock, seuil 3');
 
--- V1 (sans module fournisseurs) : un réassort est un ajustement motivé
+-- Correction d'inventaire : on ne modifie pas un mouvement, on ajoute un ajustement motivé
 INSERT INTO mouvements_stock (produit_id, type, quantite, stock_apres, motif, auteur_id)
-SELECT p.id, 'ajustement', 5, 13, 'Réassort V1 : 5 routeurs achetés au comptant', u.id FROM produits p, utilisateurs u;
+SELECT p.id, 'ajustement', 5, 13, 'Inventaire : 5 routeurs retrouvés en réserve', u.id FROM produits p, utilisateurs u;
 UPDATE produits SET stock_actuel = stock_actuel + 5 WHERE reference = 'RES-0001';
 SELECT pg_temp.verifier((SELECT stock_actuel FROM produits) = 13 AND NOT EXISTS (SELECT 1 FROM v_controle_stock),
-    'V1 : réassort par ajustement, stock 8 + 5 = 13 et cohérent');
+    'inventaire par ajustement : stock 8 + 5 = 13 et cohérent');
 
 -- -----------------------------------------------------------------------------
 -- 5. Les règles métier protégées par la base

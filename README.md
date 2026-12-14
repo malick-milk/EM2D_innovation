@@ -2,7 +2,7 @@
 
 Plateforme numérique sénégalaise réunissant la boutique en ligne (informatique, réseaux, bureautique, agriculture), un ERP, un CRM, l'analyse de données et, à terme, des agents IA.
 
-> **État : étape 0 (socle technique).** Les quatre services démarrent ensemble et la page d'accueil affiche leur état. Prochaine étape : catalogue produits. **La V1 est la boutique seule** (décision D-012) : ERP, CRM et services viendront en V2.
+> **État : étape 0 (socle technique).** Les quatre services démarrent ensemble et la page d'accueil affiche leur état. Prochaine étape : catalogue produits. **La V1 réunit la boutique et l'ERP, factures comprises** (décision D-013) ; CRM, services et IA viendront en V2.
 
 ## Démarrage rapide
 
@@ -65,23 +65,26 @@ Détail : [ARCHITECTURE.md §2.1](docs/ARCHITECTURE.md#21-organisation-du-dépô
 
 ## Planification
 
-### V1 : la boutique (décision D-012)
+### V1 : boutique + ERP (décision D-013)
+
+La boutique passe en premier, pour avoir des ventes réelles le plus tôt possible ; l'ERP vient ensuite.
 
 | Étape | Contenu | Résultat utilisable |
 |---|---|---|
 | 0 ✓ | Palette, architecture, modèle de données, squelette Docker | Dépôt prêt, décisions tracées |
-| 1 | Connexion administrateur, catalogue (catégories, produits, photos, stock), recherche et filtres, pages vitrine et formulaire de contact | Vitrine en ligne, catalogue géré depuis le back-office |
+| 1 | Connexion et rôles, catalogue (catégories, produits, photos, stock), recherche et filtres, pages vitrine, formulaire de contact | Vitrine en ligne, catalogue géré depuis le back-office |
 | 2 | Panier, commande avec ou sans compte, fiche client unique, zones et frais de livraison | Les clients peuvent commander |
-| 3 | Paiement à la livraison puis Wave / Orange Money, suivi de commande, traitement des commandes dans le back-office | Boutique opérationnelle |
-| 4 | Mise en production : nom de domaine, HTTPS, sauvegardes testées | **V1 en ligne** |
+| 3 | Paiement à la livraison puis Wave / Orange Money, suivi de commande, **factures et avoirs** | Boutique opérationnelle, factures conformes |
+| 4 | ERP achats et stock : fournisseurs, bons de commande, réception, mouvements, alertes, ventes saisies en interne | Gestion quotidienne du stock |
+| 5 | ERP gestion : devis, dépenses, revenus, KPI (CA, marge, rotation, créances), rapports PDF et Excel | Pilotage de l'activité |
+| 6 | Mise en production : nom de domaine, HTTPS, sauvegardes testées | **V1 en ligne** |
 
 ### V2 et suite
 
 | Contenu | Résultat |
 |---|---|
-| ERP : fournisseurs, achats, factures et devis, dépenses, KPI | Gestion complète |
 | CRM : leads, interactions, relances, pipeline | Suivi commercial |
-| Services : maintenance, réseaux, interventions | Offres de services |
-| Analytics et reporting | Pilotage par la donnée |
+| Services : maintenance, réseaux, interventions (ERP-12) | Offres de services |
+| Analytics avancés : prévisions, performance commerciale | Pilotage par la donnée |
 | Agents IA | Automatisation assistée |
 | Agriculture intelligente | Offres sectorielles |

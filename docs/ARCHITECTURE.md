@@ -78,8 +78,8 @@ em2d_innovation/
 │   │       ├── contact/        # formulaire de contact (étape 1)
 │   │       ├── clients/        # fiche client unique (étape 2)
 │   │       ├── commandes/      # panier, commande, paiement, livraison (étapes 2-3)
+│   │       ├── erp/            # factures (3), fournisseurs, achats, stock (4), devis, dépenses, KPI (5)
 │   │       │   --- V2 ---
-│   │       ├── erp/            # fournisseurs, achats, factures, dépenses
 │   │       ├── crm/            # leads, interactions, relances
 │   │       ├── services/       # interventions
 │   │       └── analytics/      # KPI, tableaux de bord
@@ -154,10 +154,11 @@ Le module `commandes` ne connaît ni l'ERP ni le CRM : il annonce un fait. Pour 
 
 | Événement | Publié par | Écouté par | Version |
 |---|---|---|---|
-| `commande.confirmee` | commandes | catalogue (sortie de stock, ECO-10) | V1 |
-| `commande.livree` | commandes | — (prêt pour le CRM) | V1 |
-| `commande.confirmee` | commandes | erp (revenu), crm (historique client) | V2 : nouveaux abonnés, sans toucher au module commandes |
-| `achat.receptionne` | erp | catalogue (entrée de stock) | V2 |
+| `commande.confirmee` | commandes | erp (sortie de stock, ECO-10) | V1 |
+| `commande.payee` | commandes | erp (émission de la facture, ERP-11) | V1 |
+| `commande.annulee` | commandes | erp (retour en stock, avoir si facturée) | V1 |
+| `achat.receptionne` | erp | erp (entrée de stock), catalogue (produit de nouveau disponible) | V1 |
+| `commande.livree` | commandes | crm (historique client) | V2 : nouvel abonné, sans toucher au module commandes |
 | `contact.recu` | contact | crm (création de lead, COR-04) | V2 |
 
 Les abonnés V2 s'ajoutent au même événement : c'est tout l'intérêt du bus.
@@ -220,11 +221,11 @@ La documentation complète est générée automatiquement sur `/docs` (format Op
 | Protection contre les injections SQL | Requêtes SQLAlchemy paramétrées, jamais de SQL construit avec des f-strings | 1 |
 | Mots de passe hachés | Argon2 | 1 |
 | Authentification JWT avec expiration et renouvellement | Jeton d'accès court (15 min) + jeton de renouvellement (7 jours) en cookie `httpOnly` | 1 |
-| Contrôle d'accès par rôle | Dépendance FastAPI `exiger_role("administrateur")` sur chaque route du back-office. V1 : deux rôles (`administrateur`, `client`) ; matrice complète dans `SECURITY_GUIDE.md` en V2 | 1 |
+| Contrôle d'accès par rôle | Dépendance FastAPI `exiger_role("administrateur")` sur chaque route du back-office. V1 : quatre rôles (`administrateur`, `gestionnaire`, `comptable`, `client`) ; matrice rôle × action dans `SECURITY_GUIDE.md` à l'étape 1 | 1 |
 | Journal d'audit | Table `journal_audit` (qui, quoi, quand, avant/après) | 1 |
 | Protection anti-abus du formulaire de contact et de la commande sans compte | Limitation du nombre de requêtes par adresse IP (Redis) | 2 |
-| HTTPS en production | Reverse proxy (Caddy ou Nginx) avec certificat Let's Encrypt | 4 |
-| Sauvegardes quotidiennes et restauration testée | `pg_dump` planifié | 4 |
+| HTTPS en production | Reverse proxy (Caddy ou Nginx) avec certificat Let's Encrypt | 6 |
+| Sauvegardes quotidiennes et restauration testée | `pg_dump` planifié | 6 |
 
 ---
 

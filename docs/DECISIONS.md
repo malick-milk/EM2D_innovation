@@ -21,7 +21,8 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-009 | Listes de valeurs en `text` + `CHECK` | 2026-12-14 | Acceptée |
 | D-010 | Le stock est la somme des mouvements | 2026-12-14 | Acceptée |
 | D-011 | Palette Navy + tons de terre | 2026-12-14 | Acceptée |
-| D-012 | Périmètre V1 : la boutique seule | 2026-12-14 | Acceptée |
+| D-012 | Périmètre V1 : la boutique seule | 2026-12-14 | Remplacée par D-013 |
+| D-013 | Périmètre V1 : boutique + ERP, factures comprises | 2026-12-14 | Acceptée |
 
 ---
 
@@ -150,6 +151,8 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 
 ## D-012 — Périmètre V1 : la boutique seule
 
+> **Remplacée par D-013** : le fondateur a ajouté l'ERP et les factures à la V1.
+
 **Contexte.** Le cahier prévoit boutique, ERP, CRM, services, analytics et agents IA. Le risque n°1 du cahier est un « périmètre trop large pour une seule personne ». Le fondateur a tranché : la V1 doit **seulement permettre d'acheter des produits**.
 
 **Décision.** La V1 contient :
@@ -167,3 +170,27 @@ Sont reportés en **V2** : fournisseurs et achats, factures et devis, dépenses 
 - − Sans fournisseurs, le réassort se saisit comme un « ajustement » de stock avec un motif, au lieu d'une réception de bon de commande.
 - − Sans CRM, le formulaire de contact enregistre les demandes dans une table simple (`demandes_contact`), qui sera reprise en leads en V2.
 - − Sans module de facturation, le client reçoit un **récapitulatif de commande**, pas une facture. **[À VALIDER]** : les clients entreprises exigeront souvent une facture ; si c'est le cas dès le départ, la table `factures` devra entrer dans la V1.
+
+## D-013 — Périmètre V1 : boutique + ERP, factures comprises
+
+> Remplace D-012.
+
+**Contexte.** Après D-012, le fondateur a demandé d'ajouter à la V1 **les factures** (les clients entreprises en ont besoin) et **un ERP**.
+
+**Décision.** La V1 contient la boutique (D-012) **et l'ERP décrit par le cahier, exigences ERP-01 à ERP-11** :
+- fournisseurs et prix d'achat par fournisseur (ERP-02) ;
+- bons de commande fournisseur et réception, qui alimentent le stock (ERP-03) ;
+- ventes en ligne et saisies en interne (ERP-04), mouvements de stock tracés (ERP-05), alertes (ERP-10) ;
+- **factures et devis** avec numérotation continue, avoirs pour les annulations (ERP-11) ;
+- dépenses avec pièce justificative (ERP-06), revenus consolidés (ERP-07) ;
+- KPI : chiffre d'affaires, marge, rotation, ruptures, créances (ERP-08) ; rapports PDF et Excel (ERP-09).
+
+Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, interactions, relances, pipeline), les tableaux de bord analytics avancés (prévisions), les agents IA.
+
+**Conséquences.**
+- + La V1 permet de gérer toute l'activité de vente de produits : achat, stock, vente, encaissement, facture, dépenses.
+- + 25 des 31 tables sont en V1 ; le modèle complet était déjà vérifié, rien n'est à redessiner.
+- − La V1 est environ deux fois plus longue à livrer que la boutique seule. La boutique passe en premier (étapes 1 à 3), l'ERP ensuite (étapes 4 et 5), pour avoir des ventes réelles le plus tôt possible.
+- − La V1 utilise quatre rôles : `administrateur`, `gestionnaire` (stock, achats), `comptable` (dépenses, factures, rapports), `client`. Le rôle `commercial` attend le CRM.
+- **[À VALIDER]** Moment d'émission de la facture : automatiquement au paiement (Wave, Orange Money) ou à la livraison (paiement à la livraison) ; pour un client entreprise, l'administrateur peut l'émettre dès la confirmation de la commande, avec une date d'échéance.
+- **[À VALIDER]** Mentions légales obligatoires sur une facture au Sénégal (NINEA et RCCM du vendeur, etc.), à confirmer avec un comptable avant l'étape 3.
