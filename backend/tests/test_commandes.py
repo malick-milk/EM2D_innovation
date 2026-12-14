@@ -290,6 +290,7 @@ def test_suivi_par_lien_secret(client, produit, zone):
     assert suivi.status_code == 200
     assert suivi.json()["statut"] == "en_attente"
     assert "telephone_livraison" not in suivi.json()  # pas de données personnelles
+    assert Decimal(suivi.json()["lignes"][0]["total_ttc"]) == Decimal("25000")
     assert (
         client.get("/api/commandes/suivi/00000000-0000-4000-8000-000000000000").status_code == 404
     )

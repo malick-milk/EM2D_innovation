@@ -28,14 +28,21 @@ export default function TableauDeBord() {
 
 async function Indicateurs() {
   // Promise.all : les deux appels partent en même temps au lieu de l'un après l'autre
-  const [produits, reponseMessages] = await Promise.all([
+  const [produits, reponseMessages, compteurs] = await Promise.all([
     apiAdminJson<Page<ProduitAdmin>>("/api/admin/produits?taille=1"),
     apiAdmin("/api/admin/demandes-contact?statut=nouvelle"),
+    apiAdminJson<Record<string, number>>("/api/admin/commandes/compteurs"),
   ]);
   // Un comptable n'a pas accès aux messages (403) : on n'affiche pas la carte
   const messages = reponseMessages.ok ? ((await reponseMessages.json()) as DemandeContact[]) : null;
   return (
     <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <Carte titre="Commandes à confirmer" valeur={compteurs.en_attente ?? 0} lien="/admin/commandes?statut=en_attente" />
+      <Carte
+        titre="Commandes en cours"
+        valeur={(compteurs.confirmee ?? 0) + (compteurs.preparee ?? 0) + (compteurs.expediee ?? 0)}
+        lien="/admin/commandes"
+      />
       <Carte titre="Produits au catalogue" valeur={produits.total} lien="/admin/produits" />
       {messages && <Carte titre="Nouveaux messages" valeur={messages.length} lien="/admin/messages" />}
     </div>

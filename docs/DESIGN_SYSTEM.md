@@ -275,12 +275,27 @@ Les jetons sont déclarés une seule fois dans `frontend/src/app/globals.css` (b
 
 **Règle :** aucune couleur en dur (`#0B1F3A`, `bg-[#...]`) dans les composants. Si une couleur manque, on l'ajoute d'abord ici, puis dans `globals.css`.
 
-**Composants (étape 1).** Le registre de Shadcn/UI (`ui.shadcn.com`) n'était pas accessible depuis l'environnement de développement de l'étape 1. Les composants de base ont donc été écrits dans `frontend/src/components/ui/` en suivant les conventions de Shadcn (classes Tailwind + variantes) :
+**Composants : shadcn/ui (étape 2, D-019).** Les composants sont copiés dans `frontend/src/components/ui/` par `npx shadcn@latest add <nom>` : ils appartiennent au projet et sont adaptés à la charte.
 
-| Fichier | Contenu |
+| Rôle shadcn (`globals.css`, `:root`) | Jeton EM2D |
 |---|---|
-| `classes.ts` | `cn()` (assemblage de classes), `classesBouton(variante)` avec les variantes du §5 (`primaire`, `secondaire`, `promo`, `danger`, `discret`), classes des champs |
-| `champ.tsx` | `Champ`, `ZoneTexte`, `Liste` : libellé relié, aide, erreur annoncée aux lecteurs d'écran ; `Message` (succès / erreur) |
-| `formulaire.ts` | `sansReinitialiser()` : garde les champs remplis quand le serveur renvoie une erreur |
+| `--primary` / `--primary-foreground` | `bleu` / blanc |
+| `--background`, `--muted` | `surface` |
+| `--foreground` | `navy` |
+| `--secondary`, `--accent` | `ciel-100` |
+| `--muted-foreground` | `ink-muted` |
+| `--destructive` | `danger` |
+| `--border` / `--input` / `--ring` | `#e2e8f0` / `#cbd5e1` / `bleu` |
+| `--chart-1` à `--chart-5` | bleu, ciel, terracotta, success, warning (tableaux de bord) |
 
-Les noms des variantes reprennent ceux de Shadcn : le remplacement par les composants officiels se fera sans changer les pages.
+Adaptations faites dans les composants :
+- `Button` : pilule (`rounded-full`), **44 px** minimum (`min-h-11`), variante `promo` (terracotta) pour l'appel « Commander » ;
+- `Input`, `NativeSelect`, `Textarea` : 44 px, fond blanc (le fond de page est gris) ;
+- `Checkbox`, `RadioGroup` : 20 px ; dans les formulaires, toute la ligne (44 px) est cliquable ;
+- pas de thème sombre en V1 ; police Inter.
+
+Ajouter un composant : `npx shadcn@latest add dialog`, puis **relire le diff** (la commande peut réécrire un composant déjà adapté).
+
+Composants maison de l'étape 1, toujours utilisés par l'ancien code : `classes.ts` (`classesBouton`, utile pour styler un `<Link>`), `champ.tsx` (`Champ`, `Message`), `formulaire.ts` (`sansReinitialiser()`). Pour un nouvel écran : `champ-shadcn.tsx` (`ChampTexte` : libellé, aide et erreur reliés) et les composants shadcn.
+
+**Piège CSS rencontré (étape 2).** Un `<fieldset>` refuse par défaut de rétrécir sous la largeur de son contenu (`min-inline-size: min-content`) : sur un téléphone de 360 px, le formulaire débordait. Correction : `min-w-0`. Et ne pas faire flotter la `<legend>` (`float-left`) : le contenu suivant se retrouve écrasé à côté.

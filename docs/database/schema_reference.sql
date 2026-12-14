@@ -375,7 +375,9 @@ CREATE TABLE lignes_devis (
 CREATE TABLE commandes (
     id                  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     numero              text NOT NULL UNIQUE,              -- CMD-2026-000001
+    jeton_suivi         uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),  -- lien de suivi secret (D-018)
     client_id           bigint NOT NULL REFERENCES clients (id),
+    passee_par_id       bigint REFERENCES utilisateurs (id),  -- compte qui a passé la commande (D-018)
     canal               text NOT NULL CHECK (canal IN ('site', 'interne')),  -- ERP-04
     statut              text NOT NULL DEFAULT 'en_attente' CHECK (statut IN ('en_attente', 'confirmee', 'preparee', 'expediee', 'livree', 'annulee')),
     statut_paiement     text NOT NULL DEFAULT 'non_paye' CHECK (statut_paiement IN ('non_paye', 'partiel', 'paye', 'rembourse')),
@@ -384,6 +386,8 @@ CREATE TABLE commandes (
     frais_livraison     numeric(14, 2) NOT NULL DEFAULT 0 CHECK (frais_livraison >= 0),
     total_ttc           numeric(14, 2) NOT NULL DEFAULT 0 CHECK (total_ttc >= 0),
     zone_livraison_id   bigint REFERENCES zones_livraison (id),
+    nom_livraison       text NOT NULL,                     -- contact de livraison copié (D-018)
+    telephone_livraison text NOT NULL CHECK (telephone_livraison ~ '^\+[0-9]{8,15}$'),
     adresse_livraison   text,
     commercial_id       bigint REFERENCES utilisateurs (id),
     devis_id            bigint UNIQUE REFERENCES devis (id),   -- commande issue d'un devis accepté

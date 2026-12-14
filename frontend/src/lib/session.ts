@@ -1,10 +1,14 @@
 /**
- * Session du back-office (côté serveur uniquement).
+ * Sessions (côté serveur uniquement) : back-office ET comptes clients.
  *
  * Les jetons JWT de l'API sont rangés dans deux cookies httpOnly : le JavaScript
  * du navigateur ne peut pas les lire, donc une faille XSS ne peut pas les voler.
- * - em2d_acces         : 15 min, envoyé à l'API à chaque appel ;
- * - em2d_renouvellement : 7 jours, échangé contre de nouveaux jetons par src/proxy.ts.
+ * - em2d_acces          : 15 min, envoyé à l'API à chaque appel ;
+ * - em2d_renouvellement : 7 jours, échangé contre de nouveaux jetons
+ *   (par src/proxy.ts avant une page, ou par jetonAcces() dans une Server Action).
+ *
+ * Une seule paire de cookies pour tous : c'est l'API qui sait si la personne est
+ * cliente ou membre de l'équipe (son rôle), et qui refuse ce qui n'est pas permis.
  */
 import "server-only";
 import { cookies, headers } from "next/headers";
@@ -17,7 +21,7 @@ export const COOKIE_RENOUVELLEMENT = "em2d_renouvellement";
 
 export type Jetons = { jeton_acces: string; jeton_renouvellement: string; expire_dans: number };
 
-/** Options communes aux deux cookies. */
+/** Options communes aux cookies de session. */
 export function optionsCookie(maxAgeSecondes: number) {
   return {
     httpOnly: true, // invisible pour le JavaScript du navigateur
@@ -52,20 +56,60 @@ export async function enTeteAdresseVisiteur(): Promise<Record<string, string>> {
 }
 
 /**
- * Appel authentifié à l'API. Sans session valide : retour à la page de connexion.
- * À n'utiliser que dans un composant sous <Suspense> ou dans une Server Action,
- * car il lit les cookies de la requête.
+ * Le jeton d'accès s'il y a une session. Dans une Server Action, un jeton expiré
+ * est renouvelé au passage (une action PEUT écrire des cookies, une page non).
+ * Exemple : la personne a mis 20 minutes à remplir le formulaire de commande.
  */
-export async function apiAdmin(chemin: string, init: RequestInit = {}): Promise<Response> {
-  const jeton = (await cookies()).get(COOKIE_ACCES)?.value;
-  if (!jeton) redirect("/admin/connexion");
+export async function jetonAcces(): Promise<string | null> {
+  const magasin = await cookies();
+  const acces = magasin.get(COOKIE_ACCES)?.value;
+  if (acces) return acces;
+  const renouvellement = magasin.get(COOKIE_RENOUVELLEMENT)?.value;
+  if (!renouvellement) return null;
+  try {
+    const reponse = await fetch(`${API_URL_SERVEUR}/api/auth/renouveler`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jeton_renouvellement: renouvellement }),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!reponse.ok) return null;
+    const jetons = (await reponse.json()) as Jetons;
+    try {
+      await enregistrerJetons(jetons);
+    } catch {
+      // Appelé pendant l'affichage d'une page : écrire un cookie y est interdit.
+      // Le jeton sert quand même pour cette requête ; src/proxy.ts fera le reste.
+    }
+    return jetons.jeton_acces;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Appel authentifié à l'API. Sans session valide : vers la page de connexion
+ * indiquée. À n'utiliser que sous <Suspense> ou dans une Server Action.
+ */
+export async function apiConnecte(
+  chemin: string,
+  init: RequestInit = {},
+  pageConnexion = "/admin/connexion",
+): Promise<Response> {
+  const jeton = await jetonAcces();
+  if (!jeton) redirect(pageConnexion);
   const reponse = await fetch(`${API_URL_SERVEUR}${chemin}`, {
     ...init,
     headers: { ...init.headers, Authorization: `Bearer ${jeton}` },
     cache: "no-store",
   });
-  if (reponse.status === 401) redirect("/admin/connexion");
+  if (reponse.status === 401) redirect(pageConnexion);
   return reponse;
+}
+
+/** Back-office : retour à /admin/connexion sans session. */
+export async function apiAdmin(chemin: string, init: RequestInit = {}): Promise<Response> {
+  return apiConnecte(chemin, init, "/admin/connexion");
 }
 
 /** Comme apiAdmin, mais renvoie directement le JSON (erreur si la réponse n'est pas 2xx). */
@@ -75,6 +119,29 @@ export async function apiAdminJson<T>(chemin: string): Promise<T> {
   return (await reponse.json()) as T;
 }
 
+/** Espace client : retour à /connexion sans session. */
+export async function apiCompteJson<T>(chemin: string): Promise<T> {
+  const reponse = await apiConnecte(chemin, {}, "/connexion");
+  if (!reponse.ok) throw new ErreurApi(reponse.status, await messageErreur(reponse));
+  return (await reponse.json()) as T;
+}
+
 export async function utilisateurConnecte(): Promise<Utilisateur> {
   return apiAdminJson<Utilisateur>("/api/auth/moi");
+}
+
+/** La personne connectée, ou null (visiteur) : ne redirige jamais. */
+export async function sessionFacultative(): Promise<Utilisateur | null> {
+  const jeton = await jetonAcces();
+  if (!jeton) return null;
+  try {
+    const reponse = await fetch(`${API_URL_SERVEUR}/api/auth/moi`, {
+      headers: { Authorization: `Bearer ${jeton}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    return reponse.ok ? ((await reponse.json()) as Utilisateur) : null;
+  } catch {
+    return null;
+  }
 }

@@ -143,3 +143,47 @@ export async function basculerUtilisateur(f: FormData) {
   });
   refresh();
 }
+
+// --- Commandes et livraison (étape 2) ---------------------------------------------------
+
+export async function changerStatutCommande(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const reponse = await apiAdmin(`/api/admin/commandes/${texte(f, "id")}/statut`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ statut: texte(f, "statut") }),
+  });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  refresh();
+  return { succes: "Statut mis à jour." };
+}
+
+function donneesZone(f: FormData) {
+  const montant = (cle: string) => texte(f, cle).replace(/\s/g, "").replace(",", ".");
+  return {
+    nom: texte(f, "nom"),
+    frais: montant("frais") || "0",
+    seuil_gratuite: montant("seuil_gratuite") || null,
+    delai_jours: Number(texte(f, "delai_jours") || 1),
+    actif: f.get("actif") === "on",
+  };
+}
+
+export async function enregistrerZone(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const id = texte(f, "id");
+  const donnees = donneesZone(f);
+  const reponse = id
+    ? await apiAdmin(`/api/admin/zones-livraison/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        // Seuil vidé = « plus de livraison offerte » : il faut le dire explicitement à l'API
+        body: JSON.stringify({ ...donnees, supprimer_seuil: donnees.seuil_gratuite === null }),
+      })
+    : await apiAdmin("/api/admin/zones-livraison", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(donnees),
+      });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  refresh();
+  return { succes: id ? "Zone mise à jour." : "Zone créée." };
+}

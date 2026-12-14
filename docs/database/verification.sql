@@ -82,8 +82,8 @@ INSERT INTO clients (type_client, nom, email, telephone, ville)
 VALUES ('particulier', 'Awa Diop', 'awa.diop@exemple.sn', '+221771234567', 'Dakar');
 
 -- 2 x 35 000 = 70 000 HT ; TVA 18 % = 12 600 ; livraison 1 500 ; total 84 100
-INSERT INTO commandes (numero, client_id, canal, statut, sous_total_ht, total_tva, frais_livraison, total_ttc, zone_livraison_id, confirmee_le)
-SELECT 'CMD-2026-000001', c.id, 'site', 'confirmee', 70000, 12600, 1500, 84100, z.id, now()
+INSERT INTO commandes (numero, client_id, canal, statut, sous_total_ht, total_tva, frais_livraison, total_ttc, zone_livraison_id, nom_livraison, telephone_livraison, confirmee_le)
+SELECT 'CMD-2026-000001', c.id, 'site', 'confirmee', 70000, 12600, 1500, 84100, z.id, 'Awa Diop', '+221771234567', now()
 FROM clients c, zones_livraison z;
 
 INSERT INTO lignes_commande (commande_id, produit_id, libelle, quantite, prix_unitaire_ht, cout_unitaire, taux_tva, total_ht)

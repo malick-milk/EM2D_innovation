@@ -404,3 +404,29 @@ La migration `backend/migrations/versions/0001_etape_1_auth_catalogue_contact.py
 
 Plus les deux fonctions communes (`maj_modifie_le`, `interdire_modification`), l'extension `unaccent` et la configuration de recherche `francais_sans_accents`. La migration est **écrite à la main** : l'autogénération d'Alembic ne connaît ni les déclencheurs, ni les index sur expression, ni les données de départ.
 
+
+## 14. Ce qui s'ajoute à l'étape 2
+
+La migration `0002_etape_2_clients_commandes.py` crée :
+
+| Table | Rôle | Données de départ |
+|---|---|---|
+| `sequences_documents` | Compteurs `CMD-`, puis `FAC-`, `DEV-`, `BC-` : un par type et par année | — |
+| `clients` | Fiche client unique (§4), index uniques sur `lower(email)` et `telephone` | — |
+| `zones_livraison` | Frais, seuil de gratuité, délai | Aucune ; `donnees_demo` ajoute 3 zones « (exemple) » |
+| `commandes` | En-tête de commande, totaux, statut | — |
+| `lignes_commande` | Produit, quantité, **prix et coût copiés** au moment de la commande | — |
+
+Et la colonne `utilisateurs.client_id` (unique) qui relie un compte client à sa fiche.
+
+**Écarts avec le schéma de référence** (reportés dans `schema_reference.sql`, décision D-018) :
+
+| Colonne de `commandes` | Pourquoi |
+|---|---|
+| `jeton_suivi uuid` | Lien de suivi secret pour une commande sans compte |
+| `nom_livraison`, `telephone_livraison` | La personne que le livreur appelle n'est pas forcément le titulaire de la fiche ; une commande sans compte ne modifie jamais une fiche existante |
+| `passee_par_id` → `utilisateurs` | Le compte qui a passé la commande : « Mes commandes » ne montre que celles-là |
+
+Reportés à plus tard, avec leurs tables : `commandes.devis_id` (étape 5), `commandes.commercial_id` et `lignes_commande.service_id` (V2). La quantité d'une ligne reste `numeric` (prévue pour les heures de service) mais doit être entière pour un produit.
+
+**Numérotation sans trou.** `core/sequences.py` incrémente le compteur en un seul ordre SQL ; PostgreSQL verrouille la ligne jusqu'à la fin de la transaction. Vérifié avec deux transactions simultanées : la seconde attend la première ; si la première est annulée, la seconde reprend le même numéro. Une séquence PostgreSQL (`GENERATED … IDENTITY`) aurait laissé un trou.

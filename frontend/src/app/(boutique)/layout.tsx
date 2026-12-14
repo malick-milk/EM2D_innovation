@@ -1,6 +1,9 @@
+import { ShoppingCart, UserRound } from "lucide-react";
 import Link from "next/link";
+import { Suspense } from "react";
 import { classesBouton } from "@/components/ui/classes";
 import { lireCategories } from "@/lib/api";
+import { lirePanier } from "@/lib/panier";
 
 /**
  * Gabarit de la boutique : en-tête Navy et barre de catégories (structure inspirée
@@ -34,13 +37,24 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
               Rechercher
             </button>
           </form>
-          <nav aria-label="Principal" className="ml-auto flex items-center gap-5 font-semibold">
+          <nav aria-label="Principal" className="ml-auto flex items-center gap-4 font-semibold sm:gap-5">
             <Link href="/boutique" className="hover:text-ciel">
               Boutique
             </Link>
             <Link href="/contact" className="hover:text-ciel">
               Contact
             </Link>
+            {/* Sur mobile, icône seule : le nom reste lu par les lecteurs d'écran (aria-label) */}
+            <Link href="/compte" aria-label="Mon compte" className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 hover:text-ciel">
+              <UserRound aria-hidden className="size-5" />
+              <span aria-hidden className="hidden sm:inline">
+                Compte
+              </span>
+            </Link>
+            {/* Le compteur lit un cookie : sous Suspense, le reste de l'en-tête reste statique */}
+            <Suspense fallback={<LienPanier nombre={0} />}>
+              <CompteurPanier />
+            </Suspense>
           </nav>
         </div>
         <BarreCategories />
@@ -73,7 +87,7 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
           </div>
           <div>
             <p className="font-semibold text-white">Paiement</p>
-            <p className="mt-2 text-sm">Paiement en ligne et à la livraison : bientôt disponible.</p>
+            <p className="mt-2 text-sm">Après votre commande, nous vous appelons pour la confirmer et convenir du paiement. Paiement en ligne : bientôt disponible.</p>
           </div>
         </div>
       </footer>
@@ -95,5 +109,30 @@ async function BarreCategories() {
         ))}
       </ul>
     </nav>
+  );
+}
+
+async function CompteurPanier() {
+  const lignes = await lirePanier();
+  return <LienPanier nombre={lignes.reduce((total, l) => total + l.quantite, 0)} />;
+}
+
+function LienPanier({ nombre }: { nombre: number }) {
+  return (
+    <Link
+      href="/panier"
+      className="relative flex min-h-11 min-w-11 items-center justify-center gap-1.5 hover:text-ciel"
+      aria-label={nombre > 0 ? `Panier, ${nombre} article${nombre > 1 ? "s" : ""}` : "Panier, vide"}
+    >
+      <ShoppingCart aria-hidden className="size-5" />
+      <span aria-hidden className="hidden sm:inline">
+        Panier
+      </span>
+      {nombre > 0 && (
+        <span aria-hidden className="rounded-full bg-terracotta px-2 py-0.5 text-xs font-bold tabular-nums">
+          {nombre}
+        </span>
+      )}
+    </Link>
   );
 }

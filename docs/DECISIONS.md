@@ -254,3 +254,41 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 - + Toujours l'index GIN : vérifié avec `EXPLAIN` (`Bitmap Index Scan on produits_recherche_idx`).
 - − L'expression de la requête doit être identique à celle de l'index, constantes comprises : elle est écrite une seule fois (`DOCUMENT_RECHERCHE` dans `catalogue/service.py`).
 
+
+## D-018 — Étape 2 : commande avec ou sans compte, fiche client unique
+
+**Contexte.** L'étape 2 ouvre la commande en ligne. Il faut décider comment reconnaître un client qui commande sans compte, ce qu'un visiteur a le droit de modifier, et comment gérer le stock alors que les mouvements de stock n'arrivent qu'à l'étape 4.
+
+**Décisions.**
+1. **Le serveur recalcule tout.** Le panier (cookie `em2d_panier`) ne contient que des paires `[id produit, quantité]`. Prix, TVA et frais de livraison sont recalculés par l'API (`POST /api/panier/calcul`) à chaque affichage et à la commande.
+2. **Prix copiés dans la commande.** Chaque ligne garde le nom, le prix de vente et le prix d'achat du moment : la commande d'hier ne change pas quand le catalogue change, et la marge reste exacte (ERP-08).
+3. **Fiche client unique.** Un client est retrouvé par son **e-mail** (sans tenir compte des majuscules), sinon par son **téléphone normalisé** (`+221…`). Sinon, une fiche est créée.
+4. **Une commande sans compte ne modifie jamais une fiche existante.** Elle s'y rattache, mais le nom, l'adresse et le téléphone de livraison sont **copiés sur la commande** (`nom_livraison`, `telephone_livraison`, `adresse_livraison`). Sinon, connaître l'e-mail de quelqu'un suffirait à changer son adresse.
+5. **Compte client.** Créer un compte relie le compte à la fiche existante de même e-mail (pas de doublon). Mais « Mes commandes » n'affiche que les commandes **passées connecté** (`commandes.passee_par_id`) : tant que l'e-mail n'est pas vérifié, montrer l'historique d'avant reviendrait à le donner à quiconque crée un compte avec l'e-mail d'un autre. Un numéro de téléphone déjà présent sur une autre fiche est refusé à l'inscription.
+6. **Suivi sans compte** par un lien secret : `/suivi/<jeton_suivi>`, un UUID aléatoire (122 bits). La page n'affiche ni adresse ni téléphone, car un lien peut être partagé.
+7. **Numérotation continue** `CMD-AAAA-NNNNNN` par la table `sequences_documents` (un seul `INSERT … ON CONFLICT DO UPDATE … RETURNING`, verrou de ligne) : ni doublon sous concurrence, ni trou en cas d'annulation. Le même mécanisme servira aux factures (étape 3).
+8. **Machine à états** : `en_attente → confirmee → preparee → expediee → livree`, et `annulee` depuis les trois premiers statuts. Livrée et annulée sont terminales (un retour passera par un avoir, étape 3). Chaque changement est journalisé et publié sur le bus (`commande.confirmee`, `commande.livree`…). Aucun abonné à l'étape 2.
+9. **Pas de contrôle de stock à l'étape 2.** Les quantités en stock ne sont saisies qu'à l'étape 4 (mouvements, D-010) : d'ici là, toutes valent 0, et un contrôle bloquerait toutes les ventes. Le gestionnaire vérifie la disponibilité en confirmant la commande par téléphone. À l'étape 4, un abonné à `commande.confirmee` réservera le stock et refusera s'il manque.
+10. **Paiement** : rien n'est encaissé en ligne à l'étape 2. Le site l'annonce : « nous vous appelons pour confirmer et convenir du paiement ». Paiement à la livraison, Wave et Orange Money : étape 3.
+11. **Zones de livraison** gérées dans le back-office. Aucune zone réelle n'est créée par la migration (frais à fixer par EM2D) ; `donnees_demo` en ajoute trois, marquées « (exemple) ». Sans zone active, la page de commande invite à passer par le formulaire de contact.
+
+**Conséquences.**
+- + Impossible de modifier un prix ou la fiche d'un autre client depuis le navigateur.
+- + Le back-office voit tout l'historique d'un client au même endroit, avec ou sans compte.
+- − N'importe qui peut rattacher une commande à la fiche d'un autre en tapant son e-mail. L'équipe le voit (contact de livraison différent de la fiche, signalé sur la page de la commande) et appelle avant de confirmer. La vérification d'e-mail (avec l'envoi d'e-mails) lèvera cette limite.
+- − Pas de réservation de stock avant l'étape 4.
+
+## D-019 — Composants shadcn/ui, adaptés à la charte EM2D
+
+**Contexte.** À l'étape 1, le site de shadcn (`ui.shadcn.com`) était bloqué par la liste réseau de l'environnement de développement : les composants avaient été écrits à la main, avec les conventions de shadcn. L'hôte a été autorisé à l'étape 2.
+
+**Décision.** `npx shadcn init` (style `radix-nova`, icônes `lucide-react`), puis ajout de `button`, `input`, `label`, `textarea`, `native-select`, `checkbox`, `radio-group`, `card`, `badge`, `table`, `separator`. Les composants sont **copiés dans le dépôt** (`src/components/ui/`) : on les modifie librement.
+- Les rôles de shadcn (`--primary`, `--muted`, `--border`…) pointent vers les jetons EM2D dans `globals.css` : primaire = bleu, fond = surface, accent = ciel-100, destructif = danger.
+- Boutons en pilule, champs et boutons de **44 px** de haut minimum (cible tactile, DESIGN_SYSTEM §5) ; variante `promo` (terracotta) ajoutée.
+- Police Inter conservée (le générateur avait ajouté Geist) ; pas de thème sombre en V1 : la variante `dark:` est liée à une classe `.dark` jamais posée.
+- `cn()` vient du paquet `cn` (publié par l'auteur de shadcn, dépôt `shadcn-ui/cn`) : il fusionne aussi les classes Tailwind en conflit (`cn("px-6", "px-4")` → `px-4`).
+
+**Conséquences.**
+- + Composants accessibles et éprouvés, mis à jour avec `npx shadcn add`.
+- − `npx shadcn add` peut réécrire un composant modifié : relire le diff avant de valider.
+- Les composants maison de l'étape 1 (`champ.tsx`, `classesBouton`) restent en place ; les nouveaux écrans utilisent shadcn, et l'ancien code migrera au fil des modifications.

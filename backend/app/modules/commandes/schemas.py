@@ -2,10 +2,10 @@
 
 import uuid
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
 
 from app.modules.catalogue.schemas import ImageLecture
 from app.modules.clients.schemas import Coordonnees
@@ -115,6 +115,12 @@ class LigneLecture(BaseModel):
     prix_unitaire_ht: Decimal
     taux_tva: Decimal
     total_ht: Decimal
+
+    @computed_field  # calculé ici pour que l'affichage ne refasse aucun calcul d'argent
+    @property
+    def total_ttc(self) -> Decimal:
+        tva = (self.total_ht * self.taux_tva / 100).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        return self.total_ht + tva
 
 
 class CommandeResume(BaseModel):
