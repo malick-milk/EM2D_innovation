@@ -1,0 +1,113 @@
+# Guide de sécurité — EM2D Innovation
+
+Ce guide décrit comment la plateforme protège les comptes, les données et le back-office. Il répond à la section 6.3 du cahier des charges et sera complété à chaque étape. Décisions liées : D-007, D-016.
+
+---
+
+## 1. Le parcours de connexion
+
+```mermaid
+sequenceDiagram
+    participant N as Navigateur
+    participant F as Next.js (serveur)
+    participant A as API FastAPI
+    N->>F: formulaire de connexion (Server Action)
+    F->>A: POST /api/auth/connexion + X-Forwarded-For
+    A->>A: limiteur (10 essais / 15 min / IP), Argon2
+    A-->>F: jeton d'accès (15 min) + jeton de renouvellement (7 j)
+    F-->>N: 2 cookies httpOnly, SameSite=Lax (Secure en production)
+    N->>F: GET /admin/produits (cookies envoyés automatiquement)
+    F->>A: GET /api/admin/produits, Authorization: Bearer <accès>
+    A->>A: vérifie la signature, l'expiration, le compte actif, le rôle
+    A-->>F: données
+    F-->>N: page HTML
+```
+
+**Quand le jeton d'accès expire** (le navigateur efface le cookie après 15 minutes), `frontend/src/proxy.ts` s'exécute avant la page : il échange le jeton de renouvellement contre deux nouveaux jetons et les enregistre. L'utilisateur ne voit rien. Sans jeton de renouvellement valide, il est renvoyé vers la page de connexion.
+
+### Pourquoi deux jetons ?
+
+| | Jeton d'accès | Jeton de renouvellement |
+|---|---|---|
+| Durée | 15 minutes | 7 jours |
+| Envoyé | À chaque appel de l'API | Seulement à `/api/auth/renouveler` |
+| Si on le vole | Utilisable 15 minutes au plus | Ne donne pas accès aux données directement |
+
+Un jeton contient un champ `type` : l'API refuse un jeton de renouvellement utilisé comme jeton d'accès, et inversement (testé dans `test_auth.py`).
+
+### Pourquoi des cookies httpOnly et pas `localStorage` ?
+
+Un cookie `httpOnly` est **invisible pour le JavaScript de la page**. Si un jour une faille XSS permet d'injecter un script, ce script ne pourra pas lire les jetons pour les envoyer ailleurs. Avec `localStorage`, il le pourrait.
+
+---
+
+## 2. Les rôles (matrice V1)
+
+L'API vérifie le rôle **à chaque appel** (`exiger_role`, dans `backend/app/modules/auth/dependances.py`). Le frontend cache les menus inutiles, mais ce n'est qu'un confort : la vraie barrière est l'API.
+
+| Action | Administrateur | Gestionnaire | Comptable | Client |
+|---|:-:|:-:|:-:|:-:|
+| Voir la boutique, envoyer un message | ✓ | ✓ | ✓ | ✓ (et les visiteurs) |
+| Lire le catalogue du back-office (prix d'achat, marges) | ✓ | ✓ | ✓ | ✗ |
+| Créer, modifier, archiver un produit ; gérer les photos | ✓ | ✓ | ✗ | ✗ |
+| Lire et traiter les messages de contact | ✓ | ✓ | ✗ | ✗ |
+| Créer, désactiver un compte, changer un rôle | ✓ | ✗ | ✗ | ✗ |
+| Modifier son propre compte depuis la gestion des comptes | ✗ (évite de s'enfermer dehors) | ✗ | ✗ | ✗ |
+
+Les lignes « commandes », « factures », « stock », « finances » seront ajoutées aux étapes 2 à 5. Le rôle `client` sert aux comptes clients de l'étape 2.
+
+**Code de retour :** `401` = pas connecté (ou session expirée), `403` = connecté mais rôle insuffisant.
+
+---
+
+## 3. Protections en place (étape 1)
+
+| Menace | Protection | Où |
+|---|---|---|
+| Vol de la base de données | Mots de passe hachés avec **Argon2id** (lent exprès), jamais stockés ni journalisés en clair | `auth/service.py` |
+| Deviner un mot de passe (force brute) | 10 tentatives par IP et par quart d'heure ; 12 caractères minimum | `auth/routes.py`, `core/limiteur.py` |
+| Savoir si un e-mail a un compte | Même message et **même durée** de réponse, que l'e-mail existe ou non | `auth/service.py` (`_HACHAGE_FACTICE`) |
+| Jeton falsifié ou expiré | Signature HS256 vérifiée, algorithme imposé, expiration contrôlée | `auth/service.py` (`decoder_jeton`) |
+| Compte d'un employé parti | Désactivation : effet **immédiat**, l'API recharge l'utilisateur à chaque appel | `auth/service.py` (`utilisateur_actif`) |
+| Clé de signature oubliée en production | L'API refuse de démarrer avec la clé de développement | `core/config.py` |
+| Vol de jeton par un script (XSS) | Jetons en cookies `httpOnly` ; React échappe tout texte affiché (un message de contact ne peut pas injecter de HTML) | `frontend/src/lib/session.ts` |
+| Requête forgée depuis un autre site (CSRF) | Cookies `SameSite=Lax` ; Next.js vérifie l'origine de chaque Server Action | Next.js |
+| Injection SQL | Requêtes SQLAlchemy paramétrées ; la recherche passe le texte en paramètre (testé avec `'; DROP TABLE produits; --`) | `catalogue/service.py` |
+| Fichier piégé déguisé en image | Format lu dans les **premiers octets** du fichier, pas dans son nom ; 2 Mo maximum ; nom de fichier aléatoire | `catalogue/service.py` (`format_image`) |
+| Robots sur le formulaire de contact | Champ piège invisible + 5 messages par IP et par heure | `contact/` |
+| Adresse IP falsifiée pour contourner le limiteur | `X-Forwarded-For` lu depuis la fin et seulement s'il vient d'un intermédiaire de confiance | `core/limiteur.py` (`adresse_client`) |
+| Effacer ses traces | Journal d'audit en **ajout seul** (déclencheur PostgreSQL) : création de compte, changement de rôle, prix, archivage, photos | `core/audit.py` |
+| Fuite d'informations techniques | Messages d'erreur génériques ; `/api/sante` ne donne jamais le détail d'une panne | `systeme/routes.py` |
+
+---
+
+## 4. Créer le premier administrateur
+
+Aucun compte n'existe au départ, et aucune route publique ne permet d'en créer un : il se crée en ligne de commande, sur le serveur.
+
+```bash
+docker compose exec backend python -m app.modules.auth.creer_admin
+```
+
+Le mot de passe est saisi sans s'afficher (`getpass`) : il n'apparaît ni à l'écran, ni dans l'historique du terminal.
+
+---
+
+## 5. Limites connues (à traiter plus tard)
+
+| Limite | Risque | Piste |
+|---|---|---|
+| La déconnexion ne révoque pas le jeton de renouvellement côté serveur | S'il a été copié, il reste utilisable jusqu'à 7 jours | Liste de révocation dans Redis, ou rotation avec détection de réutilisation |
+| Pas de double authentification | Un mot de passe volé suffit | TOTP (application d'authentification) pour les administrateurs, après la V1 |
+| Pas de réinitialisation de mot de passe par e-mail | Un administrateur doit le faire | Étape 2 (envoi d'e-mails) |
+| Les photos sont servies par FastAPI | Moins rapide qu'un serveur web | Le reverse proxy les servira directement en production (étape 6) |
+
+---
+
+## 6. Avant la mise en production (étape 6)
+
+- [ ] `JWT_CLE` longue et aléatoire dans `.env` (`python -c "import secrets; print(secrets.token_urlsafe(48))"`).
+- [ ] `ENVIRONNEMENT=production` (cookies `Secure`, données de démonstration interdites).
+- [ ] HTTPS obligatoire (reverse proxy) ; le port 8000 de l'API n'est pas exposé sur Internet.
+- [ ] `PROXIES_DE_CONFIANCE` limité aux adresses réelles du reverse proxy et du serveur Next.js.
+- [ ] Mots de passe PostgreSQL forts ; ports de la base et de Redis non exposés.

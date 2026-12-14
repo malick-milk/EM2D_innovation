@@ -8,3 +8,7 @@ sqlalchemy~=2.1
 alembic~=1.20
 psycopg[binary]~=3.3
 redis~=8.2
+pyjwt~=2.15             # jetons JWT (authentification)
+argon2-cffi~=25.1       # hachage des mots de passe (Argon2)
+python-multipart~=0.0.34  # formulaires et envoi de fichiers (photos produits)
+email-validator~=2.4    # validation des adresses e-mail (EmailStr de Pydantic)

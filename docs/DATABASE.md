@@ -102,7 +102,7 @@ Toute personne qui se connecte : équipe interne et clients ayant un compte.
 | `email` | text | Unique, sans tenir compte des majuscules |
 | `mot_de_passe_hash` | text | Hachage Argon2, **jamais** le mot de passe |
 | `role_id` | → `roles` | Un rôle par utilisateur en V1 |
-| `client_id` | → `clients` | Rempli seulement pour un compte client ; unique |
+| `client_id` | → `clients` | Rempli seulement pour un compte client ; unique. **Ajoutée à l'étape 2**, avec la table `clients` |
 | `actif` | boolean | Désactiver plutôt que supprimer |
 
 **Choix V1 :** un seul rôle par utilisateur. Si le fondateur a besoin d'être à la fois commercial et comptable, il garde le rôle `administrateur`. Une table `utilisateurs_roles` pourra remplacer la colonne plus tard si une même personne doit cumuler deux rôles limités.
@@ -158,14 +158,14 @@ Catégories de départ (ECO-02) : Informatique, Réseaux, Bureautique, Agricultu
 | `reference` | text | Unique, format `ABC-0000` (`INF-0001`, `RES-0042`) |
 | `prix_achat_ref` | numeric | Dernier prix d'achat connu ; sert à estimer la marge |
 | `prix_vente_ht` | numeric | Prix public hors taxes |
-| `taux_tva` | numeric | 18 % par défaut **[À VALIDER, ECO-08]**, modifiable par produit (exonérations) |
+| `taux_tva` | numeric | **0 par défaut** : pas de TVA pour le moment (D-015). Modifiable par produit si un expert conclut à une TVA |
 | `stock_actuel` | integer | **Jamais négatif** (`CHECK`). Copie du total des mouvements (section 7) |
 | `seuil_alerte` | integer | Alerte quand le stock passe sous ce seuil (ERP-10) |
 | `suivi_numero_serie` | boolean | Prévu pour le matériel informatique **[À VALIDER, question 14.1-4]** |
 | `publie` | boolean | Visible sur la boutique |
 | `actif` | boolean | `false` = archivé |
 
-Un index de **recherche plein texte en français** (`to_tsvector('french', ...)`) couvre nom, marque et description (ECO-03) : « routeurs » trouve « routeur ».
+Un index de **recherche plein texte en français** couvre nom, marque et description (ECO-03) : « routeurs » trouve « routeur ». La configuration `francais_sans_accents` (D-017) ajoute le filtre `unaccent` : « cable » trouve « Câble ».
 
 ### `images_produits`
 Le chemin du fichier, pas l'image elle-même (les images vivront sur le disque ou un stockage objet). `texte_alternatif` est obligatoire (accessibilité, 6.8).
@@ -315,17 +315,17 @@ Scénario joué : réception de 10 routeurs achetés 26 000 FCFA, puis vente de 
 
 ## 11. Questions ouvertes
 
-Elles viennent du cahier (section 14.1) ou de la construction du modèle. Le modèle est conçu pour que chaque réponse se traduise par une migration simple.
+Elles viennent du cahier (section 14.1) ou de la construction du modèle. Plusieurs ont reçu une réponse du fondateur (D-015). Le modèle est conçu pour que chaque réponse se traduise par une migration simple.
 
 | Question | Choix actuel du modèle | Si la réponse change |
 |---|---|---|
-| Taux de TVA et exonérations (ECO-08) | 18 % par défaut, modifiable par produit et service | Rien à changer dans la structure |
-| La livraison est-elle soumise à la TVA ? | Non (montant sans TVA) | Ajouter `tva_livraison` aux commandes et factures |
+| Taux de TVA et exonérations (ECO-08) | **Réglé pour l'instant (D-015)** : 0 % par défaut, en attente de l'avis d'un expert | Changer le taux des produits ; rien à changer dans la structure |
+| La livraison est-elle soumise à la TVA ? | Non, pas de TVA pour le moment (D-015) | Ajouter `tva_livraison` aux commandes et factures |
 | Numéros de série pour le matériel (14.1-4) | Colonne `suivi_numero_serie`, pas encore de table | Ajouter `numeros_serie` (produit, numéro, mouvement d'entrée, ligne de vente) |
-| Plusieurs lieux de stockage (14.1-4) | Un seul lieu | Ajouter `entrepots` et `entrepot_id` aux mouvements ; le stock devient par produit et par entrepôt |
+| Plusieurs lieux de stockage (14.1-4) | **Réglé (D-015) : un seul lieu** | Si cela change : ajouter `entrepots` et `entrepot_id` aux mouvements |
 | Moyens de paiement réels (14.1-3) | Liste du `CHECK` | Modifier la liste |
 | Un utilisateur avec plusieurs rôles limités | Un rôle par utilisateur | Table de liaison `utilisateurs_roles` |
-| Mentions légales obligatoires sur facture au Sénégal (14.1-5) | NINEA client + `client_snapshot` | Ajouter les champs manquants au snapshot |
+| Mentions légales obligatoires sur facture au Sénégal (14.1-5) | NINEA client + `client_snapshot` ; NINEA et RCCM du vendeur en cours d'obtention (D-015), ils seront des paramètres de configuration | Ajouter les champs manquants au snapshot |
 | Durée de conservation des données (6.4) | `anonymise_le` prévu | Tâche planifiée d'anonymisation |
 
 Les tables des **agents IA** (journaux de conversation, actions proposées en attente de validation humaine, IA-02) seront conçues en V2 : `journal_audit.acteur = 'agent_ia'` est déjà prévu.
@@ -370,17 +370,37 @@ Une table de la V1 ne peut pas pointer vers une table qui n'existe pas encore. C
 | `lignes_devis.service_id` | `services` | Absente ; une ligne de devis est un produit ou une ligne libre |
 | `demandes_contact.lead_id` | `leads` | Absente |
 
-### Quand la facture est-elle émise ? [À VALIDER]
+### Quand la facture est-elle émise ? (réglé par D-015)
+
+**À la livraison**, quel que soit le moyen de paiement.
 
 | Situation | Émission |
 |---|---|
-| Paiement Wave ou Orange Money réussi | Automatique, au paiement |
-| Paiement à la livraison | Automatique, quand la livraison est marquée « livrée » et l'encaissement saisi |
-| Client entreprise (paiement à échéance) | Par l'administrateur ou le comptable, dès la confirmation de la commande, avec une date d'échéance |
-| Annulation après facture | Émission d'un **avoir**, jamais de modification |
+| Commande livrée (payée en ligne ou à la livraison) | Automatique, quand la livraison est marquée « livrée » |
+| Client entreprise (paiement à échéance) | À la livraison aussi, avec une date d'échéance |
+| Annulation avant livraison | Pas de facture |
+| Annulation ou retour après livraison | Émission d'un **avoir**, jamais de modification |
 
-Le passage d'une commande à « payée » publie l'événement `commande.payee`, auquel le module ERP s'abonne pour émettre la facture (ARCHITECTURE §3).
+Le passage d'une commande à « livrée » publie l'événement `commande.livree`, auquel le module ERP s'abonne pour émettre la facture (ARCHITECTURE §3).
 
 ### Les vues en V1
 
 Les quatre vues sont utiles dès la V1 : `v_alertes_stock` et `v_controle_stock` (back-office stock), `v_ventes_mensuelles` et `v_revenus` (KPI de l'ERP, ERP-07 et ERP-08).
+
+---
+
+## 13. Ce qui existe dans la base à l'étape 1
+
+La migration `backend/migrations/versions/0001_etape_1_auth_catalogue_contact.py` crée les tables suivantes, avec les mêmes contraintes que le schéma de référence :
+
+| Table | Données de départ |
+|---|---|
+| `roles` | Les quatre rôles de la V1 |
+| `utilisateurs` | Aucune : le premier administrateur se crée en ligne de commande (README) |
+| `journal_audit` | — (ajout seul, protégé par déclencheur) |
+| `categories` | Informatique, Réseaux, Bureautique, Agriculture et dix sous-catégories |
+| `produits`, `images_produits` | Aucune ; `donnees_demo` ajoute 10 produits d'exemple en développement |
+| `demandes_contact` | — |
+
+Plus les deux fonctions communes (`maj_modifie_le`, `interdire_modification`), l'extension `unaccent` et la configuration de recherche `francais_sans_accents`. La migration est **écrite à la main** : l'autogénération d'Alembic ne connaît ni les déclencheurs, ni les index sur expression, ni les données de départ.
+

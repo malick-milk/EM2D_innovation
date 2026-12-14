@@ -1,0 +1,118 @@
+"""Préparation commune des tests.
+
+Les tests des modules qui utilisent la base tournent sur une VRAIE base PostgreSQL,
+séparée : `em2d_test`. Elle est recréée à chaque lancement puis construite par les
+migrations Alembic, exactement comme la base réelle (contraintes, déclencheurs,
+recherche en français compris). Un faux moteur (SQLite) ne vérifierait rien de tout cela.
+
+Chaque test s'exécute dans une transaction annulée à la fin : les tests ne se
+gênent pas entre eux et la base reste vide.
+"""
+
+import os
+import tempfile
+from pathlib import Path
+
+# 1. Rediriger la configuration AVANT d'importer l'application (le moteur SQLAlchemy
+#    est créé à l'import avec DATABASE_URL).
+from sqlalchemy.engine import make_url
+
+_url = make_url(
+    os.environ.get("DATABASE_URL", "postgresql+psycopg://em2d:em2d_dev@localhost:5432/em2d")
+)
+URL_PRINCIPALE = _url
+URL_TEST = _url if _url.database.endswith("_test") else _url.set(database=f"{_url.database}_test")
+os.environ["DATABASE_URL"] = URL_TEST.render_as_string(hide_password=False)
+os.environ["DOSSIER_MEDIA"] = tempfile.mkdtemp(prefix="em2d_media_")
+
+import pytest  # noqa: E402
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
+
+from app.core.config import get_settings  # noqa: E402
+from app.core.database import engine, get_db  # noqa: E402
+from app.main import app  # noqa: E402
+from app.modules.auth.routes import limiteur_connexion  # noqa: E402
+from app.modules.auth.schemas import UtilisateurCreation  # noqa: E402
+from app.modules.auth.service import creer_jeton, creer_utilisateur  # noqa: E402
+from app.modules.contact.routes import limiteur_contact  # noqa: E402
+
+get_settings.cache_clear()
+DOSSIER_BACKEND = Path(__file__).resolve().parent.parent
+MOT_DE_PASSE = "mot-de-passe-de-test-123"
+
+
+@pytest.fixture(scope="session")
+def base_de_test():
+    """Crée la base de test une fois pour toute la session de tests."""
+    try:
+        admin = create_engine(URL_PRINCIPALE, isolation_level="AUTOCOMMIT")
+        with admin.connect() as connexion:
+            connexion.execute(text(f'DROP DATABASE IF EXISTS "{URL_TEST.database}" WITH (FORCE)'))
+            connexion.execute(text(f'CREATE DATABASE "{URL_TEST.database}"'))
+        admin.dispose()
+    except Exception as erreur:  # PostgreSQL absent (ex. tests lancés hors Docker)
+        pytest.skip(f"PostgreSQL indisponible : {type(erreur).__name__}")
+    config = Config(str(DOSSIER_BACKEND / "alembic.ini"))
+    config.set_main_option("script_location", str(DOSSIER_BACKEND / "migrations"))
+    command.upgrade(config, "head")
+    yield
+
+
+@pytest.fixture
+def db(base_de_test):
+    """Une session dans une transaction annulée à la fin du test.
+
+    join_transaction_mode="create_savepoint" : les db.commit() du code testé ne
+    valident qu'un point de sauvegarde ; le rollback final efface tout.
+    """
+    connexion = engine.connect()
+    transaction = connexion.begin()
+    session = Session(bind=connexion, join_transaction_mode="create_savepoint")
+    yield session
+    session.close()
+    transaction.rollback()
+    connexion.close()
+
+
+@pytest.fixture
+def client(db):
+    app.dependency_overrides[get_db] = lambda: db
+    # Les limiteurs ont leurs propres tests (test_limiteur.py) : désactivés ici
+    app.dependency_overrides[limiteur_connexion] = lambda: None
+    app.dependency_overrides[limiteur_contact] = lambda: None
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def creer_compte(db):
+    """Fabrique de comptes : creer_compte("gestionnaire") -> utilisateur."""
+    compteur = 0
+
+    def fabriquer(role: str, email: str | None = None):
+        nonlocal compteur
+        compteur += 1
+        donnees = UtilisateurCreation(
+            email=email or f"{role}{compteur}@em2d.sn",
+            nom_complet=f"Test {role.capitalize()}",
+            mot_de_passe=MOT_DE_PASSE,
+            role=role,
+        )
+        return creer_utilisateur(db, donnees)
+
+    return fabriquer
+
+
+@pytest.fixture
+def entete(creer_compte):
+    """entete("gestionnaire") -> {"Authorization": "Bearer ..."} pour un nouveau compte."""
+
+    def fabriquer(role: str) -> dict[str, str]:
+        jeton = creer_jeton(creer_compte(role), "acces", get_settings())
+        return {"Authorization": f"Bearer {jeton}"}
+
+    return fabriquer

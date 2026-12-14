@@ -2,7 +2,7 @@
 
 Plateforme numérique sénégalaise réunissant la boutique en ligne (informatique, réseaux, bureautique, agriculture), un ERP, un CRM, l'analyse de données et, à terme, des agents IA.
 
-> **État : étape 0 (socle technique).** Les quatre services démarrent ensemble et la page d'accueil affiche leur état. Prochaine étape : catalogue produits. **La V1 réunit la boutique et l'ERP, factures comprises** (décision D-013) ; CRM, services et IA viendront en V2.
+> **État : étape 1 terminée.** La vitrine (accueil, boutique avec recherche, fiches produits, contact) et le back-office (connexion, produits et photos, messages, comptes) fonctionnent. Prochaine étape : panier et commande. **La V1 réunit la boutique et l'ERP, factures comprises** (D-013, D-015) ; CRM, services et IA viendront en V2.
 
 ## Démarrage rapide
 
@@ -12,13 +12,26 @@ Prérequis installés ([docs/PREREQUIS_INSTALLATION.md](docs/PREREQUIS_INSTALLAT
 docker compose up --build
 ```
 
+La première fois, dans un second terminal :
+
+```bash
+docker compose exec backend python -m app.modules.auth.creer_admin
+```
+
+```bash
+docker compose exec backend python -m app.modules.catalogue.donnees_demo
+```
+
+La première commande crée ton compte administrateur (le mot de passe ne s'affiche pas pendant la saisie). La seconde ajoute 10 produits d'exemple, en développement uniquement.
+
 | Adresse | Contenu |
 |---|---|
-| <http://localhost:3000> | Le site |
+| <http://localhost:3000> | La boutique |
+| <http://localhost:3000/admin> | Le back-office |
 | <http://localhost:8000/docs> | Documentation interactive de l'API |
 | <http://localhost:8000/api/sante> | État de santé (API, base, cache) |
 
-Tests : `docker compose exec backend pytest`
+Tests : `docker compose exec backend pytest` (70 tests, sur une base PostgreSQL de test créée automatiquement).
 
 ## Stack technique
 
@@ -42,7 +55,8 @@ Tests : `docker compose exec backend pytest`
 | Document | Contenu |
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Services, organisation du code, modules, événements, conventions d'API |
-| [DATABASE.md](docs/DATABASE.md) | Modèle de données : 30 tables, règles protégées par la base, script de vérification |
+| [DATABASE.md](docs/DATABASE.md) | Modèle de données : 31 tables, règles protégées par la base, script de vérification |
+| [SECURITY_GUIDE.md](docs/SECURITY_GUIDE.md) | Connexion, rôles, protections en place, liste avant la mise en production |
 | [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Analyse des palettes, couleurs, typographie, composants |
 | [DECISIONS.md](docs/DECISIONS.md) | Les choix importants et leurs raisons |
 | [EM2D_ACADEMY.md](docs/EM2D_ACADEMY.md) | Leçons pédagogiques, étape par étape |
@@ -72,9 +86,9 @@ La boutique passe en premier, pour avoir des ventes réelles le plus tôt possib
 | Étape | Contenu | Résultat utilisable |
 |---|---|---|
 | 0 ✓ | Palette, architecture, modèle de données, squelette Docker | Dépôt prêt, décisions tracées |
-| 1 | Connexion et rôles, catalogue (catégories, produits, photos, stock), recherche et filtres, pages vitrine, formulaire de contact | Vitrine en ligne, catalogue géré depuis le back-office |
+| 1 ✓ | Connexion et rôles, catalogue (catégories, produits, photos), recherche et filtres, pages vitrine, formulaire de contact | Vitrine en ligne, catalogue géré depuis le back-office |
 | 2 | Panier, commande avec ou sans compte, fiche client unique, zones et frais de livraison | Les clients peuvent commander |
-| 3 | Paiement à la livraison puis Wave / Orange Money, suivi de commande, **factures et avoirs** | Boutique opérationnelle, factures conformes |
+| 3 | Paiement à la livraison puis Wave / Orange Money, suivi de commande, **factures émises à la livraison** et avoirs (D-015) | Boutique opérationnelle, factures conformes (dès l'obtention du NINEA et du RCCM) |
 | 4 | ERP achats et stock : fournisseurs, bons de commande, réception, mouvements, alertes, ventes saisies en interne | Gestion quotidienne du stock |
 | 5 | ERP gestion : devis, dépenses, revenus, KPI (CA, marge, rotation, créances), rapports PDF et Excel | Pilotage de l'activité |
 | 6 | Mise en production : nom de domaine, HTTPS, sauvegardes testées | **V1 en ligne** |

@@ -5,11 +5,12 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from app.core import audit  # noqa: F401  (modèles : Alembic doit voir toutes les tables)
 from app.core.config import get_settings
 from app.core.database import Base
-
-# Importer ici les modèles de chaque module, pour qu'Alembic voie leurs tables :
-# from app.modules.catalogue import models as catalogue_models  # noqa: F401   <- étape 1
+from app.modules.auth import models as auth_models  # noqa: F401
+from app.modules.catalogue import models as catalogue_models  # noqa: F401
+from app.modules.contact import models as contact_models  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", get_settings().database_url)

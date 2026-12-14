@@ -192,8 +192,8 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 - + 25 des 31 tables sont en V1 ; le modèle complet était déjà vérifié, rien n'est à redessiner.
 - − La V1 est environ deux fois plus longue à livrer que la boutique seule. La boutique passe en premier (étapes 1 à 3), l'ERP ensuite (étapes 4 et 5), pour avoir des ventes réelles le plus tôt possible.
 - − La V1 utilise quatre rôles : `administrateur`, `gestionnaire` (stock, achats), `comptable` (dépenses, factures, rapports), `client`. Le rôle `commercial` attend le CRM.
-- **[À VALIDER]** Moment d'émission de la facture : automatiquement au paiement (Wave, Orange Money) ou à la livraison (paiement à la livraison) ; pour un client entreprise, l'administrateur peut l'émettre dès la confirmation de la commande, avec une date d'échéance.
-- **[À VALIDER]** Mentions légales obligatoires sur une facture au Sénégal (NINEA et RCCM du vendeur, etc.), à confirmer avec un comptable avant l'étape 3.
+- ~~[À VALIDER] Moment d'émission de la facture~~ **Réglé par D-015 : à la livraison.**
+- **[À VALIDER]** Mentions légales obligatoires sur une facture au Sénégal : NINEA et RCCM du vendeur en cours d'obtention (D-015) ; liste complète à confirmer avec l'expert avant l'étape 3.
 
 ## D-014 — Palette adaptée de LDLC
 
@@ -209,3 +209,48 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 - + Identité propre (Navy, sable, terracotta) : pas de copie de la marque LDLC.
 - − Plus de jetons (15 couleurs de marque au lieu de 7) : les règles d'usage de DESIGN_SYSTEM.md §2.4 deviennent indispensables.
 - − Le terracotta perd son rôle de bouton principal : les écrans conçus avec D-011 sont à revoir (seule la page provisoire existe pour l'instant).
+
+## D-015 — Réponses du fondateur : factures, TVA, stock
+
+> Complète D-013 et règle ses points [À VALIDER].
+
+**Contexte.** D-013 et DATABASE.md §11 laissaient plusieurs questions ouvertes. Réponses du fondateur (décembre 2026) :
+
+| Question | Réponse | Conséquence dans le projet |
+|---|---|---|
+| Quand émettre la facture ? | **À la livraison** | L'événement `commande.livree` déclenche l'émission de la facture par l'ERP (ARCHITECTURE §3), quel que soit le moyen de paiement. Une commande annulée avant livraison n'a donc jamais de facture ; après livraison, on émet un avoir |
+| NINEA et RCCM de l'entreprise | **En cours d'obtention** | Ils seront des paramètres de configuration (pas du code) imprimés sur chaque facture. Les factures (étape 3) ne pourront pas être émises en production avant leur obtention |
+| TVA | **Pas pour le moment**, à voir avec un expert juridique | `taux_tva` vaut **0 par défaut** (au lieu de 18). La colonne reste, par produit : si l'expert conclut à une TVA, on change le taux sans toucher à la structure. Livraison sans TVA |
+| Lieux de stockage | **Un seul** | Pas de table `entrepots` ; le stock est un nombre par produit (D-010) |
+| ERP en V1 | **Confirmé** : ERP-01 à ERP-11 | Planification inchangée (README) |
+
+**Reste ouvert.** Le suivi des numéros de série (colonne `suivi_numero_serie` prévue, sans table) et les mentions légales exactes d'une facture au Sénégal, à confirmer avec l'expert.
+
+**Conséquences.**
+- + Les prix affichés sont dès maintenant les prix payés (HT = TTC tant que la TVA est à 0).
+- − Si la TVA s'applique plus tard, il faudra décider si les prix publics restent identiques (marge réduite) ou augmentent : c'est une décision commerciale, pas technique.
+
+## D-016 — Authentification : jetons JWT rangés par Next.js dans des cookies httpOnly
+
+**Contexte.** L'API FastAPI délivre des jetons JWT (accès 15 min, renouvellement 7 jours). Il faut décider où le navigateur les garde. Dans `localStorage`, n'importe quel script de la page (une faille XSS, une bibliothèque compromise) peut les lire et les envoyer ailleurs.
+
+**Décision.** Le navigateur ne parle pas à l'API pour se connecter : il envoie le formulaire à une **Server Action Next.js**, qui appelle l'API et range les deux jetons dans des **cookies `httpOnly`, `SameSite=Lax`, `Secure` en production**. Les pages du back-office lisent le cookie côté serveur et appellent l'API avec `Authorization: Bearer`. Quand le jeton d'accès expire, `src/proxy.ts` en demande un nouveau avec le jeton de renouvellement, avant l'affichage de la page. Détails : [SECURITY_GUIDE.md](SECURITY_GUIDE.md).
+
+**Conséquences.**
+- + Le JavaScript du navigateur ne voit jamais les jetons : une faille XSS ne peut pas les voler.
+- + `SameSite=Lax` et la vérification d'origine des Server Actions protègent contre les requêtes forgées depuis un autre site (CSRF).
+- + L'API reste une API REST classique (`Bearer`), utilisable demain par une application mobile.
+- − Le serveur Next.js est un intermédiaire : il doit transmettre l'adresse IP du visiteur (`X-Forwarded-For`), sinon le limiteur anti-abus de l'API verrait tous les visiteurs comme un seul. L'API ne croit cet en-tête que s'il vient d'un intermédiaire de confiance (`PROXIES_DE_CONFIANCE`).
+- − La déconnexion efface les cookies mais ne révoque pas le jeton de renouvellement côté serveur : il reste valable jusqu'à 7 jours s'il a été copié. En contrepartie, un compte **désactivé** perd l'accès immédiatement (l'API recharge l'utilisateur à chaque appel). Une liste de révocation dans Redis pourra être ajoutée si le besoin apparaît.
+
+## D-017 — Recherche plein texte sans accents
+
+**Contexte.** La configuration `french` de PostgreSQL ramène les mots à leur racine (« routeurs » → « routeur ») mais garde les accents : « cable » ne trouvait pas « Câble ». Or beaucoup de clients tapent sans accent, surtout sur téléphone.
+
+**Décision.** Créer une configuration `francais_sans_accents`, copie de `french` à laquelle on ajoute le filtre `unaccent` avant la racinisation (migration 0001). L'index et les requêtes l'utilisent.
+
+**Conséquences.**
+- + « cable », « ecran », « reseau » trouvent « Câble », « Écran », « Réseau ».
+- + Toujours l'index GIN : vérifié avec `EXPLAIN` (`Bitmap Index Scan on produits_recherche_idx`).
+- − L'expression de la requête doit être identique à celle de l'index, constantes comprises : elle est écrite une seule fois (`DOCUMENT_RECHERCHE` dans `catalogue/service.py`).
+

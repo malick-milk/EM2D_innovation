@@ -1,0 +1,141 @@
+"""Ajoute quelques produits de démonstration (développement uniquement).
+
+    docker compose exec backend python -m app.modules.catalogue.donnees_demo
+
+Le script peut être relancé : un produit dont la référence existe déjà est ignoré.
+Les prix sont des exemples, pas les prix réels d'EM2D Innovation.
+"""
+
+from decimal import Decimal
+
+from sqlalchemy import select
+
+from app.core.config import get_settings
+from app.core.database import SessionLocal
+from app.modules.catalogue.models import Categorie, Produit
+from app.modules.catalogue.service import slugifier
+
+# (référence, nom, catégorie, marque, prix d'achat, prix de vente, description)
+PRODUITS = [
+    (
+        "INF-0001",
+        'Ordinateur portable 15,6" Core i5 16 Go',
+        "ordinateurs-portables",
+        "Lenovo",
+        "320000",
+        "395000",
+        "Processeur Intel Core i5, 16 Go de mémoire, SSD 512 Go. Idéal pour le bureau.",
+    ),
+    (
+        "INF-0002",
+        "SSD NVMe 1 To",
+        "stockage",
+        "Samsung",
+        "48000",
+        "65000",
+        "Disque SSD NVMe M.2, lecture jusqu'à 3 500 Mo/s.",
+    ),
+    (
+        "INF-0003",
+        "Souris sans fil ergonomique",
+        "accessoires",
+        "Logitech",
+        "7000",
+        "12000",
+        "Souris sans fil 2,4 GHz, autonomie 18 mois.",
+    ),
+    (
+        "RES-0001",
+        "Routeur Wi-Fi 6 double bande",
+        "routeurs",
+        "TP-Link",
+        "30000",
+        "45000",
+        "Routeur Wi-Fi 6 AX1800, quatre antennes, contrôle parental.",
+    ),
+    (
+        "RES-0002",
+        "Switch 8 ports Gigabit",
+        "switchs",
+        "TP-Link",
+        "14000",
+        "22000",
+        "Switch non administrable, 8 ports 10/100/1000 Mbit/s, boîtier métal.",
+    ),
+    (
+        "RES-0003",
+        "Point d'accès Wi-Fi extérieur",
+        "wi-fi",
+        "Ubiquiti",
+        "70000",
+        "98000",
+        "Point d'accès étanche pour couvrir une cour, un entrepôt ou un champ.",
+    ),
+    (
+        "BUR-0001",
+        "Imprimante laser monochrome",
+        "imprimantes",
+        "HP",
+        "85000",
+        "115000",
+        "Impression recto verso automatique, Wi-Fi, 30 pages par minute.",
+    ),
+    (
+        "BUR-0002",
+        "Onduleur 1500 VA",
+        "onduleurs",
+        "APC",
+        "62000",
+        "89000",
+        "Protège ordinateurs et box internet des coupures et surtensions.",
+    ),
+    (
+        "AGR-0001",
+        "Kit d'irrigation goutte-à-goutte 500 m²",
+        "irrigation",
+        None,
+        "40000",
+        "58000",
+        "Tuyaux, goutteurs et filtre pour une parcelle maraîchère de 500 m².",
+    ),
+    (
+        "AGR-0002",
+        "Capteur d'humidité du sol connecté",
+        "capteurs",
+        None,
+        "18000",
+        "27000",
+        "Mesure l'humidité du sol et l'envoie sur le téléphone par Wi-Fi.",
+    ),
+]
+
+
+def main() -> None:
+    if get_settings().environnement == "production":
+        raise SystemExit("Données de démonstration interdites en production.")
+    ajoutes = 0
+    with SessionLocal() as db:
+        categories = {c.slug: c.id for c in db.scalars(select(Categorie))}
+        for ref, nom, categorie, marque, achat, vente, description in PRODUITS:
+            if db.scalar(select(Produit.id).where(Produit.reference == ref)):
+                continue
+            db.add(
+                Produit(
+                    reference=ref,
+                    nom=nom,
+                    slug=slugifier(nom),
+                    categorie_id=categories[categorie],
+                    marque=marque,
+                    prix_achat_ref=Decimal(achat),
+                    prix_vente_ht=Decimal(vente),
+                    description=description,
+                    publie=True,
+                )
+            )
+            ajoutes += 1
+        db.commit()
+    print(f"{ajoutes} produit(s) de démonstration ajouté(s).")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,349 @@
+"""Règles métier du catalogue."""
+
+import re
+import unicodedata
+import uuid
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+from sqlalchemy import func, literal_column, select
+from sqlalchemy.orm import Session
+
+from app.core.audit import journaliser
+from app.modules.catalogue.models import Categorie, ImageProduit, Produit
+from app.modules.catalogue.schemas import (
+    CategorieLecture,
+    ImageLecture,
+    ProduitAdmin,
+    ProduitCreation,
+    ProduitDetail,
+    ProduitModification,
+    ProduitResume,
+)
+
+
+class ErreurCatalogue(Exception):
+    """Règle métier refusée (catégorie inconnue, image invalide...)."""
+
+
+class ConflitReference(Exception):
+    """La référence produit est déjà utilisée."""
+
+
+# --- Outils ------------------------------------------------------------------
+
+# Recherche plein texte. L'expression doit être IDENTIQUE à celle de l'index
+# produits_recherche_idx (migration 0001), constantes comprises, sinon PostgreSQL
+# ne peut pas utiliser l'index. literal_column écrit la constante telle quelle
+# dans le SQL au lieu d'en faire un paramètre.
+CONFIG_RECHERCHE = literal_column("'francais_sans_accents'::regconfig")
+_ESPACE = literal_column("' '")
+_VIDE = literal_column("''")
+DOCUMENT_RECHERCHE = func.to_tsvector(
+    CONFIG_RECHERCHE,
+    Produit.nom
+    + _ESPACE
+    + func.coalesce(Produit.marque, _VIDE)
+    + _ESPACE
+    + func.coalesce(Produit.description, _VIDE),
+)
+
+
+def slugifier(texte: str) -> str:
+    """« Routeur Wi-Fi 6 TP-Link » -> « routeur-wi-fi-6-tp-link ».
+
+    unicodedata.normalize("NFKD") sépare les accents des lettres (é -> e + ´),
+    puis encode("ascii", "ignore") supprime les accents isolés.
+    """
+    sans_accents = unicodedata.normalize("NFKD", texte).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", sans_accents.lower()).strip("-") or "produit"
+
+
+def prix_ttc(prix_ht: Decimal, taux_tva: Decimal) -> Decimal:
+    # Le FCFA n'a pas de centimes en pratique, mais on garde 2 décimales comme en base.
+    ttc = prix_ht * (1 + taux_tva / Decimal(100))
+    return ttc.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _slug_unique(db: Session, nom: str, exclure_id: int | None = None) -> str:
+    base = slugifier(nom)
+    slug, numero = base, 2
+    while True:
+        requete = select(Produit.id).where(Produit.slug == slug)
+        if exclure_id is not None:
+            requete = requete.where(Produit.id != exclure_id)
+        if db.scalar(requete) is None:
+            return slug
+        slug, numero = f"{base}-{numero}", numero + 1
+
+
+# --- Conversion modèle -> schéma ---------------------------------------------
+
+
+def _image(image: ImageProduit) -> ImageLecture:
+    return ImageLecture(
+        id=image.id, url=f"/media/{image.chemin}", texte_alternatif=image.texte_alternatif
+    )
+
+
+def resume(produit: Produit) -> ProduitResume:
+    return ProduitResume(
+        id=produit.id,
+        reference=produit.reference,
+        nom=produit.nom,
+        slug=produit.slug,
+        marque=produit.marque,
+        categorie=CategorieLecture.model_validate(produit.categorie),
+        prix_vente_ht=produit.prix_vente_ht,
+        taux_tva=produit.taux_tva,
+        prix_ttc=prix_ttc(produit.prix_vente_ht, produit.taux_tva),
+        image=_image(produit.images[0]) if produit.images else None,
+    )
+
+
+def detail(produit: Produit) -> ProduitDetail:
+    return ProduitDetail(
+        **resume(produit).model_dump(),
+        description=produit.description,
+        images=[_image(i) for i in produit.images],
+    )
+
+
+def admin(produit: Produit) -> ProduitAdmin:
+    return ProduitAdmin(
+        **detail(produit).model_dump(),
+        prix_achat_ref=produit.prix_achat_ref,
+        marge_ht=produit.prix_vente_ht - produit.prix_achat_ref,
+        stock_actuel=produit.stock_actuel,
+        seuil_alerte=produit.seuil_alerte,
+        publie=produit.publie,
+        actif=produit.actif,
+    )
+
+
+# --- Catégories --------------------------------------------------------------
+
+
+def lister_categories(db: Session) -> list[Categorie]:
+    requete = select(Categorie).where(Categorie.actif).order_by(Categorie.ordre, Categorie.nom)
+    return list(db.scalars(requete))
+
+
+def _ids_categorie_et_enfants(db: Session, slug: str) -> list[int] | None:
+    """Réseaux -> [Réseaux, Routeurs, Switchs] : filtrer une catégorie montre
+    aussi les produits de ses sous-catégories."""
+    racine = db.scalar(select(Categorie).where(Categorie.slug == slug, Categorie.actif))
+    if racine is None:
+        return None
+    ids, a_traiter = [racine.id], [racine.id]
+    while a_traiter:  # parcours en largeur de l'arbre des catégories
+        enfants = db.scalars(select(Categorie.id).where(Categorie.parent_id.in_(a_traiter)))
+        a_traiter = list(enfants)
+        ids.extend(a_traiter)
+    return ids
+
+
+# --- Produits : boutique -----------------------------------------------------
+
+
+def rechercher_produits(
+    db: Session,
+    *,
+    texte: str | None = None,
+    categorie: str | None = None,
+    page: int = 1,
+    taille: int = 20,
+    boutique: bool = True,
+) -> tuple[list[Produit], int]:
+    """Renvoie (produits de la page, nombre total).
+
+    boutique=True : seulement les produits publiés et actifs (visiteurs).
+    boutique=False : tout le catalogue, archivés compris (back-office).
+    """
+    requete = select(Produit)
+    if boutique:
+        requete = requete.where(Produit.publie, Produit.actif)
+    if categorie:
+        ids = _ids_categorie_et_enfants(db, categorie)
+        if ids is None:
+            return [], 0
+        requete = requete.where(Produit.categorie_id.in_(ids))
+    if texte:
+        # Recherche plein texte en français (ECO-03) : « routeurs » trouve « routeur »,
+        # « cable » trouve « Câble » (configuration créée par la migration 0001).
+        # Le texte est passé en paramètre : aucune injection SQL possible.
+        recherche = func.websearch_to_tsquery(CONFIG_RECHERCHE, texte)
+        requete = requete.where(DOCUMENT_RECHERCHE.op("@@")(recherche))
+
+    total = db.scalar(select(func.count()).select_from(requete.subquery())) or 0
+    produits = db.scalars(
+        requete.order_by(Produit.cree_le.desc(), Produit.id.desc())
+        .offset((page - 1) * taille)
+        .limit(taille)
+    )
+    return list(produits.unique()), total
+
+
+def produit_publie_par_slug(db: Session, slug: str) -> Produit | None:
+    return db.scalar(select(Produit).where(Produit.slug == slug, Produit.publie, Produit.actif))
+
+
+# --- Produits : back-office --------------------------------------------------
+
+# Champs dont le changement est noté dans le journal d'audit (prix surtout)
+CHAMPS_SUIVIS = ("nom", "categorie_id", "prix_achat_ref", "prix_vente_ht", "taux_tva", "publie")
+
+
+def _etat(produit: Produit) -> dict:
+    # str() pour les Decimal : JSON ne connaît pas ce type
+    return {
+        c: str(v) if isinstance(v := getattr(produit, c), Decimal) else v for c in CHAMPS_SUIVIS
+    }
+
+
+def _verifier_categorie(db: Session, categorie_id: int) -> None:
+    categorie = db.get(Categorie, categorie_id)
+    if categorie is None or not categorie.actif:
+        raise ErreurCatalogue("Catégorie inconnue")
+
+
+def creer_produit(db: Session, donnees: ProduitCreation, auteur_id: int) -> Produit:
+    _verifier_categorie(db, donnees.categorie_id)
+    if db.scalar(select(Produit.id).where(Produit.reference == donnees.reference)):
+        raise ConflitReference
+    produit = Produit(**donnees.model_dump(), slug=_slug_unique(db, donnees.nom))
+    db.add(produit)
+    db.flush()
+    journaliser(
+        db,
+        action="produit.cree",
+        entite="produits",
+        entite_id=produit.id,
+        apres=_etat(produit),
+        utilisateur_id=auteur_id,
+    )
+    db.commit()
+    return produit
+
+
+def modifier_produit(
+    db: Session, produit: Produit, donnees: ProduitModification, auteur_id: int
+) -> Produit:
+    # exclude_unset : seulement les champs réellement envoyés par le client
+    changements = donnees.model_dump(exclude_unset=True)
+    if changements.get("categorie_id") is not None:
+        _verifier_categorie(db, changements["categorie_id"])
+    avant = _etat(produit)
+    for champ, valeur in changements.items():
+        if valeur is None and champ in ("nom", "categorie_id", "prix_vente_ht", "publie"):
+            continue  # champ obligatoire : null est ignoré plutôt que d'écraser
+        setattr(produit, champ, valeur)
+    if "nom" in changements and changements["nom"]:
+        produit.slug = _slug_unique(db, produit.nom, exclure_id=produit.id)
+    apres = _etat(produit)
+    if avant != apres:
+        action = (
+            "produit.prix_modifie"
+            if avant["prix_vente_ht"] != apres["prix_vente_ht"]
+            else ("produit.modifie")
+        )
+        journaliser(
+            db,
+            action=action,
+            entite="produits",
+            entite_id=produit.id,
+            avant={k: v for k, v in avant.items() if apres[k] != v},
+            apres={k: v for k, v in apres.items() if avant[k] != v},
+            utilisateur_id=auteur_id,
+        )
+    db.commit()
+    return produit
+
+
+def archiver_produit(db: Session, produit: Produit, auteur_id: int) -> Produit:
+    """On n'efface jamais un produit : il peut figurer dans d'anciennes commandes."""
+    produit.actif = False
+    produit.publie = False
+    journaliser(
+        db,
+        action="produit.archive",
+        entite="produits",
+        entite_id=produit.id,
+        utilisateur_id=auteur_id,
+    )
+    db.commit()
+    return produit
+
+
+# --- Images ------------------------------------------------------------------
+
+# Les premiers octets d'un fichier (« nombre magique ») disent son vrai format,
+# quel que soit son nom : on ne fait pas confiance à l'extension envoyée.
+SIGNATURES = {
+    b"\xff\xd8\xff": "jpg",
+    b"\x89PNG\r\n\x1a\n": "png",
+}
+
+
+def format_image(contenu: bytes) -> str | None:
+    for signature, extension in SIGNATURES.items():
+        if contenu.startswith(signature):
+            return extension
+    if contenu[:4] == b"RIFF" and contenu[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def ajouter_image(
+    db: Session,
+    produit: Produit,
+    contenu: bytes,
+    texte_alternatif: str,
+    dossier_media: str,
+    taille_max: int,
+    auteur_id: int,
+) -> ImageProduit:
+    if len(contenu) > taille_max:
+        raise ErreurCatalogue(f"Image trop lourde (maximum {taille_max // 1024 // 1024} Mo)")
+    extension = format_image(contenu)
+    if extension is None:
+        raise ErreurCatalogue("Format refusé : JPEG, PNG ou WebP uniquement")
+    # Nom aléatoire : pas de collision, et le nom envoyé (peut-être « ../../etc ») est ignoré
+    chemin = f"produits/{uuid.uuid4().hex}.{extension}"
+    fichier = Path(dossier_media) / chemin
+    fichier.parent.mkdir(parents=True, exist_ok=True)
+    fichier.write_bytes(contenu)
+
+    image = ImageProduit(
+        chemin=chemin, texte_alternatif=texte_alternatif, ordre=len(produit.images)
+    )
+    produit.images.append(image)
+    journaliser(
+        db,
+        action="produit.image_ajoutee",
+        entite="produits",
+        entite_id=produit.id,
+        apres={"chemin": chemin},
+        utilisateur_id=auteur_id,
+    )
+    db.commit()
+    return image
+
+
+def supprimer_image(
+    db: Session, produit: Produit, image_id: int, dossier_media: str, auteur_id: int
+) -> None:
+    image = next((i for i in produit.images if i.id == image_id), None)
+    if image is None:
+        raise ErreurCatalogue("Image introuvable")
+    produit.images.remove(image)  # delete-orphan : la ligne est supprimée
+    journaliser(
+        db,
+        action="produit.image_supprimee",
+        entite="produits",
+        entite_id=produit.id,
+        avant={"chemin": image.chemin},
+        utilisateur_id=auteur_id,
+    )
+    db.commit()
+    (Path(dossier_media) / image.chemin).unlink(missing_ok=True)

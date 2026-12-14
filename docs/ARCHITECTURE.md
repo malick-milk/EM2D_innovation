@@ -70,7 +70,9 @@ em2d_innovation/
 │   │   │   ├── config.py       # configuration (variables d'environnement)
 │   │   │   ├── database.py     # connexion PostgreSQL, Base des modèles
 │   │   │   ├── cache.py        # connexion Redis
-│   │   │   └── events.py       # bus d'événements entre modules
+│   │   │   ├── events.py       # bus d'événements entre modules
+│   │   │   ├── audit.py        # journal d'audit (utilisé par tous les modules)
+│   │   │   └── limiteur.py     # anti-abus : nombre de requêtes par adresse IP (Redis)
 │   │   └── modules/
 │   │       ├── systeme/        # santé de la plateforme (étape 0)
 │   │       ├── auth/           # connexion, rôles, journal d'audit (étape 1)
@@ -87,15 +89,22 @@ em2d_innovation/
 ├── frontend/
 │   ├── Dockerfile
 │   └── src/
+│       ├── proxy.ts            # avant chaque page /admin : renouvelle la session
 │       ├── app/                # pages (App Router de Next.js)
 │       │   ├── globals.css     # jetons du design system
-│       │   ├── layout.tsx
-│       │   └── page.tsx
-│       └── lib/api.ts          # accès à l'API
+│       │   ├── layout.tsx      # gabarit racine (police, langue)
+│       │   ├── (boutique)/     # site public : accueil, boutique, fiche produit, contact
+│       │   └── admin/          # back-office : connexion, produits, messages, comptes
+│       ├── components/         # carte produit, pagination, ui/ (boutons, champs)
+│       └── lib/
+│           ├── api.ts          # appels à l'API publique (mis en cache)
+│           ├── session.ts      # cookies de session, appels authentifiés
+│           ├── types.ts        # types des réponses de l'API
+│           └── format.ts       # prix « 65 000 FCFA », dates
 └── docs/
 ```
 
-Seul `systeme/` existe à l'étape 0. Les autres dossiers sont créés quand leur étape commence : pas de dossier vide « pour plus tard ».
+À l'étape 1 existent `systeme/`, `auth/`, `catalogue/` et `contact/`. Les autres dossiers sont créés quand leur étape commence : pas de dossier vide « pour plus tard ».
 
 ### 2.2 Anatomie d'un module backend
 
@@ -155,11 +164,11 @@ Le module `commandes` ne connaît ni l'ERP ni le CRM : il annonce un fait. Pour 
 | Événement | Publié par | Écouté par | Version |
 |---|---|---|---|
 | `commande.confirmee` | commandes | erp (sortie de stock, ECO-10) | V1 |
-| `commande.payee` | commandes | erp (émission de la facture, ERP-11) | V1 |
+| `commande.payee` | commandes | erp (créance soldée, ERP-08) | V1 |
 | `commande.annulee` | commandes | erp (retour en stock, avoir si facturée) | V1 |
 | `achat.receptionne` | erp | erp (entrée de stock), catalogue (produit de nouveau disponible) | V1 |
-| `commande.livree` | commandes | crm (historique client) | V2 : nouvel abonné, sans toucher au module commandes |
-| `contact.recu` | contact | crm (création de lead, COR-04) | V2 |
+| `commande.livree` | commandes | erp (**émission de la facture**, ERP-11, D-015) ; crm (historique client) | V1 (facture) ; V2 (crm : nouvel abonné, sans toucher au module commandes) |
+| `contact.recu` | contact | crm (création de lead, COR-04) | Publié depuis l'étape 1 ; abonné en V2 |
 
 Les abonnés V2 s'ajoutent au même événement : c'est tout l'intérêt du bus.
 
@@ -210,20 +219,22 @@ La documentation complète est générée automatiquement sur `/docs` (format Op
 
 ---
 
-## 6. Sécurité (prévue, mise en place progressivement)
+## 6. Sécurité (mise en place progressivement)
+
+Le détail (parcours de connexion, matrice des rôles, protections) est dans [SECURITY_GUIDE.md](SECURITY_GUIDE.md).
 
 | Exigence (cahier 6.3) | Mise en œuvre | Étape |
 |---|---|---|
 | Secrets hors du dépôt | Variables d'environnement, `.env` ignoré par Git, `.env.example` sans vrai secret | 0 ✓ |
 | Utilisateur non-root dans les conteneurs | `USER em2d` dans le Dockerfile du backend | 0 ✓ |
 | Erreurs sans fuite d'informations | `/api/sante` ne renvoie jamais le détail technique d'une panne | 0 ✓ |
-| Validation des entrées | Schémas Pydantic sur chaque route | 1 |
-| Protection contre les injections SQL | Requêtes SQLAlchemy paramétrées, jamais de SQL construit avec des f-strings | 1 |
-| Mots de passe hachés | Argon2 | 1 |
-| Authentification JWT avec expiration et renouvellement | Jeton d'accès court (15 min) + jeton de renouvellement (7 jours) en cookie `httpOnly` | 1 |
-| Contrôle d'accès par rôle | Dépendance FastAPI `exiger_role("administrateur")` sur chaque route du back-office. V1 : quatre rôles (`administrateur`, `gestionnaire`, `comptable`, `client`) ; matrice rôle × action dans `SECURITY_GUIDE.md` à l'étape 1 | 1 |
-| Journal d'audit | Table `journal_audit` (qui, quoi, quand, avant/après) | 1 |
-| Protection anti-abus du formulaire de contact et de la commande sans compte | Limitation du nombre de requêtes par adresse IP (Redis) | 2 |
+| Validation des entrées | Schémas Pydantic sur chaque route | 1 ✓ |
+| Protection contre les injections SQL | Requêtes SQLAlchemy paramétrées, jamais de SQL construit avec des f-strings | 1 ✓ |
+| Mots de passe hachés | Argon2id | 1 ✓ |
+| Authentification JWT avec expiration et renouvellement | Jeton d'accès court (15 min) + jeton de renouvellement (7 jours) en cookies `httpOnly` posés par Next.js (D-016) | 1 ✓ |
+| Contrôle d'accès par rôle | Dépendance FastAPI `exiger_role("gestionnaire")` sur chaque route du back-office (l'administrateur passe toujours). Matrice rôle × action : [SECURITY_GUIDE.md](SECURITY_GUIDE.md) | 1 ✓ |
+| Journal d'audit | Table `journal_audit` (qui, quoi, quand, avant/après), en ajout seul | 1 ✓ |
+| Protection anti-abus | Limitation par adresse IP (Redis) : contact et connexion ✓ (étape 1), commande sans compte (étape 2). Piège à robots sur le formulaire de contact | 1 ✓ / 2 |
 | HTTPS en production | Reverse proxy (Caddy ou Nginx) avec certificat Let's Encrypt | 6 |
 | Sauvegardes quotidiennes et restauration testée | `pg_dump` planifié | 6 |
 
