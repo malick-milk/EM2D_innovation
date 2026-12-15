@@ -79,3 +79,35 @@ export const MOYENS_PAIEMENT = {
   cheque: "Chèque",
   carte: "Carte bancaire",
 } as const;
+
+// --- Étape 4 : stock et achats ------------------------------------------------------
+
+export const LIBELLES_MOUVEMENT = {
+  stock_initial: "Stock initial",
+  entree_achat: "Réception fournisseur",
+  sortie_vente: "Vente",
+  annulation_vente: "Vente annulée",
+  ajustement: "Ajustement",
+  retour_client: "Retour client",
+  retour_fournisseur: "Retour fournisseur",
+} as const;
+
+/** Mouvements saisis à la main (les autres naissent d'une vente ou d'un achat). */
+export const MOUVEMENTS_MANUELS = {
+  ajustement: "Ajustement (+ ou −), motif obligatoire",
+  retour_client: "Retour client (remise en stock)",
+  retour_fournisseur: "Retour fournisseur (sortie)",
+} as const;
+
+export const LIBELLES_BON = {
+  brouillon: "Brouillon",
+  envoye: "Envoyé",
+  partiellement_recu: "Reçu en partie",
+  recu: "Reçu",
+  annule: "Annulé",
+} as const;
+
+/** "+5" / "−3" : le signe d'une quantité, avec le vrai signe moins typographique. */
+export function quantiteSignee(n: number): string {
+  return n > 0 ? `+${n}` : `−${Math.abs(n)}`;
+}

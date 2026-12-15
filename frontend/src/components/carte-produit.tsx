@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Disponibilite } from "@/components/disponibilite";
 import { urlMedia } from "@/lib/api";
 import { formatPrix } from "@/lib/format";
 import type { ProduitResume } from "@/lib/types";
@@ -33,6 +34,7 @@ export function CarteProduit({ produit }: { produit: ProduitResume }) {
       </h3>
       {produit.marque && <p className="text-sm text-ink-muted">{produit.marque}</p>}
       <p className="mt-auto pt-3 text-lg font-semibold tabular-nums">{formatPrix(produit.prix_ttc)}</p>
+      <Disponibilite etat={produit.disponibilite} restant={produit.stock_restant} className="mt-1" />
     </article>
   );
 }

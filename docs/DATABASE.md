@@ -197,12 +197,12 @@ C'est la partie la plus importante du modèle.
 
 | Colonne | Règle |
 |---|---|
-| `type` | `stock_initial`, `entree_achat`, `sortie_vente`, `retour_client`, `retour_fournisseur`, `ajustement` |
+| `type` | `stock_initial`, `entree_achat`, `sortie_vente`, `annulation_vente` (étape 4, D-022), `retour_client`, `retour_fournisseur`, `ajustement` |
 | `quantite` | Positive = entrée, négative = sortie, jamais 0. Le signe doit correspondre au type |
 | `stock_apres` | Stock du produit juste après ce mouvement (lecture rapide de l'historique) |
-| `motif` | **Obligatoire** |
+| `motif` | **Obligatoire**, 3 caractères au moins |
 | `auteur_id` | Qui ; `NULL` = automatique (commande en ligne) |
-| `ligne_commande_id` | **Obligatoire** pour une `sortie_vente` |
+| `ligne_commande_id` | **Obligatoire** pour une `sortie_vente` et une `annulation_vente` |
 | `ligne_bon_commande_id` | **Obligatoire** pour une `entree_achat` |
 
 **Un déclencheur interdit UPDATE et DELETE.** Une erreur de saisie se corrige par un mouvement `ajustement` avec un motif. Résultat : on peut toujours expliquer d'où vient chaque unité.
@@ -303,7 +303,7 @@ Scénario joué : réception de 10 routeurs achetés 26 000 FCFA, puis vente de 
 | Client sans aucun moyen de contact ; téléphone mal formaté ; entreprise sans raison sociale | Qualité des données |
 | Stock négatif | Stock |
 | Modifier ou supprimer un mouvement de stock | ANA-06 |
-| Entrée d'achat négative ; sortie de vente sans ligne de commande | ERP-05 |
+| Entrée d'achat négative ; sortie ou annulation de vente sans ligne de commande ; motif vide ou de moins de 3 caractères ; réception supérieure à la quantité commandée | ERP-03, ERP-05, D-022 |
 | Modifier ou supprimer une facture ; deux factures pour une commande ; modifier les lignes d'une commande facturée ; avoir sans motif | ERP-11, D-021 |
 | Total TTC incohérent | Facturation |
 | Même transaction Wave enregistrée deux fois ; moyen de paiement inconnu | ECO-05 |
@@ -456,3 +456,31 @@ La migration `0003_etape_3_paiements_factures.py` crée :
 **Le statut de paiement, un résumé.** `commandes.statut_paiement` est recalculé par le service après chaque paiement ou remboursement (`paiements.py`), à partir de la somme des paiements réussis. Il n'est jamais saisi : il ne peut pas contredire la liste.
 
 **Vérifié :** `verification.sql` refuse maintenant aussi la modification des lignes d'une commande facturée et un avoir sans motif (23 refus) ; aller-retour de la migration (0003 → 0002 → 0003) sur la base de test.
+
+## 16. Ce qui s'ajoute à l'étape 4
+
+La migration `0004_etape_4_achats_stock.py` crée :
+
+| Objet | Rôle |
+|---|---|
+| `fournisseurs`, `produits_fournisseurs` | Fournisseurs et prix d'achat de chaque produit chez chacun (un seul principal) |
+| `bons_commande_fournisseur`, `lignes_bon_commande` | Bons de commande `BC-AAAA-NNNNNN` ; `quantite_recue` avance à chaque réception |
+| `mouvements_stock` | Toute variation du stock, **ajout seul** |
+| Vues `v_alertes_stock`, `v_controle_stock` | Produits à réapprovisionner ; écarts entre la copie et la somme (doit rester vide) |
+
+**Écarts avec le schéma de référence** (reportés dans `schema_reference.sql`, décision D-022) :
+
+| Colonne ou règle | Pourquoi |
+|---|---|
+| Type `annulation_vente` (positif, ligne de commande obligatoire) | Une commande confirmée puis annulée rend son stock ; ce n'est pas un retour client, la marchandise n'est jamais partie |
+| `CHECK (length(trim(motif)) >= 3)` | « x » ou un espace ne sont pas des motifs : la base refuse un ajustement inexpliqué |
+| Index `mouvements_ligne_commande_idx` | Retrouver vite ce qui est sorti pour chaque ligne d'une commande que l'on annule |
+
+**Qui écrit dans `mouvements_stock` ?** Un seul module, `erp/stock.py`, et toujours de la même façon : verrouiller les produits (`SELECT … FOR UPDATE OF produits`, dans l'ordre des identifiants), calculer le nouveau stock, refuser s'il devient négatif, ajouter le mouvement, mettre à jour la copie `produits.stock_actuel`, le tout dans **une** transaction. La sortie de stock d'une vente est déclenchée par l'événement `commande.confirmee`, le retour par `commande.annulee`.
+
+**Pourquoi « OF produits » ?** SQLAlchemy charge la catégorie avec le produit par une jointure externe (`LEFT JOIN categories`). PostgreSQL refuse de verrouiller le côté facultatif d'une jointure externe (une ligne qui n'existe peut-être pas). `FOR UPDATE OF produits` précise qu'on ne verrouille que les produits, ce qui est exactement le besoin.
+
+**Coût moyen pondéré.** À chaque réception (ou stock initial) valorisée : `prix_achat_ref = (stock × coût moyen + quantité reçue × prix) / (stock + quantité reçue)`, arrondi au centime. Exemple : 8 routeurs à 26 000 et 4 reçus à 28 000 donnent 12 routeurs à 26 666,67.
+
+**Vérifié :** `verification.sql` contrôle aussi une annulation de vente (stock cohérent) et refuse un motif trop court, une annulation sans ligne de commande et une réception supérieure à la commande (34 « OK » : 8 vérifiés, 26 refusés) ; aller-retour de la migration (0004 → 0003 → 0004) sur la base de test ; 17 tests automatiques dont deux ventes simultanées du dernier article sur deux connexions réelles.
+

@@ -2,7 +2,7 @@
 
 Plateforme numérique sénégalaise réunissant la boutique en ligne (informatique, réseaux, bureautique, agriculture), un ERP, un CRM, l'analyse de données et, à terme, des agents IA.
 
-> **État : étape 3 terminée.** Les clients commandent avec ou sans compte (panier, zone de livraison, suivi par lien, « Mon compte »). L'équipe enregistre les paiements (espèces, Wave, Orange Money, virement, chèque), et **la facture est émise automatiquement à la livraison**, en PDF ; une erreur s'annule par un avoir. Les factures partent dès que le NINEA et le RCCM sont renseignés (D-021). Le site porte le logo EM²D (D-020). Prochaine étape : ERP achats et stock. **La V1 réunit la boutique et l'ERP, factures comprises** (D-013, D-015) ; CRM, services et IA viendront en V2.
+> **État : étape 4 terminée.** Les clients commandent avec ou sans compte et voient la disponibilité de chaque produit (« En stock », « Plus que N », « Rupture de stock » : un produit à zéro ne se commande pas). L'équipe gère les fournisseurs et leurs prix, passe des bons de commande, réceptionne (en partie ou en totalité), ajuste le stock avec un motif et saisit les ventes du magasin ou du téléphone ; le stock sort à la confirmation et revient à l'annulation (D-022). Paiements saisis et factures PDF émises à la livraison dès que le NINEA et le RCCM sont renseignés (D-021). Prochaine étape : ERP gestion (devis, dépenses, KPI). **La V1 réunit la boutique et l'ERP, factures comprises** (D-013, D-015) ; CRM, services et IA viendront en V2.
 
 ## Démarrage rapide
 
@@ -22,7 +22,7 @@ docker compose exec backend python -m app.modules.auth.creer_admin
 docker compose exec backend python -m app.modules.catalogue.donnees_demo
 ```
 
-La première commande crée ton compte administrateur (le mot de passe ne s'affiche pas pendant la saisie). La seconde ajoute 10 produits et 3 zones de livraison d'exemple, en développement uniquement (les vraies zones se créent dans le back-office, menu Livraison).
+La première commande crée ton compte administrateur (le mot de passe ne s'affiche pas pendant la saisie). La seconde ajoute 10 produits, 3 zones de livraison, un fournisseur et un stock initial d'exemple (dont un produit en rupture et deux « Plus que N »), en développement uniquement (les vraies zones se créent dans le back-office, menu Livraison).
 
 Factures : en développement, `docker-compose.yml` fournit un NINEA et un RCCM « EXEMPLE ». Les vraies valeurs (et l'adresse, le téléphone de l'entreprise) se mettent dans `.env` : voir `.env.example` et D-021.
 
@@ -33,7 +33,7 @@ Factures : en développement, `docker-compose.yml` fournit un NINEA et un RCCM �
 | <http://localhost:8000/docs> | Documentation interactive de l'API |
 | <http://localhost:8000/api/sante> | État de santé (API, base, cache) |
 
-Tests : `docker compose exec backend pytest` (135 tests, sur une base PostgreSQL de test créée automatiquement).
+Tests : `docker compose exec backend pytest` (152 tests, sur une base PostgreSQL de test créée automatiquement).
 
 ## Stack technique
 
@@ -91,7 +91,7 @@ La boutique passe en premier, pour avoir des ventes réelles le plus tôt possib
 | 1 ✓ | Connexion et rôles, catalogue (catégories, produits, photos), recherche et filtres, pages vitrine, formulaire de contact | Vitrine en ligne, catalogue géré depuis le back-office |
 | 2 ✓ | Panier, commande avec ou sans compte, fiche client unique, zones et frais de livraison | Les clients peuvent commander |
 | 3 ✓ | Paiements saisis (espèces, Wave, Orange Money, virement, chèque), **factures PDF émises à la livraison**, avoirs (D-015, D-021). Paiement en ligne Wave / Orange Money : dès l'ouverture des comptes marchands | Boutique opérationnelle, factures conformes (dès l'obtention du NINEA et du RCCM) |
-| 4 | ERP achats et stock : fournisseurs, bons de commande, réception, mouvements, alertes, ventes saisies en interne | Gestion quotidienne du stock |
+| 4 ✓ | ERP achats et stock : fournisseurs et prix d'achat, bons de commande, réception partielle ou totale, mouvements, alertes, inventaire initial, ventes saisies en interne, stock bloquant en boutique (D-022) | Gestion quotidienne du stock |
 | 5 | ERP gestion : devis, dépenses, revenus, KPI (CA, marge, rotation, créances), rapports PDF et Excel | Pilotage de l'activité |
 | 6 | Mise en production : nom de domaine, HTTPS, sauvegardes testées | **V1 en ligne** |
 

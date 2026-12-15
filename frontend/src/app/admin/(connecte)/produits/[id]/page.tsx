@@ -6,12 +6,13 @@ import { Suspense } from "react";
 import { classesBouton } from "@/components/ui/classes";
 import { ErreurApi, lireCategories, urlMedia } from "@/lib/api";
 import { formatPrix } from "@/lib/format";
-import { apiAdminJson } from "@/lib/session";
+import { apiAdminJson, utilisateurConnecte } from "@/lib/session";
 import type { ProduitAdmin } from "@/lib/types";
 import { archiverProduit, supprimerImage } from "../../../actions";
 import { FormulaireImage } from "../formulaire-image";
 import { FormulaireProduit } from "../formulaire-produit";
 import { Statut } from "../statut";
+import { CarteStock, CarteTarifs } from "./stock";
 
 export const metadata: Metadata = { title: "Modifier un produit" };
 
@@ -38,7 +39,8 @@ async function Contenu({ params }: { params: PageProps<"/admin/produits/[id]">["
     if (erreur instanceof ErreurApi && erreur.statut === 404) notFound();
     throw erreur;
   }
-  const categories = await lireCategories();
+  const [categories, moi] = await Promise.all([lireCategories(), utilisateurConnecte()]);
+  const peutSaisir = moi.role === "gestionnaire" || moi.role === "administrateur";
 
   return (
     <>
@@ -47,7 +49,7 @@ async function Contenu({ params }: { params: PageProps<"/admin/produits/[id]">["
         <Statut produit={produit} />
       </div>
       <p className="mt-1 text-sm text-ink-muted">
-        Marge HT : {formatPrix(produit.marge_ht)} · Stock : {produit.stock_actuel} (géré par l&apos;ERP, étape 4)
+        Marge HT : {formatPrix(produit.marge_ht)} · Stock : {produit.stock_actuel}
         {produit.publie && produit.actif && (
           <>
             {" · "}
@@ -65,6 +67,10 @@ async function Contenu({ params }: { params: PageProps<"/admin/produits/[id]">["
         </section>
 
         <div className="space-y-6">
+          <Suspense fallback={<p className="rounded-xl bg-white p-6 text-ink-muted">Chargement du stock…</p>}>
+            <CarteStock produit={produit} peutSaisir={peutSaisir} />
+            <CarteTarifs produit={produit} peutSaisir={peutSaisir} />
+          </Suspense>
           <section className="rounded-xl bg-white p-6">
             <h2 className="text-lg font-semibold">Photos</h2>
             {produit.images.length > 0 && (

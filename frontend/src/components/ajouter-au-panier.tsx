@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { EtatFormulaire } from "@/lib/types";
 
-export function AjouterAuPanier({ produitId }: { produitId: number }) {
+/** `max` : plafond de quantité (« plus que N » en stock), 99 sinon. */
+export function AjouterAuPanier({ produitId, max = 99 }: { produitId: number; max?: number }) {
   const [etat, action, enCours] = useActionState<EtatFormulaire, FormData>(ajouterAuPanier, {});
   return (
     <form action={action} className="space-y-4">
@@ -18,7 +19,7 @@ export function AjouterAuPanier({ produitId }: { produitId: number }) {
           <Label htmlFor="quantite" className="mb-1">
             Quantité
           </Label>
-          <Input id="quantite" name="quantite" type="number" inputMode="numeric" min={1} max={99} defaultValue={1} />
+          <Input id="quantite" name="quantite" type="number" inputMode="numeric" min={1} max={max} defaultValue={1} />
         </div>
         <Button type="submit" disabled={enCours} className="flex-1">
           {enCours ? "Ajout…" : "Ajouter au panier"}

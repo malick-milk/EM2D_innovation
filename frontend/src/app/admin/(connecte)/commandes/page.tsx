@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { BadgeStatut } from "@/components/commande";
 import { Pagination } from "@/components/pagination";
+import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { formatDate, formatPrix, LIBELLES_STATUT, parametre } from "@/lib/format";
@@ -17,7 +18,12 @@ const FILTRES: (StatutCommande | "")[] = ["", "en_attente", "confirmee", "prepar
 export default function ListeCommandes({ searchParams }: PageProps<"/admin/commandes">) {
   return (
     <>
-      <h1 className="text-2xl font-bold">Commandes</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold">Commandes</h1>
+        <Link href="/admin/commandes/nouvelle" className={buttonVariants()}>
+          Saisir une vente
+        </Link>
+      </div>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Liste searchParams={searchParams} />
       </Suspense>

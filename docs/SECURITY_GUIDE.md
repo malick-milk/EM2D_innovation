@@ -59,16 +59,21 @@ L'API vérifie le rôle **à chaque appel** (`exiger_role`, dans `backend/app/mo
 | Rembourser un paiement | ✓ | ✗ | ✓ | ✗ |
 | Lire les factures et avoirs, télécharger le PDF | ✓ | ✓ | ✓ | ✓ (seulement ceux de **ses** commandes) |
 | Émettre un avoir ; émettre les factures en attente | ✓ | ✗ | ✓ | ✗ |
+| Lire le stock, sa valeur, les alertes, les fournisseurs et les bons de commande | ✓ | ✓ | ✓ | ✗ |
+| Fournisseurs, prix d'achat, bons de commande, réceptions | ✓ | ✓ | ✗ | ✗ |
+| Mouvement de stock manuel, inventaire initial | ✓ | ✓ | ✗ | ✗ |
+| Saisir une vente (comptoir, téléphone) | ✓ | ✓ | ✗ | ✗ |
+| Contrôle de cohérence du stock | ✓ | ✗ | ✗ | ✗ |
 | Créer, désactiver un compte, changer un rôle | ✓ | ✗ | ✗ | ✗ |
 | Modifier son propre compte depuis la gestion des comptes | ✗ (évite de s'enfermer dehors) | ✗ | ✗ | ✗ |
 
-Une facture n'est jamais émise à la main : c'est le passage à « livrée » qui la déclenche (D-015, D-021). Les lignes « stock » et « finances » seront ajoutées aux étapes 4 et 5. Un compte client qui ouvre `/admin` est renvoyé vers `/compte` ; un membre de l'équipe qui se connecte sur `/connexion` est envoyé vers `/admin`.
+Une facture n'est jamais émise à la main : c'est le passage à « livrée » qui la déclenche (D-015, D-021). Les lignes « finances » seront ajoutées à l'étape 5. Un compte client qui ouvre `/admin` est renvoyé vers `/compte` ; un membre de l'équipe qui se connecte sur `/connexion` est envoyé vers `/admin`.
 
 **Code de retour :** `401` = pas connecté (ou session expirée), `403` = connecté mais rôle insuffisant.
 
 ---
 
-## 3. Protections en place (étapes 1 à 3)
+## 3. Protections en place (étapes 1 à 4)
 
 | Menace | Protection | Où |
 |---|---|---|
@@ -97,6 +102,10 @@ Une facture n'est jamais émise à la main : c'est le passage à « livrée » q
 | Télécharger la facture d'un autre client en changeant l'id dans l'URL (IDOR) | L'API vérifie que la facture appartient à **la** commande du compte connecté, sinon 404 ; pas de PDF sur le lien de suivi public (adresse, téléphone) | `erp/routes.py` |
 | Facture gardée par un cache partagé | PDF servi avec `Cache-Control: private, no-store` | `erp/routes.py`, `frontend/src/lib/pdf.ts` |
 | Facture émise avec un NINEA d'exemple | L'API refuse de démarrer en production avec les valeurs « EXEMPLE » ; sans NINEA ni RCCM, aucune facture n'est émise | `core/config.py` |
+| Vendre deux fois le dernier article (deux confirmations à la même seconde) | Verrou de ligne `SELECT … FOR UPDATE` dans l'ordre des identifiants ; stock relu après l'attente ; `CHECK (stock_actuel >= 0)` en dernier rempart ; testé avec deux connexions réelles | `erp/stock.py` (D-022) |
+| Maquiller une perte de stock | Mouvements en **ajout seul** (déclencheur) ; ajustement signé et motivé ; `v_controle_stock` détecte toute écriture directe dans `produits.stock_actuel` | migration `0004`, `/api/admin/stock/controle` |
+| Deviner le stock exact d'un concurrent | La boutique ne dit que « en stock », « plus que N » (N ≤ 3) ou « rupture » ; ni quantité ni seuil d'alerte | `catalogue/service.py` (D-022) |
+| Recevoir plus que commandé pour gonfler le stock | Quantité reçue plafonnée au reste à recevoir (service et `CHECK` en base) | `erp/achats.py` |
 | Fuite d'informations techniques | Messages d'erreur génériques ; `/api/sante` ne donne jamais le détail d'une panne | `systeme/routes.py` |
 
 ---

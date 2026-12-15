@@ -522,24 +522,27 @@ CREATE TRIGGER interventions_modifie_le BEFORE UPDATE ON interventions FOR EACH 
 CREATE TABLE mouvements_stock (
     id                     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     produit_id             bigint NOT NULL REFERENCES produits (id),
-    type                   text NOT NULL CHECK (type IN ('entree_achat', 'sortie_vente', 'retour_client', 'retour_fournisseur', 'ajustement', 'stock_initial')),
+    -- annulation_vente (étape 4, D-022) : commande confirmée puis annulée, la marchandise n'est jamais partie
+    type                   text NOT NULL CHECK (type IN ('entree_achat', 'sortie_vente', 'annulation_vente', 'retour_client', 'retour_fournisseur', 'ajustement', 'stock_initial')),
     quantite               integer NOT NULL CHECK (quantite <> 0),   -- positive = entrée, négative = sortie
     stock_apres            integer NOT NULL CHECK (stock_apres >= 0),
     cout_unitaire          numeric(14, 2) CHECK (cout_unitaire >= 0),
-    motif                  text NOT NULL,                  -- obligatoire (ERP-05)
+    motif                  text NOT NULL CHECK (length(trim(motif)) >= 3),  -- obligatoire et parlant (ERP-05)
     auteur_id              bigint REFERENCES utilisateurs (id),       -- NULL = automatique (commande en ligne)
     ligne_commande_id      bigint REFERENCES lignes_commande (id),
     ligne_bon_commande_id  bigint REFERENCES lignes_bon_commande (id),
     cree_le                timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT mouvements_sens_coherent CHECK (
-        (type IN ('entree_achat', 'retour_client', 'stock_initial') AND quantite > 0)
+        (type IN ('entree_achat', 'annulation_vente', 'retour_client', 'stock_initial') AND quantite > 0)
         OR (type IN ('sortie_vente', 'retour_fournisseur') AND quantite < 0)
         OR type = 'ajustement'
     ),
-    CONSTRAINT mouvements_vente_liee CHECK (type <> 'sortie_vente' OR ligne_commande_id IS NOT NULL),
+    CONSTRAINT mouvements_vente_liee CHECK (type NOT IN ('sortie_vente', 'annulation_vente') OR ligne_commande_id IS NOT NULL),
     CONSTRAINT mouvements_achat_lie CHECK (type <> 'entree_achat' OR ligne_bon_commande_id IS NOT NULL)
 );
 CREATE INDEX mouvements_produit_date_idx ON mouvements_stock (produit_id, cree_le);
+-- Annulation d'une commande : retrouver ce qui était sorti pour chaque ligne
+CREATE INDEX mouvements_ligne_commande_idx ON mouvements_stock (ligne_commande_id) WHERE ligne_commande_id IS NOT NULL;
 CREATE TRIGGER mouvements_ajout_seul BEFORE UPDATE OR DELETE ON mouvements_stock FOR EACH ROW EXECUTE FUNCTION interdire_modification();
 
 -- =============================================================================
