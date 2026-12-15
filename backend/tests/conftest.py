@@ -11,6 +11,7 @@ gênent pas entre eux et la base reste vide.
 
 import os
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 
 # 1. Rediriger la configuration AVANT d'importer l'application (le moteur SQLAlchemy
@@ -29,16 +30,19 @@ import pytest  # noqa: E402
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import create_engine, text  # noqa: E402
+from sqlalchemy import create_engine, select, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app.core import events  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.database import engine, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.modules.auth.routes import limiteur_connexion  # noqa: E402
 from app.modules.auth.schemas import UtilisateurCreation  # noqa: E402
 from app.modules.auth.service import creer_jeton, creer_utilisateur  # noqa: E402
+from app.modules.catalogue.models import Categorie, Produit  # noqa: E402
 from app.modules.clients.routes import limiteur_inscription  # noqa: E402
+from app.modules.commandes.models import ZoneLivraison  # noqa: E402
 from app.modules.commandes.routes import limiteur_commande  # noqa: E402
 from app.modules.contact.routes import limiteur_contact  # noqa: E402
 
@@ -80,6 +84,28 @@ def db(base_de_test):
     connexion.close()
 
 
+@pytest.fixture(autouse=True)
+def abonnements_preserves():
+    """Certains tests vident le bus (events.reinitialiser()) : on remet ensuite les
+    abonnés permanents des modules, comme la facture à la livraison."""
+    sauvegarde = {nom: list(abonnes) for nom, abonnes in events._abonnes.items()}
+    yield
+    events._abonnes.clear()
+    events._abonnes.update(sauvegarde)
+
+
+@pytest.fixture
+def facturation(monkeypatch):
+    """facturation(True/False) : NINEA et RCCM renseignés ou non, pour un test."""
+
+    def regler(active: bool) -> None:
+        reglages = get_settings()
+        monkeypatch.setattr(reglages, "entreprise_ninea", "001234567 2G3" if active else "")
+        monkeypatch.setattr(reglages, "entreprise_rccm", "SN-DKR-2026-B-12345" if active else "")
+
+    return regler
+
+
 @pytest.fixture
 def client(db):
     app.dependency_overrides[get_db] = lambda: db
@@ -118,5 +144,52 @@ def entete(creer_compte):
     def fabriquer(role: str) -> dict[str, str]:
         jeton = creer_jeton(creer_compte(role), "acces", get_settings())
         return {"Authorization": f"Bearer {jeton}"}
+
+    return fabriquer
+
+
+# --- Fabriques partagées par les tests des commandes et des factures ----------------
+
+
+@pytest.fixture
+def produit(db):
+    """Fabrique de produits directement en base (le catalogue a ses propres tests)."""
+    numero = 0
+    categorie_id = db.scalar(select(Categorie.id).where(Categorie.slug == "routeurs"))
+
+    def fabriquer(prix="25000", tva="0", publie=True, actif=True, achat="18000") -> Produit:
+        nonlocal numero
+        numero += 1
+        p = Produit(
+            reference=f"CMD-{numero:04d}",
+            nom=f"Produit test {numero}",
+            slug=f"produit-test-{numero}",
+            categorie_id=categorie_id,
+            prix_vente_ht=Decimal(prix),
+            taux_tva=Decimal(tva),
+            prix_achat_ref=Decimal(achat),
+            publie=publie,
+            actif=actif,
+        )
+        db.add(p)
+        db.flush()
+        return p
+
+    return fabriquer
+
+
+@pytest.fixture
+def zone(db):
+    def fabriquer(nom="Dakar", frais="2000", seuil=None, actif=True) -> ZoneLivraison:
+        z = ZoneLivraison(
+            nom=nom,
+            frais=Decimal(frais),
+            seuil_gratuite=Decimal(seuil) if seuil else None,
+            delai_jours=1,
+            actif=actif,
+        )
+        db.add(z)
+        db.flush()
+        return z
 
     return fabriquer

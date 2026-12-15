@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_nom: str = "EM2D Innovation API"
-    app_version: str = "0.3.0"
+    app_version: str = "0.4.0"
     environnement: str = "developpement"  # developpement | production
 
     database_url: str = "postgresql+psycopg://em2d:em2d_dev@localhost:5432/em2d"
@@ -50,11 +50,34 @@ class Settings(BaseSettings):
     dossier_media: str = "media"
     taille_max_image_octets: int = 2 * 1024 * 1024  # 2 Mo : pages légères sur connexion lente
 
+    # Identité du vendeur imprimée sur les factures (D-015, D-021). Ce sont des
+    # paramètres, pas du code : le jour où le NINEA et le RCCM arrivent, on les met
+    # dans .env et les factures partent, sans redéployer de code.
+    entreprise_nom: str = "EM2D Innovation"
+    entreprise_adresse: str = ""
+    entreprise_telephone: str = ""
+    entreprise_email: str = ""
+    entreprise_ninea: str = ""
+    entreprise_rccm: str = ""
+    # Phrase légale facultative sur la TVA, à fixer avec l'expert (D-015).
+    facture_mention_tva: str = ""
+
+    @property
+    def facturation_active(self) -> bool:
+        """Sans NINEA ni RCCM, aucune facture n'est émise : les commandes livrées
+        attendent dans la liste « à facturer » (D-021)."""
+        return bool(self.entreprise_ninea.strip() and self.entreprise_rccm.strip())
+
     @model_validator(mode="after")
     def verifier_production(self) -> "Settings":
         # Un oubli de configuration en production ne doit pas passer inaperçu.
         if self.environnement == "production" and self.jwt_cle == CLE_JWT_DEVELOPPEMENT:
             raise ValueError("JWT_CLE doit être définie en production (clé longue et aléatoire)")
+        # Les valeurs d'exemple du développement ne doivent jamais finir sur une vraie facture.
+        if self.environnement == "production" and "exemple" in (
+            f"{self.entreprise_ninea} {self.entreprise_rccm}".lower()
+        ):
+            raise ValueError("ENTREPRISE_NINEA / ENTREPRISE_RCCM : valeurs d'exemple en production")
         return self
 
 

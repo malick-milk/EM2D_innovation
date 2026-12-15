@@ -2,7 +2,7 @@
 
 Plateforme numérique sénégalaise réunissant la boutique en ligne (informatique, réseaux, bureautique, agriculture), un ERP, un CRM, l'analyse de données et, à terme, des agents IA.
 
-> **État : étape 2 terminée.** Les clients peuvent commander, avec ou sans compte : panier, choix de la zone de livraison, suivi par lien, espace « Mon compte ». Le back-office gère les commandes (confirmation, préparation, livraison), les fiches clients et les zones de livraison, en plus du catalogue. Le site porte le logo EM²D (D-020, DESIGN_SYSTEM §8). Prochaine étape : paiement et factures. **La V1 réunit la boutique et l'ERP, factures comprises** (D-013, D-015) ; CRM, services et IA viendront en V2.
+> **État : étape 3 terminée.** Les clients commandent avec ou sans compte (panier, zone de livraison, suivi par lien, « Mon compte »). L'équipe enregistre les paiements (espèces, Wave, Orange Money, virement, chèque), et **la facture est émise automatiquement à la livraison**, en PDF ; une erreur s'annule par un avoir. Les factures partent dès que le NINEA et le RCCM sont renseignés (D-021). Le site porte le logo EM²D (D-020). Prochaine étape : ERP achats et stock. **La V1 réunit la boutique et l'ERP, factures comprises** (D-013, D-015) ; CRM, services et IA viendront en V2.
 
 ## Démarrage rapide
 
@@ -24,6 +24,8 @@ docker compose exec backend python -m app.modules.catalogue.donnees_demo
 
 La première commande crée ton compte administrateur (le mot de passe ne s'affiche pas pendant la saisie). La seconde ajoute 10 produits et 3 zones de livraison d'exemple, en développement uniquement (les vraies zones se créent dans le back-office, menu Livraison).
 
+Factures : en développement, `docker-compose.yml` fournit un NINEA et un RCCM « EXEMPLE ». Les vraies valeurs (et l'adresse, le téléphone de l'entreprise) se mettent dans `.env` : voir `.env.example` et D-021.
+
 | Adresse | Contenu |
 |---|---|
 | <http://localhost:3000> | La boutique |
@@ -31,7 +33,7 @@ La première commande crée ton compte administrateur (le mot de passe ne s'affi
 | <http://localhost:8000/docs> | Documentation interactive de l'API |
 | <http://localhost:8000/api/sante> | État de santé (API, base, cache) |
 
-Tests : `docker compose exec backend pytest` (101 tests, sur une base PostgreSQL de test créée automatiquement).
+Tests : `docker compose exec backend pytest` (135 tests, sur une base PostgreSQL de test créée automatiquement).
 
 ## Stack technique
 
@@ -88,7 +90,7 @@ La boutique passe en premier, pour avoir des ventes réelles le plus tôt possib
 | 0 ✓ | Palette, architecture, modèle de données, squelette Docker | Dépôt prêt, décisions tracées |
 | 1 ✓ | Connexion et rôles, catalogue (catégories, produits, photos), recherche et filtres, pages vitrine, formulaire de contact | Vitrine en ligne, catalogue géré depuis le back-office |
 | 2 ✓ | Panier, commande avec ou sans compte, fiche client unique, zones et frais de livraison | Les clients peuvent commander |
-| 3 | Paiement à la livraison puis Wave / Orange Money, suivi de commande, **factures émises à la livraison** et avoirs (D-015) | Boutique opérationnelle, factures conformes (dès l'obtention du NINEA et du RCCM) |
+| 3 ✓ | Paiements saisis (espèces, Wave, Orange Money, virement, chèque), **factures PDF émises à la livraison**, avoirs (D-015, D-021). Paiement en ligne Wave / Orange Money : dès l'ouverture des comptes marchands | Boutique opérationnelle, factures conformes (dès l'obtention du NINEA et du RCCM) |
 | 4 | ERP achats et stock : fournisseurs, bons de commande, réception, mouvements, alertes, ventes saisies en interne | Gestion quotidienne du stock |
 | 5 | ERP gestion : devis, dépenses, revenus, KPI (CA, marge, rotation, créances), rapports PDF et Excel | Pilotage de l'activité |
 | 6 | Mise en production : nom de domaine, HTTPS, sauvegardes testées | **V1 en ligne** |

@@ -17,6 +17,15 @@ export function formatDate(iso: string): string {
   return FORMAT_DATE.format(new Date(iso));
 }
 
+/** "2026-12-15" (date sans heure, ex. date d'une facture) -> "15 déc. 2026". */
+export function formatJour(jour: string): string {
+  const [annee, mois, date] = jour.split("-").map(Number);
+  // Midi UTC : la date ne peut pas glisser d'un jour, quel que soit le fuseau du serveur
+  return new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: "Africa/Dakar" }).format(
+    new Date(Date.UTC(annee, mois - 1, date, 12)),
+  );
+}
+
 /** Lecture d'un paramètre d'URL qui peut être absent, unique ou répété. */
 export function parametre(valeur: string | string[] | undefined): string | undefined {
   return Array.isArray(valeur) ? valeur[0] : valeur;
@@ -52,3 +61,21 @@ export function descriptionZone(zone: { frais: string; seuil_gratuite: string | 
   const delai = zone.delai_jours <= 1 ? "24 h" : `${zone.delai_jours} jours`;
   return `${frais}${seuil} · ${delai}`;
 }
+
+/** État du paiement d'une commande (résumé calculé par l'API). */
+export const LIBELLES_PAIEMENT = {
+  non_paye: "Non payée",
+  partiel: "Payée en partie",
+  paye: "Payée",
+  rembourse: "Remboursée",
+} as const;
+
+/** Moyens de paiement, tels que l'équipe et le client les lisent. */
+export const MOYENS_PAIEMENT = {
+  especes_livraison: "Espèces à la livraison",
+  wave: "Wave",
+  orange_money: "Orange Money",
+  virement: "Virement",
+  cheque: "Chèque",
+  carte: "Carte bancaire",
+} as const;

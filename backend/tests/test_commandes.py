@@ -8,57 +8,12 @@ from sqlalchemy import func, select
 from app.core import events
 from app.core.audit import JournalAudit
 from app.core.sequences import prochain_numero
-from app.modules.catalogue.models import Categorie, Produit
 from app.modules.clients.models import Client
-from app.modules.commandes.models import Commande, ZoneLivraison
+from app.modules.commandes.models import Commande
 from app.modules.commandes.service import TRANSITIONS
 from tests.conftest import MOT_DE_PASSE
 
-# --- Préparation ---------------------------------------------------------------------
-
-
-@pytest.fixture
-def produit(db):
-    """Fabrique de produits directement en base (le catalogue a ses propres tests)."""
-    numero = 0
-    categorie_id = db.scalar(select(Categorie.id).where(Categorie.slug == "routeurs"))
-
-    def fabriquer(prix="25000", tva="0", publie=True, actif=True, achat="18000") -> Produit:
-        nonlocal numero
-        numero += 1
-        p = Produit(
-            reference=f"CMD-{numero:04d}",
-            nom=f"Produit test {numero}",
-            slug=f"produit-test-{numero}",
-            categorie_id=categorie_id,
-            prix_vente_ht=Decimal(prix),
-            taux_tva=Decimal(tva),
-            prix_achat_ref=Decimal(achat),
-            publie=publie,
-            actif=actif,
-        )
-        db.add(p)
-        db.flush()
-        return p
-
-    return fabriquer
-
-
-@pytest.fixture
-def zone(db):
-    def fabriquer(nom="Dakar", frais="2000", seuil=None, actif=True) -> ZoneLivraison:
-        z = ZoneLivraison(
-            nom=nom,
-            frais=Decimal(frais),
-            seuil_gratuite=Decimal(seuil) if seuil else None,
-            delai_jours=1,
-            actif=actif,
-        )
-        db.add(z)
-        db.flush()
-        return z
-
-    return fabriquer
+# --- Préparation (fixtures produit et zone : conftest.py) ---------------------------
 
 
 def coordonnees(**autres):

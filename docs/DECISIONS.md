@@ -307,3 +307,26 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 - + Identité reconnaissable qui reprend les couleurs existantes (Navy, Bleu, Terracotta) : aucune nouvelle couleur de marque, seulement `ciel-clair` (#5cc8ec) pour le sous-titre sur fond Navy.
 - + Logo en HTML/CSS : net à toutes les tailles, sans fichier image à charger.
 - − Les supports hors site (cartes de visite, enseigne, réseaux sociaux) auront besoin d'une version vectorisée par un graphiste (lettres converties en tracés). À commander avant l'impression.
+
+## D-021 — Étape 3 : paiements saisis par l'équipe, factures à la livraison
+
+**Contexte.** L'étape 3 devait livrer le paiement (à la livraison, puis Wave / Orange Money) et les factures émises à la livraison (D-015). Deux contraintes :
+- le paiement **en ligne** Wave ou Orange Money exige un compte marchand (Wave Business, Orange Money marchand), donc une entreprise immatriculée, et des clés d'API que l'entreprise n'a pas encore ;
+- une facture doit porter le **NINEA et le RCCM**, en cours d'obtention (D-015).
+
+**Décision.**
+1. **Paiements saisis par l'équipe.** Chaque encaissement est enregistré dans le back-office : espèces à la livraison, Wave, Orange Money (l'identifiant de transaction du SMS est obligatoire), virement, chèque. Plusieurs paiements par commande (acompte puis solde). Le gestionnaire et le comptable encaissent ; **seul le comptable rembourse**. Un paiement ne se supprime jamais : il passe à « remboursé ».
+2. **Le statut de paiement est calculé** (`non_paye`, `partiel`, `paye`, `rembourse`) à partir de la liste des paiements, jamais saisi à la main.
+3. **La facture est émise par un abonné à `commande.livree`**, dans la même transaction que le passage à « livrée » : si l'émission échoue, la commande n'est pas marquée livrée. Pour cela, l'événement transporte la session de base de données (`donnees["db"]`) et l'auteur du changement.
+4. **Sans NINEA ou RCCM configurés, aucune facture n'est émise.** Les commandes livrées attendent dans « Factures › À émettre » ; un bouton (comptable) les facture toutes, dans l'ordre, dès que la configuration est complète. En production, l'API refuse de démarrer avec les valeurs d'exemple du développement.
+5. **Une facture n'a pas de lignes à elle** : elle imprime celles de la commande. Un déclencheur les fige dès qu'une facture existe. Les identités du client **et du vendeur** sont copiées (`client_snapshot`, `vendeur_snapshot`) : un changement d'adresse ou de NINEA ne modifie pas une facture passée.
+6. **Avoir = annulation totale** d'une facture, avec motif obligatoire, par le comptable. Un seul avoir par facture. Factures et avoirs partagent la numérotation `FAC-AAAA-NNNNNN`. Le remboursement éventuel est un geste séparé (bouton « Rembourser » sur le paiement).
+7. **PDF fabriqué à la demande** (bibliothèque fpdf2, pur Python) à partir des données figées : aucun fichier stocké. Il porte le montant en toutes lettres (« Arrêtée la présente facture à la somme de… ») et n'imprime pas l'état des paiements, qui change avec le temps.
+8. **Qui peut télécharger.** L'équipe ; le client connecté, pour **ses** commandes. **Pas de PDF sur le lien de suivi public** : une facture contient l'adresse et le téléphone, alors que ce lien peut circuler (D-018). Un client sans compte reçoit sa facture de l'équipe (impression, WhatsApp, e-mail).
+
+**Conséquences.**
+- + La boutique fonctionne dès maintenant avec les paiements réels du Sénégal (espèces, Wave, Orange Money vers le numéro de l'entreprise), sans attendre les comptes marchands.
+- + La numérotation reste continue même si les factures démarrent tard : le rattrapage les émet dans l'ordre des commandes.
+- − Pas de facture tant que NINEA et RCCM manquent ; pas d'avoir partiel (retour d'un seul article sur trois) : à ajouter si le besoin apparaît.
+- − Saisie manuelle des références Wave / Orange Money : le paiement en ligne (création automatique du paiement par notification de l'opérateur, `reference_externe` unique) viendra quand les comptes marchands seront ouverts. La table est déjà prête.
+- − **[À VALIDER avec l'expert]** les mentions légales exactes d'une facture au Sénégal et la phrase sur la TVA (`FACTURE_MENTION_TVA`, vide par défaut) ; échéance de paiement des clients entreprises (colonne `date_echeance` prévue, non remplie).

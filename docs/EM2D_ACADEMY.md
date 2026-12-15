@@ -759,3 +759,138 @@ Remarque : on groupe par `libelle` (le nom **au moment de la vente**). Si un pro
 Un 403 (« interdit ») confirme que la commande **existe**. En essayant `CMD-2026-000001`, `000002`… un attaquant compterait les commandes du site, donc l'activité d'EM2D. Le 404 ne révèle rien : « introuvable » pour lui, que la commande existe ou non.
 </details>
 
+
+---
+
+# Leçon 3 — Paiements, factures et avoirs
+
+**Ce qui a été construit :** l'équipe enregistre chaque paiement reçu (espèces, Wave, Orange Money, virement, chèque). Quand une commande passe à « livrée », la facture naît toute seule, numérotée sans trou, téléchargeable en PDF par l'équipe et par le client connecté. Une erreur ne se corrige jamais en modifiant la facture : on émet un avoir. Décision D-021.
+
+```bash
+docker compose up -d --build backend                 # installe fpdf2 (bibliothèque PDF)
+docker compose exec backend alembic upgrade head     # migration 0003
+```
+
+Ouvre une commande dans <http://localhost:3000/admin/commandes>, enregistre un acompte Wave, fais-la avancer jusqu'à « Livrée », puis ouvre le PDF de la facture.
+
+---
+
+## 3.1 Un abonné qui écrit dans la même transaction
+
+À l'étape 0, on a créé un bus d'événements (`core/events.py`). Il sert enfin : le module `commandes` annonce `commande.livree`, le module `erp` y répond.
+
+```python
+# erp/abonnements.py
+@abonner("commande.livree")
+def facturer_a_la_livraison(donnees: Donnees) -> None:
+    db = donnees["db"]
+    commande = db.get_one(Commande, donnees["commande_id"])
+    service.emettre_facture(db, commande, donnees.get("auteur_id"))
+```
+
+Le module `commandes` n'importe **jamais** `erp` : la dépendance ne va que dans un sens. Mais l'abonné doit écrire dans la base, et dans **la même transaction** que le passage à « livrée ». La session voyage donc avec l'événement (`"db": db`), et `emettre_facture()` ne fait que `flush()`. C'est `changer_statut()` qui fait le `commit()` final. Si la facture échoue, le statut est annulé avec elle : le test `test_si_la_facture_echoue_la_livraison_est_annulee` le vérifie.
+
+> **`flush()` ou `commit()` ?** `flush()` envoie les ordres SQL à PostgreSQL (la ligne a un id, les contraintes sont vérifiées) mais la transaction reste ouverte : on peut encore tout annuler. `commit()` rend le tout définitif. Une fonction de service appelée par une autre ne doit pas décider à sa place.
+
+Piège découvert en route : certains tests vident le bus (`events.reinitialiser()`), ce qui effaçait aussi l'abonnement de l'ERP pour les tests suivants. Une fixture `autouse` de `conftest.py` sauvegarde les abonnés avant chaque test et les remet après.
+
+## 3.2 Un document qui ne change jamais
+
+Une facture remise à un client ne doit plus bouger. Trois protections, de la plus profonde à la plus visible :
+
+1. **La base** refuse `UPDATE` et `DELETE` sur `factures` (déclencheur `interdire_modification`, le même que le journal d'audit) ;
+2. **la base** refuse aussi de modifier les lignes d'une commande facturée (déclencheur `lignes_commande_figees`), car la facture les imprime ;
+3. **les copies** : `client_snapshot` et `vendeur_snapshot` gardent le nom, l'adresse et le NINEA du jour. Si le client déménage, la facture d'hier ne déménage pas.
+
+Pour annuler : un **avoir**, un nouveau document qui référence la facture. En comptabilité, on n'efface pas : on ajoute une écriture inverse. C'est la même idée que les mouvements de stock (DATABASE §7).
+
+## 3.3 Un état calculé, jamais saisi
+
+`commandes.statut_paiement` (« payée en partie », « payée »…) pourrait être un menu déroulant. Ce serait une erreur : il pourrait dire « payée » alors qu'aucun paiement n'est enregistré. Il est donc **recalculé** après chaque paiement à partir de la liste (`recalculer_statut_paiement`). Règle générale : quand une information se déduit d'autres données, on la calcule, on ne la saisit pas.
+
+## 3.4 Écrire un nombre en lettres
+
+`core/montant_lettres.py` transforme `84100` en « quatre-vingt-quatre mille cent ». Le français est plein d'exceptions : « vingt et un » mais « quatre-vingt-un » ; « quatre-vingts » mais « quatre-vingt-trois » ; « deux cents » mais « deux cent mille ». La méthode :
+- découper le nombre en groupes de trois chiffres avec `divmod(n, 1000)` (`divmod` renvoie le quotient **et** le reste) ;
+- écrire chaque groupe avec une petite fonction ;
+- passer un paramètre `fin` qui dit si le groupe termine le nombre : c'est lui qui décide du « s » de « cents » et de « quatre-vingts ».
+
+Les 20 cas de `test_nombre_en_lettres` sont une **table de vérité** : on écrit d'abord les réponses attendues, puis le code jusqu'à ce qu'elles passent toutes (`pytest.mark.parametrize`).
+
+## 3.5 Un PDF sans fichier
+
+Le PDF est fabriqué **à chaque téléchargement** à partir des données figées (`erp/pdf.py`, bibliothèque `fpdf2`). Aucun fichier n'est stocké, donc rien à sauvegarder ni à synchroniser. Deux détails :
+- `set_creation_date()` reçoit la date d'émission : le fichier ne « rajeunit » pas à chaque téléchargement ;
+- la police Helvetica, intégrée à tout lecteur PDF, ne connaît que l'alphabet latin-1. `str.maketrans()` remplace l'apostrophe typographique `’` par `'`, et `encode("latin-1", "replace")` met `?` à la place d'un caractère inconnu plutôt que de planter.
+
+Bug trouvé en regardant le premier PDF : les lignes du tableau étaient terracotta. La couleur de remplissage est un **état** du document : le logo l'avait réglée, et le tableau en a hérité. On fixe toujours explicitement l'état dont on a besoin.
+
+## 3.6 Côté Next.js : relayer un fichier privé
+
+Le navigateur ne peut pas appeler l'API pour obtenir le PDF : le jeton est dans un cookie `httpOnly`, illisible par JavaScript (c'est voulu, SECURITY_GUIDE §1). Un **Route Handler** (`route.ts`) fait le relais : il lit le cookie, appelle l'API, renvoie le fichier (`src/lib/pdf.ts`).
+
+```ts
+// src/app/admin/factures/[id]/pdf/route.ts
+export async function GET(_requete: Request, { params }: RouteContext<"/admin/factures/[id]/pdf">) {
+  const { id } = await params;
+  return relayerPdf(`/api/admin/factures/${id}/pdf`, "/admin/connexion");
+}
+```
+
+Et le bug trouvé par le test de bout en bout : après un acompte, le champ « montant » gardait l'ancienne valeur au lieu du nouveau reste à payer. Un `defaultValue` n'est lu **qu'au premier affichage** d'un champ. Solution : `key={commande.reste_a_payer}`. Quand la clé change, React jette l'ancien formulaire et en crée un neuf.
+
+## 3.7 La faille IDOR
+
+IDOR (*Insecure Direct Object Reference*) : changer un numéro dans l'URL pour obtenir le document d'un autre. Ici, `/compte/commandes/CMD-…-000022/documents/5` : que se passe-t-il si on remplace `5` par `1` ? L'API vérifie que la facture appartient à **cette** commande, et que la commande appartient au compte connecté. Sinon : 404. Le test `test_le_client_telecharge_seulement_ses_factures` essaie exactement cette attaque.
+
+## Exercices de la leçon 3
+
+1. **Lire la base.** Après avoir livré deux commandes, lance `SELECT numero, type_facture, total_ttc, vendeur_snapshot->>'ninea' FROM factures;`. Puis essaie `UPDATE factures SET total_ttc = 1;` : quel message renvoie PostgreSQL, et quel objet de la migration 0003 l'a produit ?
+2. **Les nombres en lettres.** Ajoute à `test_nombre_en_lettres` les cas 70, 99, 1 001 et 1 000 000 000. Lesquels passent ? Corrige s'il le faut.
+3. **Analyse de données : les créances.** Écris une requête qui liste les commandes livrées **pas entièrement payées**, avec le reste à payer et le nombre de jours depuis la livraison (`modifie_le`), de la plus ancienne à la plus récente. C'est le premier indicateur « créances » de l'étape 5.
+4. **Répartition des encaissements.** Par moyen de paiement : nombre de paiements réussis, montant total et part en pourcentage du total encaissé. Indice : fonction de fenêtre `sum(...) OVER ()`.
+5. **Réfléchir.** Pourquoi le lien de suivi public ne donne-t-il pas accès au PDF de la facture, alors qu'il montre déjà les articles et le total ?
+
+<details><summary>Correction de l'exercice 1</summary>
+
+`ERREUR: La table factures est en ajout seul : on corrige par une nouvelle ligne, on ne modifie pas l'historique`. C'est le déclencheur `factures_ajout_seul`, qui appelle la fonction `interdire_modification()` créée à l'étape 1.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+```sql
+SELECT c.numero,
+       c.total_ttc,
+       c.total_ttc - coalesce(sum(p.montant) FILTER (WHERE p.statut = 'reussi'), 0) AS reste_a_payer,
+       current_date - c.modifie_le::date                                          AS jours_depuis_livraison
+FROM commandes c
+LEFT JOIN paiements p ON p.commande_id = c.id
+WHERE c.statut = 'livree'
+GROUP BY c.id
+HAVING c.total_ttc > coalesce(sum(p.montant) FILTER (WHERE p.statut = 'reussi'), 0)
+ORDER BY jours_depuis_livraison DESC;
+```
+
+`LEFT JOIN` garde les commandes sans aucun paiement ; `FILTER` ne compte que les paiements réussis ; `HAVING` filtre **après** le regroupement (on ne peut pas utiliser une somme dans `WHERE`).
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+```sql
+SELECT moyen,
+       count(*)                                                   AS paiements,
+       sum(montant)                                               AS total,
+       round(100 * sum(montant) / sum(sum(montant)) OVER (), 1)   AS part_pct
+FROM paiements
+WHERE statut = 'reussi'
+GROUP BY moyen
+ORDER BY total DESC;
+```
+
+`sum(sum(montant)) OVER ()` : la somme intérieure est celle de chaque groupe ; la fenêtre `OVER ()` additionne ensuite tous les groupes. On obtient le total général sur chaque ligne, sans seconde requête.
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+Le lien de suivi peut circuler : transféré sur WhatsApp, laissé dans un historique partagé. La page de suivi ne montre volontairement ni l'adresse ni le téléphone (D-018). La facture, elle, les contient. Un client sans compte reçoit donc sa facture de l'équipe ; un client avec compte la télécharge après s'être connecté.
+</details>

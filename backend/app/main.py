@@ -19,6 +19,8 @@ from app.modules.catalogue.routes import router as catalogue_router
 from app.modules.clients.routes import router as clients_router
 from app.modules.commandes.routes import router as commandes_router
 from app.modules.contact.routes import router as contact_router
+from app.modules.erp import abonnements  # noqa: F401  (l'import inscrit les abonnés au bus)
+from app.modules.erp.routes import router as erp_router
 from app.modules.systeme.routes import router as systeme_router
 
 settings = get_settings()
@@ -45,6 +47,7 @@ app.include_router(catalogue_router)
 app.include_router(contact_router)
 app.include_router(clients_router)
 app.include_router(commandes_router)
+app.include_router(erp_router)
 
 # Photos produits : servies directement depuis le disque sous /media/...
 # (en production, le reverse proxy s'en chargera, plus rapide que Python)

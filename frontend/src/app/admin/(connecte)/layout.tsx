@@ -11,6 +11,7 @@ export const metadata: Metadata = { title: { default: "Back-office", template: "
 const LIENS = [
   { href: "/admin", libelle: "Tableau de bord" },
   { href: "/admin/commandes", libelle: "Commandes" },
+  { href: "/admin/factures", libelle: "Factures" },
   { href: "/admin/clients", libelle: "Clients" },
   { href: "/admin/produits", libelle: "Produits" },
   { href: "/admin/livraison", libelle: "Livraison" },

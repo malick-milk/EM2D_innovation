@@ -13,6 +13,9 @@ from app.modules.clients.schemas import Coordonnees
 Statut = Literal["en_attente", "confirmee", "preparee", "expediee", "livree", "annulee"]
 StatutPaiement = Literal["non_paye", "partiel", "paye", "rembourse"]
 Montant = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
+# Moyens acceptés à l'étape 3 (D-021). « carte » existe en base pour plus tard.
+MoyenPaiement = Literal["especes_livraison", "wave", "orange_money", "virement", "cheque"]
+StatutEncaissement = Literal["en_attente", "reussi", "echoue", "rembourse"]
 
 # Limites anti-abus : un panier raisonnable, pas un tableur de 10 000 lignes
 MAX_LIGNES = 30
@@ -151,12 +154,42 @@ class CommandeDetail(CommandeResume):
     confirmee_le: datetime | None
     # Statuts vers lesquels on peut passer depuis le statut actuel (boutons du back-office)
     statuts_suivants: list[Statut]
+    montant_paye: Decimal
+    reste_a_payer: Decimal
+
+
+class PaiementCreation(BaseModel):
+    moyen: MoyenPaiement
+    montant: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
+    # Identifiant de transaction lu dans le SMS Wave / Orange Money, ou numéro de chèque
+    reference_externe: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=4, max_length=100)]
+        | None
+    ) = None
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+
+
+class Remboursement(BaseModel):
+    motif: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
+
+
+class PaiementLecture(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    moyen: str
+    montant: Decimal
+    statut: StatutEncaissement
+    reference_externe: str | None
+    recu_le: datetime | None
+    note: str | None
 
 
 class CommandeAdmin(CommandeDetail):
     client_email: str | None
     client_telephone: str | None
     marge_ht: Decimal | None  # réservé au back-office (prix d'achat)
+    paiements: list[PaiementLecture]
 
 
 class Suivi(BaseModel):

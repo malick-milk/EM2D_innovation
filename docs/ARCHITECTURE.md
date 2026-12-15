@@ -82,7 +82,7 @@ em2d_innovation/
 │   │       ├── contact/        # formulaire de contact (étape 1)
 │   │       ├── clients/        # fiche client unique (étape 2)
 │   │       ├── commandes/      # panier, commande, paiement, livraison (étapes 2-3)
-│   │       ├── erp/            # factures (3), fournisseurs, achats, stock (4), devis, dépenses, KPI (5)
+│   │       ├── erp/            # factures et avoirs, PDF (3) ; fournisseurs, achats, stock (4) ; devis, dépenses, KPI (5)
 │   │       │   --- V2 ---
 │   │       ├── crm/            # leads, interactions, relances
 │   │       ├── services/       # interventions
@@ -162,16 +162,20 @@ Le module `commandes` ne connaît ni l'ERP ni le CRM : il annonce un fait. Pour 
 
 **V1 : bus synchrone** (décision D-004). Les abonnés s'exécutent dans la même requête et la même transaction. Si le stock est insuffisant, l'exception annule tout : jamais de commande validée sans mouvement de stock.
 
+Pour écrire dans cette transaction, un abonné reçoit la session dans les données de l'événement : `publier("commande.livree", {"commande_id": 42, "auteur_id": 7, "db": db})`. Les abonnés d'un module sont dans `<module>/abonnements.py`, importé une fois par `app/main.py` (D-021).
+
 Événements prévus (liste à compléter au fil des étapes) :
 
 | Événement | Publié par | Écouté par | Version |
 |---|---|---|---|
 | `commande.creee` | commandes | — (notification à l'équipe, plus tard) | V1 ✓ publié (étape 2) |
 | `commande.confirmee` | commandes | erp (sortie de stock, ECO-10) | V1 ✓ publié (étape 2), abonné à l'étape 4 |
-| `commande.payee` | commandes | erp (créance soldée, ERP-08) | V1 |
+| `paiement.recu` | commandes | — (créances, KPI : étape 5) | V1 ✓ publié (étape 3) |
 | `commande.annulee` | commandes | erp (retour en stock, avoir si facturée) | V1 |
 | `achat.receptionne` | erp | erp (entrée de stock), catalogue (produit de nouveau disponible) | V1 |
-| `commande.livree` | commandes | erp (**émission de la facture**, ERP-11, D-015) ; crm (historique client) | V1 (facture) ; V2 (crm : nouvel abonné, sans toucher au module commandes) |
+| `commande.livree` | commandes | erp (**émission de la facture**, ERP-11, D-015) ; crm (historique client) | V1 ✓ abonné erp (étape 3) ; V2 crm (nouvel abonné, sans toucher au module commandes) |
+| `facture.emise` | erp | — (envoi de la facture par e-mail, plus tard) | V1 ✓ publié (étape 3) |
+| `facture.avoir_emis` | erp | erp (retour en stock) | V1 ✓ publié (étape 3), abonné à l'étape 4 |
 | `contact.recu` | contact | crm (création de lead, COR-04) | Publié depuis l'étape 1 ; abonné en V2 |
 
 Les abonnés V2 s'ajoutent au même événement : c'est tout l'intérêt du bus.
