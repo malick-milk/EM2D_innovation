@@ -173,7 +173,24 @@ def test_journal_audit_en_ajout_seul(db, creer_compte):
 def test_production_sans_cle_jwt_refusee():
     with pytest.raises(ValidationError):
         Settings(environnement="production", jwt_cle=CLE_JWT_DEVELOPPEMENT)
-    assert Settings(environnement="production", jwt_cle="x" * 64).jwt_cle == "x" * 64
+    reglages = Settings(
+        environnement="production", jwt_cle="x" * 64, entreprise_ninea="", entreprise_rccm=""
+    )
+    assert reglages.jwt_cle == "x" * 64
+
+
+def test_production_refuse_un_ninea_d_exemple():
+    """Les valeurs « EXEMPLE » du développement ne finissent jamais sur une vraie facture."""
+    with pytest.raises(ValidationError):
+        Settings(environnement="production", jwt_cle="x" * 64, entreprise_ninea="NINEA-EXEMPLE")
+    reglages = Settings(
+        environnement="production",
+        jwt_cle="x" * 64,
+        entreprise_ninea="001234567 2G3",
+        entreprise_rccm="SN-DKR-2026-B-12345",
+    )
+    assert reglages.facturation_active
+    assert not Settings(entreprise_ninea="", entreprise_rccm="").facturation_active
 
 
 def test_duree_des_jetons_par_defaut():

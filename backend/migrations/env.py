@@ -13,6 +13,7 @@ from app.modules.catalogue import models as catalogue_models  # noqa: F401
 from app.modules.clients import models as clients_models  # noqa: F401
 from app.modules.commandes import models as commandes_models  # noqa: F401
 from app.modules.contact import models as contact_models  # noqa: F401
+from app.modules.erp import models as erp_models  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", get_settings().database_url)

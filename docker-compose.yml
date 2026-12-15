@@ -55,6 +55,13 @@ services:
       # Clé de signature des jetons de connexion. En production : clé longue et
       # aléatoire dans .env (l'API refuse de démarrer avec la valeur de développement).
       JWT_CLE: ${JWT_CLE:-cle-de-developpement-a-ne-jamais-utiliser-en-production}
+      # Factures (D-021) : valeurs d'exemple en développement, à remplacer dans .env
+      ENTREPRISE_ADRESSE: ${ENTREPRISE_ADRESSE:-Dakar, Sénégal}
+      ENTREPRISE_TELEPHONE: ${ENTREPRISE_TELEPHONE:-+221 77 000 00 00}
+      ENTREPRISE_EMAIL: ${ENTREPRISE_EMAIL:-contact@em2d.sn}
+      ENTREPRISE_NINEA: ${ENTREPRISE_NINEA:-NINEA-EXEMPLE}
+      ENTREPRISE_RCCM: ${ENTREPRISE_RCCM:-SN-DKR-EXEMPLE}
+      FACTURE_MENTION_TVA: ${FACTURE_MENTION_TVA:-}
     volumes:
       - ./backend:/app        # le code de ton PC est vu par le conteneur : rechargement à chaud
     ports:

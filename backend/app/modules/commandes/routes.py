@@ -11,7 +11,7 @@ from app.core.limiteur import Limiteur
 from app.modules.auth.dependances import exiger_role, utilisateur_optionnel
 from app.modules.auth.models import Utilisateur
 from app.modules.catalogue.schemas import Page
-from app.modules.commandes import service
+from app.modules.commandes import paiements, service
 from app.modules.commandes.models import Commande, ZoneLivraison
 from app.modules.commandes.schemas import (
     Calcul,
@@ -22,6 +22,8 @@ from app.modules.commandes.schemas import (
     CommandeDetail,
     CommandeResume,
     DemandeCalcul,
+    PaiementCreation,
+    Remboursement,
     Statut,
     Suivi,
     ZoneCreation,
@@ -40,6 +42,10 @@ Visiteur = Annotated[Utilisateur | None, Depends(utilisateur_optionnel)]
 Client = Annotated[Utilisateur, Depends(exiger_role("client"))]
 Lecteur = Annotated[Utilisateur, Depends(exiger_role("gestionnaire", "comptable"))]
 Gestionnaire = Annotated[Utilisateur, Depends(exiger_role("gestionnaire"))]
+# Encaisser : le gestionnaire (livreur revenu avec les espèces) ou le comptable.
+# Rembourser : le comptable seul (sortie d'argent).
+Caissier = Annotated[Utilisateur, Depends(exiger_role("gestionnaire", "comptable"))]
+Comptable = Annotated[Utilisateur, Depends(exiger_role("comptable"))]
 NumeroPage = Annotated[int, Query(ge=1)]
 TaillePage = Annotated[int, Query(ge=1, le=100)]
 
@@ -158,6 +164,41 @@ def admin_changer_statut(
     commande = _commande_ou_404(db, commande_id)
     try:
         service.changer_statut(db, commande, donnees.statut, auteur.id)
+    except service.ErreurCommande as erreur:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(erreur)) from None
+    return service.admin(commande)
+
+
+@router.post(
+    "/admin/commandes/{commande_id}/paiements",
+    response_model=CommandeAdmin,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Back-office"],
+)
+def admin_encaisser(
+    commande_id: int, donnees: PaiementCreation, auteur: Caissier, db: Db
+) -> CommandeAdmin:
+    commande = _commande_ou_404(db, commande_id)
+    try:
+        paiements.enregistrer(db, commande, donnees, auteur.id)
+    except service.ErreurCommande as erreur:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(erreur)) from None
+    return service.admin(commande)
+
+
+@router.post(
+    "/admin/paiements/{paiement_id}/remboursement",
+    response_model=CommandeAdmin,
+    tags=["Back-office"],
+)
+def admin_rembourser(
+    paiement_id: int, donnees: Remboursement, auteur: Comptable, db: Db
+) -> CommandeAdmin:
+    paiement = paiements.trouver(db, paiement_id)
+    if paiement is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Paiement introuvable")
+    try:
+        commande = paiements.rembourser(db, paiement, auteur.id, donnees.motif)
     except service.ErreurCommande as erreur:
         raise HTTPException(status.HTTP_409_CONFLICT, str(erreur)) from None
     return service.admin(commande)

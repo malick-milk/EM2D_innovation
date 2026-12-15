@@ -1,4 +1,4 @@
-"""Tables du module Commandes : zones de livraison, commandes, lignes (DATABASE.md §7)."""
+"""Tables du module Commandes : zones, commandes, lignes, paiements (DATABASE.md §8)."""
 
 import uuid
 from datetime import datetime
@@ -61,6 +61,7 @@ class Commande(Base):
     lignes: Mapped[list["LigneCommande"]] = relationship(
         lazy="selectin", order_by="LigneCommande.id", cascade="all, delete-orphan"
     )
+    paiements: Mapped[list["Paiement"]] = relationship(lazy="selectin", order_by="Paiement.id")
 
 
 class LigneCommande(Base):
@@ -76,3 +77,26 @@ class LigneCommande(Base):
     remise_pct: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"))
     taux_tva: Mapped[Decimal] = mapped_column(Numeric(5, 2))
     total_ht: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+
+
+class Paiement(Base):
+    """Un encaissement (ECO-05). Plusieurs par commande : acompte Wave puis solde en espèces.
+
+    À l'étape 3, l'équipe saisit chaque paiement reçu ; le paiement en ligne (Wave,
+    Orange Money) créera les mêmes lignes automatiquement quand les comptes marchands
+    seront ouverts (D-021).
+    """
+
+    __tablename__ = "paiements"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    commande_id: Mapped[int] = mapped_column(ForeignKey("commandes.id"))
+    moyen: Mapped[str] = mapped_column(Text)
+    montant: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    statut: Mapped[str] = mapped_column(Text, default="en_attente")
+    # Transaction Wave / Orange Money : UNIQUE, un paiement n'est jamais compté deux fois
+    reference_externe: Mapped[str | None] = mapped_column(Text, unique=True)
+    recu_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    enregistre_par_id: Mapped[int | None] = mapped_column(ForeignKey("utilisateurs.id"))
+    note: Mapped[str | None] = mapped_column(Text)
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

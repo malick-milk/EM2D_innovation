@@ -31,6 +31,7 @@ from app.modules.commandes.schemas import (
     LigneCalculee,
     LigneLecture,
     LignePanier,
+    PaiementLecture,
     Suivi,
     ZoneCreation,
     ZoneLecture,
@@ -39,6 +40,12 @@ from app.modules.commandes.schemas import (
 
 CENTIME = Decimal("0.01")
 ZERO = Decimal("0")
+
+
+def montant_paye(commande: Commande) -> Decimal:
+    """Somme des encaissements réussis (un paiement remboursé ne compte plus)."""
+    return sum((p.montant for p in commande.paiements if p.statut == "reussi"), ZERO)
+
 
 # Machine à états : depuis chaque statut, les statuts autorisés ensuite.
 # Une commande livrée ou annulée est terminée (un retour passera par un avoir, étape 3).
@@ -268,10 +275,13 @@ def changer_statut(db: Session, commande: Commande, statut: str, auteur_id: int)
         apres={"statut": statut},
         utilisateur_id=auteur_id,
     )
-    # commande.confirmee -> sortie de stock (étape 4) ; commande.livree -> facture
-    # (étape 3, D-015) ; commande.annulee -> retour en stock. Aucun abonné à l'étape 2 :
-    # le module commandes n'a pas à savoir qui écoute.
-    publier(f"commande.{statut}", {"commande_id": commande.id})
+    # commande.livree -> facture (module erp, D-015) ; commande.confirmee -> sortie de
+    # stock et commande.annulee -> retour en stock (étape 4). Le module commandes ne
+    # sait pas qui écoute : il annonce, c'est tout.
+    # La session `db` voyage avec l'événement : un abonné (la facture, à la livraison)
+    # écrit dans la MÊME transaction. S'il échoue, le changement de statut est annulé
+    # avec lui (D-004).
+    publier(f"commande.{statut}", {"commande_id": commande.id, "auteur_id": auteur_id, "db": db})
     db.commit()
     return commande
 
@@ -323,6 +333,8 @@ def detail(commande: Commande) -> CommandeDetail:
         notes=commande.notes,
         confirmee_le=commande.confirmee_le,
         statuts_suivants=list(TRANSITIONS[commande.statut]),
+        montant_paye=montant_paye(commande),
+        reste_a_payer=max(commande.total_ttc - montant_paye(commande), ZERO),
     )
 
 
@@ -341,6 +353,7 @@ def admin(commande: Commande) -> CommandeAdmin:
         client_email=commande.client.email,
         client_telephone=commande.client.telephone,
         marge_ht=marge,
+        paiements=[PaiementLecture.model_validate(p) for p in commande.paiements],
     )
 
 
