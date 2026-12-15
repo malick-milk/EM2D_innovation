@@ -255,6 +255,7 @@ Les composants viennent de **Shadcn/UI** (cahier, section 7.1), recolorés avec 
 | Carte produit | — | Fond blanc sur fond `surface`, photo sur fond Crème, nom, catégorie (`ink-muted`), prix Navy (promotion en Terracotta), badge de disponibilité, bouton Bleu |
 | Carte catégorie | — | Fond pastel (ciel-100, lavande, crème, terracotta-100), texte Navy, sans bordure |
 | Badge | `succès` · `alerte` · `danger` · `nouveau` (fond `terracotta-100`, texte Terracotta) | Toujours un mot, jamais une pastille seule |
+| Disponibilité (étape 4) | « En stock » (`success`) · « Plus que N en stock » (`warning`, N ≤ 3) · « Rupture de stock » (`danger`) | Texte en gras + pastille décorative (`aria-hidden`) ; composant `disponibilite.tsx`. En rupture, le bouton « Ajouter au panier » est remplacé par un lien vers le contact (D-022) |
 | Tableau (back-office) | — | Lignes alternées `surface`, chiffres alignés à droite, en-têtes figés au défilement |
 
 ---

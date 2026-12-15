@@ -330,3 +330,27 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 - − Pas de facture tant que NINEA et RCCM manquent ; pas d'avoir partiel (retour d'un seul article sur trois) : à ajouter si le besoin apparaît.
 - − Saisie manuelle des références Wave / Orange Money : le paiement en ligne (création automatique du paiement par notification de l'opérateur, `reference_externe` unique) viendra quand les comptes marchands seront ouverts. La table est déjà prête.
 - − **[À VALIDER avec l'expert]** les mentions légales exactes d'une facture au Sénégal et la phrase sur la TVA (`FACTURE_MENTION_TVA`, vide par défaut) ; échéance de paiement des clients entreprises (colonne `date_echeance` prévue, non remplie).
+
+## D-022 — Étape 4 : stock bloquant, sortie à la confirmation, ventes internes
+
+**Contexte.** L'étape 4 met en route les achats et le stock (ERP-02 à ERP-10) et les ventes saisies par l'équipe (ERP-04). Il fallait décider de ce qui se passe quand un produit manque, du moment où le stock bouge, et de la valeur du stock. Un seul lieu de stockage (réponse de l'entreprise, étape 1).
+
+**Décision.**
+1. **Bloquer à zéro** (choix de l'entreprise). Un produit à 0 affiche « Rupture de stock » et n'a plus de bouton « Ajouter au panier » ; à 1, 2 ou 3, la boutique dit « Plus que N en stock ». Elle ne montre **jamais** la quantité exacte au-delà, ni le seuil d'alerte (information commerciale). Le panier signale une quantité supérieure au stock et propose « Passer à N » ; la commande est refusée (409) tant que ce n'est pas ajusté.
+2. **Le stock sort à la confirmation**, pas à la création (ECO-10). Une commande en attente ne réserve rien : si deux clients commandent le dernier article, la seconde **confirmation** est refusée et la commande reste en attente ; l'équipe rappelle le client. La sortie est faite par un abonné à `commande.confirmee`, dans la même transaction que le changement de statut (D-004).
+3. **Verrou de ligne.** Toute variation passe par `SELECT … FOR UPDATE OF produits`, produits verrouillés dans l'ordre de leur identifiant (pas d'interblocage), relus après l'attente du verrou. Un test lance deux ventes simultanées du dernier article sur deux vraies connexions : une passe, l'autre est refusée.
+4. **Annulation = type `annulation_vente`.** Une commande confirmée puis annulée rend exactement ce qui était sorti pour chaque ligne. Ce n'est pas un « retour client » (la marchandise n'est jamais partie) : un type à part garde les analyses justes. Écart avec le schéma de référence, reporté.
+5. **Pas de retour en stock automatique sur un avoir.** Un avoir annule une facture pour bien des raisons (erreur de prix, geste commercial) ; la marchandise ne revient pas toujours. Le retour se saisit à la main (« Retour client »), après contrôle de l'article. L'abonné à `facture.avoir_emis` prévu dans ARCHITECTURE n'est donc pas créé.
+6. **Coût moyen unitaire pondéré (CMUP).** Chaque entrée valorisée (réception, stock initial) recalcule `produits.prix_achat_ref` : (stock × coût moyen + entrée × prix) / nouveau stock. La valeur du stock est stock × coût moyen. La commande copie ce coût au moment de la vente : la marge reste juste même si le prix d'achat change ensuite.
+7. **Inventaire initial une seule fois par produit**, en lot (tout ou rien). Ensuite, toute correction est un **ajustement motivé** (3 caractères au moins, contrôlé par la base).
+8. **Bons de commande** : brouillon modifiable → envoyé → reçu en une ou plusieurs fois (on ne reçoit jamais plus que commandé ; un surplus est un ajustement). Prix par défaut : celui du fournisseur pour ce produit, sinon le dernier coût moyen ; 0 est accepté (échantillon). Pas de PDF de bon à cette étape.
+9. **Ventes internes (ERP-04)** par le gestionnaire : mêmes prix et mêmes règles que le site (`canal = 'interne'`). Sans zone : retrait au magasin, sans frais. Case « vente au comptoir » : la commande est confirmée, préparée, expédiée et livrée **dans une seule transaction** (sortie de stock et facture comprises) ; si le stock manque, rien n'est créé.
+10. **Cache de la boutique.** Le catalogue est mis en cache ; chaque mouvement saisi au back-office l'invalide. Un changement de stock venu d'ailleurs peut s'afficher avec un peu de retard, mais le panier et la commande interrogent toujours le stock réel.
+
+**Conséquences.**
+- + On ne vend jamais ce qu'on n'a pas, même avec deux ventes à la même seconde.
+- + La base garde toute l'histoire : `v_controle_stock` (copie = somme des mouvements) doit rester vide ; l'administrateur la consulte dans l'API.
+- − Pas de précommande ni de « me prévenir du retour » : un lien vers le contact remplace le bouton.
+- − Une commande en attente peut échouer à la confirmation : l'équipe doit appeler le client. Une réservation à la création viendra si cela arrive souvent.
+- − Pas de numéros de série à cette étape (`suivi_numero_serie` existe, non utilisé) ni de multi-dépôt.
+

@@ -8,6 +8,7 @@ import { Separator } from "@/components/ui/separator";
 import { urlMedia } from "@/lib/api";
 import { formatPrix } from "@/lib/format";
 import { calculerPanier, lirePanier, MAX_QUANTITE } from "@/lib/panier";
+import type { LigneCalculee } from "@/lib/types";
 import { modifierQuantite, retirerProduits } from "./actions";
 
 export const metadata: Metadata = { title: "Panier", robots: { index: false } };
@@ -45,6 +46,12 @@ async function ContenuPanier() {
           </form>
         )}
 
+        {calcul.stock_insuffisant.length > 0 && (
+          <p className="rounded-xl bg-warning/10 p-4 font-semibold text-warning" role="status">
+            Le stock a changé : ajustez les quantités signalées ci-dessous pour pouvoir commander.
+          </p>
+        )}
+
         {calcul.lignes.length === 0 && <PanierVide />}
 
         <ul className="space-y-3">
@@ -66,9 +73,12 @@ async function ContenuPanier() {
                 <p className="text-sm text-ink-muted">
                   Réf. {ligne.reference} · {formatPrix(ligne.prix_unitaire_ttc)} l&apos;unité
                 </p>
+                {ligne.quantite_max !== null && <AlerteStock ligne={ligne} />}
               </div>
-              {/* Un petit formulaire par ligne : fonctionne sans JavaScript */}
-              <form action={modifierQuantite} className="flex items-center gap-2">
+              {/* Un petit formulaire par ligne : fonctionne sans JavaScript. La clé change
+                  avec la quantité : React 19 remet le formulaire à son état initial après
+                  l'action ; une nouvelle clé force un formulaire neuf, à la bonne valeur. */}
+              <form key={`${ligne.produit_id}-${ligne.quantite}`} action={modifierQuantite} className="flex items-center gap-2">
                 <input type="hidden" name="produit_id" value={ligne.produit_id} />
                 <label htmlFor={`quantite-${ligne.produit_id}`} className="sr-only">
                   Quantité de {ligne.nom}
@@ -124,9 +134,13 @@ async function ContenuPanier() {
             )}
             <p className="text-sm text-ink-muted">Livraison : calculée à l&apos;étape suivante, selon votre zone.</p>
             <Separator />
-            <Link href="/commande" className={buttonVariants({ size: "lg", className: "w-full" })}>
-              Passer commande
-            </Link>
+            {calcul.stock_insuffisant.length > 0 ? (
+              <p className="text-sm font-semibold text-warning">Ajustez votre panier pour commander.</p>
+            ) : (
+              <Link href="/commande" className={buttonVariants({ size: "lg", className: "w-full" })}>
+                Passer commande
+              </Link>
+            )}
             <Link href="/boutique" className="block text-center text-sm font-semibold text-bleu underline underline-offset-4">
               Continuer mes achats
             </Link>
@@ -134,6 +148,23 @@ async function ContenuPanier() {
         </Card>
       )}
     </div>
+  );
+}
+
+/** Quantité demandée > stock : on le dit, et on propose d'ajuster en un clic. */
+function AlerteStock({ ligne }: { ligne: LigneCalculee }) {
+  const max = ligne.quantite_max ?? 0;
+  return (
+    <form action={modifierQuantite} className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <input type="hidden" name="produit_id" value={ligne.produit_id} />
+      <input type="hidden" name="quantite" value={max} />
+      <span role="status" className="font-semibold text-warning">
+        {max === 0 ? "Rupture de stock" : `Plus que ${max} disponible${max > 1 ? "s" : ""}`}
+      </span>
+      <Button type="submit" variant="outline" size="sm" className="min-h-9">
+        {max === 0 ? "Retirer du panier" : `Passer à ${max}`}
+      </Button>
+    </form>
   );
 }
 

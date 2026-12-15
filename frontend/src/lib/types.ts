@@ -21,7 +21,12 @@ export type ProduitResume = {
   taux_tva: string;
   prix_ttc: string;
   image: Image | null;
+  /** Étape 4 (D-022) : jamais la quantité exacte, sauf « plus que N » (N ≤ 3). */
+  disponibilite: Disponibilite;
+  stock_restant: number | null;
 };
+
+export type Disponibilite = "en_stock" | "stock_limite" | "rupture";
 
 export type ProduitDetail = ProduitResume & { description: string | null; images: Image[] };
 
@@ -90,11 +95,14 @@ export type LigneCalculee = {
   total_ht: string;
   total_tva: string;
   total_ttc: string;
+  /** Renseigné seulement si la quantité demandée dépasse le stock (0 = rupture). */
+  quantite_max: number | null;
 };
 
 export type Calcul = {
   lignes: LigneCalculee[];
   retires: number[];
+  stock_insuffisant: number[];
   nombre_articles: number;
   sous_total_ht: string;
   total_tva: string;
@@ -216,3 +224,104 @@ export type Client = {
   nombre_commandes: number;
   cree_le: string;
 };
+
+// --- Étape 4 : achats et stock ------------------------------------------------------
+
+export type Fournisseur = {
+  id: number;
+  nom: string;
+  contact: string | null;
+  telephone: string | null;
+  email: string | null;
+  adresse: string | null;
+  pays: string;
+  delai_moyen_jours: number | null;
+  notes: string | null;
+  actif: boolean;
+};
+
+export type Tarif = {
+  produit_id: number;
+  produit_reference: string;
+  produit_nom: string;
+  fournisseur_id: number;
+  fournisseur_nom: string;
+  prix_achat: string;
+  reference_fournisseur: string | null;
+  delai_jours: number | null;
+  fournisseur_principal: boolean;
+};
+
+export type StatutBon = "brouillon" | "envoye" | "partiellement_recu" | "recu" | "annule";
+
+export type BonResume = {
+  id: number;
+  numero: string;
+  fournisseur_id: number;
+  fournisseur_nom: string;
+  statut: StatutBon;
+  date_commande: string | null;
+  date_livraison_prevue: string | null;
+  total_ht: string;
+  cree_le: string;
+};
+
+export type LigneBon = {
+  id: number;
+  produit_id: number;
+  produit_reference: string;
+  produit_nom: string;
+  quantite_commandee: number;
+  quantite_recue: number;
+  prix_achat_unitaire: string;
+  total_ht: string;
+  reste_a_recevoir: number;
+};
+
+export type BonDetail = BonResume & { notes: string | null; lignes: LigneBon[] };
+
+export type TypeMouvement =
+  | "stock_initial"
+  | "entree_achat"
+  | "sortie_vente"
+  | "annulation_vente"
+  | "ajustement"
+  | "retour_client"
+  | "retour_fournisseur";
+
+export type Mouvement = {
+  id: number;
+  produit_id: number;
+  type: TypeMouvement;
+  quantite: number;
+  stock_apres: number;
+  cout_unitaire: string | null;
+  motif: string;
+  auteur_nom: string | null;
+  commande_numero: string | null;
+  bon_numero: string | null;
+  cree_le: string;
+};
+
+export type AlerteStock = {
+  id: number;
+  reference: string;
+  nom: string;
+  stock_actuel: number;
+  seuil_alerte: number;
+  niveau: "rupture" | "stock_bas";
+  en_commande: number;
+};
+
+export type ProduitStock = {
+  id: number;
+  reference: string;
+  nom: string;
+  stock_actuel: number;
+  seuil_alerte: number;
+  prix_achat_ref: string;
+  a_des_mouvements: boolean;
+  valeur_stock: string;
+};
+
+export type ResumeStock = { valeur: string; ruptures: number; stock_bas: number; bons_en_cours: number };

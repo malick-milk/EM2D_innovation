@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { lireEtatSante } from "@/lib/api";
 import { apiAdmin, apiAdminJson } from "@/lib/session";
-import type { DemandeContact, Page, ProduitAdmin } from "@/lib/types";
+import type { DemandeContact, Page, ProduitAdmin, ResumeStock } from "@/lib/types";
 
 const LIBELLES_SERVICES: Record<string, string> = {
   base_de_donnees: "Base de données (PostgreSQL)",
@@ -28,10 +28,11 @@ export default function TableauDeBord() {
 
 async function Indicateurs() {
   // Promise.all : les deux appels partent en même temps au lieu de l'un après l'autre
-  const [produits, reponseMessages, compteurs] = await Promise.all([
+  const [produits, reponseMessages, compteurs, stock] = await Promise.all([
     apiAdminJson<Page<ProduitAdmin>>("/api/admin/produits?taille=1"),
     apiAdmin("/api/admin/demandes-contact?statut=nouvelle"),
     apiAdminJson<Record<string, number>>("/api/admin/commandes/compteurs"),
+    apiAdminJson<ResumeStock>("/api/admin/stock/resume"),
   ]);
   // Un comptable n'a pas accès aux messages (403) : on n'affiche pas la carte
   const messages = reponseMessages.ok ? ((await reponseMessages.json()) as DemandeContact[]) : null;
@@ -44,6 +45,7 @@ async function Indicateurs() {
         lien="/admin/commandes"
       />
       <Carte titre="Produits au catalogue" valeur={produits.total} lien="/admin/produits" />
+      <Carte titre="Produits à réapprovisionner" valeur={stock.ruptures + stock.stock_bas} lien="/admin/stock" />
       {messages && <Carte titre="Nouveaux messages" valeur={messages.length} lien="/admin/messages" />}
     </div>
   );

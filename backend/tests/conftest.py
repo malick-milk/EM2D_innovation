@@ -45,6 +45,7 @@ from app.modules.clients.routes import limiteur_inscription  # noqa: E402
 from app.modules.commandes.models import ZoneLivraison  # noqa: E402
 from app.modules.commandes.routes import limiteur_commande  # noqa: E402
 from app.modules.contact.routes import limiteur_contact  # noqa: E402
+from app.modules.erp import stock as stock_service  # noqa: E402
 
 get_settings.cache_clear()
 DOSSIER_BACKEND = Path(__file__).resolve().parent.parent
@@ -157,7 +158,9 @@ def produit(db):
     numero = 0
     categorie_id = db.scalar(select(Categorie.id).where(Categorie.slug == "routeurs"))
 
-    def fabriquer(prix="25000", tva="0", publie=True, actif=True, achat="18000") -> Produit:
+    def fabriquer(
+        prix="25000", tva="0", publie=True, actif=True, achat="18000", stock=100
+    ) -> Produit:
         nonlocal numero
         numero += 1
         p = Produit(
@@ -173,6 +176,13 @@ def produit(db):
         )
         db.add(p)
         db.flush()
+        if stock:
+            # Étape 4 : le stock naît d'un mouvement, jamais d'une écriture directe
+            # (sinon v_controle_stock signalerait l'écart). 100 par défaut : les tests
+            # de commande n'ont pas à se soucier du stock.
+            stock_service.enregistrer(
+                db, p, type="stock_initial", quantite=stock, motif="Stock de test"
+            )
         return p
 
     return fabriquer

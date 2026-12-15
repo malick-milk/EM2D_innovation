@@ -88,7 +88,10 @@ def test_boutique_ne_montre_que_les_produits_publies(client, creer_produit):
 def test_boutique_ne_divulgue_pas_le_prix_d_achat(client, creer_produit):
     produit = creer_produit()
     page = client.get(f"/api/produits/{produit['slug']}").text
-    assert "prix_achat" not in page and "marge" not in page and "stock" not in page
+    assert "prix_achat" not in page and "marge" not in page
+    # Étape 4 (D-022) : la boutique dit « en stock / plus que N / rupture »,
+    # jamais la quantité exacte ni le seuil d'alerte (information commerciale)
+    assert "stock_actuel" not in page and "seuil_alerte" not in page
 
 
 def test_montants_en_texte_decimal(client, creer_produit):

@@ -894,3 +894,207 @@ ORDER BY total DESC;
 
 Le lien de suivi peut circuler : transféré sur WhatsApp, laissé dans un historique partagé. La page de suivi ne montre volontairement ni l'adresse ni le téléphone (D-018). La facture, elle, les contient. Un client sans compte reçoit donc sa facture de l'équipe ; un client avec compte la télécharge après s'être connecté.
 </details>
+
+---
+
+# Leçon 4 — Achats, stock et ventes au comptoir
+
+**Ce qui a été construit :** l'équipe enregistre ses fournisseurs et leurs prix, passe des bons de commande, réceptionne la marchandise (en une ou plusieurs fois) et saisit les ventes du magasin. Chaque variation du stock est un **mouvement** daté et signé. La boutique affiche « En stock », « Plus que N » ou « Rupture de stock », et refuse de vendre ce qui manque. Décision D-022.
+
+```bash
+docker compose exec backend alembic upgrade head                      # migration 0004
+docker compose exec backend python -m app.modules.catalogue.donnees_demo  # stock et fournisseur d'exemple
+```
+
+Ouvre <http://localhost:3000/admin/stock>, clique « Commander » sur l'imprimante en rupture, crée le bon, marque-le envoyé, réceptionne 3 unités sur 5. Puis regarde la fiche de l'imprimante sur la boutique : le bouton « Ajouter au panier » est revenu.
+
+---
+
+## 4.1 Le stock n'est pas un nombre, c'est une histoire
+
+On aurait pu écrire `UPDATE produits SET stock_actuel = 12`. Mais qui a mis 12 ? Pourquoi ? Qu'y avait-il avant ? Impossible de répondre. D-010 a choisi l'inverse : la table `mouvements_stock` est un **journal** (on ajoute, on ne modifie jamais), et le stock est la **somme** des mouvements.
+
+```
+stock_initial    +8   → 8
+entree_achat     +4   → 12   (Réception BC-2026-000001)
+sortie_vente     -2   → 10   (Commande CMD-2026-000014)
+annulation_vente +2   → 12   (la commande 14 est annulée)
+ajustement       -1   → 11   (« Écran fissuré au déballage », Awa)
+```
+
+`produits.stock_actuel` n'est qu'une **copie** de cette somme, pour afficher le catalogue vite. La vue `v_controle_stock` compare la copie et la somme ; elle doit rester vide. Le test `test_ecart_detecte_par_le_controle` modifie la copie « à la main » et vérifie que la vue le voit.
+
+> C'est le même principe qu'un relevé bancaire : le solde n'est que le résultat des opérations. Une erreur ne s'efface pas, elle se corrige par une nouvelle opération.
+
+## 4.2 Le problème du dernier article
+
+Deux clients confirment au même instant le dernier routeur. Sans précaution :
+
+```
+Requête A : lit stock = 1          Requête B : lit stock = 1
+Requête A : 1 - 1 = 0, écrit 0     Requête B : 1 - 1 = 0, écrit 0
+→ deux ventes, un seul routeur.
+```
+
+C'est une **condition de course** (*race condition*). La solution : un **verrou de ligne**.
+
+```python
+# erp/stock.py
+produits = db.scalars(
+    select(Produit)
+    .where(Produit.id.in_(ids))
+    .order_by(Produit.id)                       # toujours le même ordre
+    .with_for_update(of=Produit)                # SELECT ... FOR UPDATE OF produits
+    .execution_options(populate_existing=True)  # relire après l'attente
+).all()
+```
+
+- `FOR UPDATE` : la requête B **attend** que la transaction A se termine avant de lire la ligne. Elle lit alors 0, et refuse.
+- `order_by(Produit.id)` : si A verrouille le routeur puis le switch, et B le switch puis le routeur, chacune attend l'autre pour toujours (**interblocage**). Verrouiller toujours dans le même ordre l'évite.
+- `populate_existing=True` : si SQLAlchemy avait déjà le produit en mémoire, il remplace sa copie par la valeur relue **après** l'attente. Sans cela, on calculerait avec l'ancien stock : le bug même que l'on combat.
+- `of=Produit` : SQLAlchemy charge la catégorie par `LEFT JOIN`, et PostgreSQL refuse de verrouiller « le côté facultatif d'une jointure externe ». On ne verrouille que les produits. (Erreur rencontrée pour de vrai pendant l'étape : `FOR UPDATE cannot be applied to the nullable side of an outer join`.)
+
+Le test `test_deux_ventes_simultanees_du_dernier_article` lance deux **fils d'exécution** (`threading`) sur deux connexions réelles ; une `Barrier` les fait partir ensemble. Résultat attendu : `["refuse", "vendu"]`.
+
+## 4.3 Quand le stock sort-il ?
+
+À la **confirmation**, pas à la création de la commande. Le module `commandes` ne connaît pas le stock : il annonce `commande.confirmee`, et l'abonné de l'ERP fait sortir les articles **dans la même transaction** (leçon 3.1). Si le stock manque, l'abonné lève `StockInsuffisant`, `changer_statut()` annule tout (`rollback`) et la route répond 409 : la commande reste « en attente ».
+
+Pourquoi `StockInsuffisant` hérite-t-il de `ErreurCommande` ? Parce que la route du module commandes sait déjà transformer une `ErreurCommande` en 409. L'ERP réutilise ce contrat sans que `commandes` ait à importer l'ERP.
+
+## 4.4 Le coût moyen pondéré (CMUP)
+
+8 routeurs achetés 26 000, puis 4 à 28 000. Combien vaut un routeur en stock ?
+
+```
+(8 × 26 000 + 4 × 28 000) / 12 = 320 000 / 12 = 26 666,67 FCFA
+```
+
+```python
+def cmup(stock_avant, cout_avant, quantite, cout_entree):
+    if stock_avant <= 0:
+        return cout_entree                 # stock vide : le nouveau prix fait foi
+    total = stock_avant * cout_avant + quantite * cout_entree
+    return (total / (stock_avant + quantite)).quantize(CENTIME, ROUND_HALF_UP)
+```
+
+La commande **copie** ce coût sur chaque ligne au moment de la vente (`cout_unitaire`) : la marge d'une vente passée ne change pas quand le prix d'achat bouge.
+
+## 4.5 Une vente au comptoir en une transaction
+
+Au magasin, le client paie et repart. Pour le logiciel, la commande doit passer par confirmée, préparée, expédiée, livrée (stock puis facture). On enchaîne les quatre changements **sans valider** entre eux :
+
+```python
+for statut in ("confirmee", "preparee", "expediee", "livree"):
+    changer_statut(db, commande, statut, auteur_id, valider=False)
+db.commit()   # une seule fois, à la fin
+```
+
+`valider=False` est un **argument nommé obligatoire** (après `*` dans la signature) : impossible de l'oublier ou de le passer par erreur en position. Si la sortie de stock échoue au premier pas, rien n'existe : ni commande, ni mouvement, ni facture.
+
+## 4.6 Côté Next.js : des lignes répétées dans un formulaire
+
+Un bon de commande a un nombre variable de lignes. Chaque ligne porte des champs de **même nom** (`produit_id`, `quantite`, `prix`) ; la Server Action les relit avec `getAll()` et les remet ensemble :
+
+```ts
+function lignes(f: FormData, ...cles: string[]) {
+  const colonnes = cles.map((cle) => f.getAll(cle).map(String));
+  return colonnes[0].map((_, i) => Object.fromEntries(cles.map((cle, j) => [cle, colonnes[j][i]])));
+}
+// lignes(f, "produit_id", "quantite") → [{ produit_id: "7", quantite: "5" }, ...]
+```
+
+Le composant `LignesProduits` donne à chaque ligne une **clé stable** (`useState<number[]>`), pas son rang : si l'on retire la ligne 2, React ne mélange pas les saisies des lignes 3 et 4.
+
+Bug corrigé en route dans le panier : après « Mettre à jour », la liste affichait l'ancienne quantité. React 19 remet un formulaire à son état initial après une action, et un `defaultValue` n'est lu qu'au premier affichage. Solution : ``key={`${id}-${quantite}`}`` sur le formulaire, qui en crée un neuf quand la quantité change (même remède qu'en 3.6 pour le montant du paiement).
+
+## 4.7 Accessibilité : jamais la couleur seule
+
+« Rupture de stock » est rouge, « Plus que 2 en stock » orange. Mais une personne daltonienne, ou un écran en plein soleil, ne voit pas forcément la différence. Le composant `Disponibilite` écrit toujours l'état **en toutes lettres** ; la pastille de couleur est décorative (`aria-hidden`). Règle WCAG 1.4.1.
+
+## Exercices de la leçon 4
+
+1. **Calcul à la main.** 5 onduleurs en stock à 62 000 FCFA. Tu en reçois 10 à 59 000, puis tu en vends 7, puis tu en reçois 3 à 65 000. Quel est le coût moyen final ? Vérifie avec `stock.cmup()` dans `docker compose exec backend python`.
+2. **Lire l'erreur.** Dans `psql`, essaie `UPDATE mouvements_stock SET quantite = 50;` puis `INSERT INTO mouvements_stock (produit_id, type, quantite, stock_apres, motif) VALUES (1, 'ajustement', -1, 0, 'x');`. Quelles règles refusent ces ordres ?
+3. **Analyse de données : la valeur du stock.** Par catégorie : nombre d'unités, valeur au coût moyen et part en pourcentage de la valeur totale. Où est immobilisé l'argent de l'entreprise ?
+4. **Analyse de données : la couverture.** Pour chaque produit actif : stock actuel, quantité **nette** vendue sur 30 jours (ventes moins annulations) et nombre de jours de stock restant au rythme actuel. Quels produits risquent la rupture ? Lesquels dorment ?
+5. **Remonter le temps.** Recalcule, pour l'imprimante `BUR-0001`, le stock après chaque mouvement avec une fonction de fenêtre, et compare-le à la colonne `stock_apres`.
+6. **Réfléchir.** Pourquoi le stock ne sort-il pas dès la création d'une commande sur le site ? Donne un avantage et un inconvénient (indice : D-022, conséquences).
+
+<details><summary>Correction de l'exercice 1</summary>
+
+- Réception 1 : (5 × 62 000 + 10 × 59 000) / 15 = 900 000 / 15 = **60 000**.
+- Vente de 7 : le coût moyen ne change pas (une sortie se fait au coût moyen) ; il reste 8 à 60 000.
+- Réception 2 : (8 × 60 000 + 3 × 65 000) / 11 = 675 000 / 11 = **61 363,64** FCFA.
+
+```python
+>>> from decimal import Decimal as D
+>>> from app.modules.erp.stock import cmup
+>>> cmup(8, cmup(5, D("62000"), 10, D("59000")), 3, D("65000"))
+Decimal('61363.64')
+```
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+Le premier ordre est refusé par le déclencheur `mouvements_ajout_seul` (fonction `interdire_modification()`) : on ne réécrit pas l'histoire. Le second par la contrainte `CHECK (length(trim(motif)) >= 3)` de la colonne `motif` : « x » n'explique rien.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+```sql
+SELECT c.nom                                                         AS categorie,
+       sum(p.stock_actuel)                                           AS unites,
+       sum(p.stock_actuel * p.prix_achat_ref)                        AS valeur,
+       round(100 * sum(p.stock_actuel * p.prix_achat_ref)
+                 / sum(sum(p.stock_actuel * p.prix_achat_ref)) OVER (), 1) AS part_pct
+FROM produits p
+JOIN categories c ON c.id = p.categorie_id
+WHERE p.actif
+GROUP BY c.nom
+ORDER BY valeur DESC;
+```
+
+Avec les données de démonstration, les ordinateurs portables représentent plus de la moitié de la valeur : 12 unités seulement, mais chères. C'est la loi de Pareto, fréquente en stock : quelques références concentrent l'essentiel de l'argent immobilisé. On les surveille en priorité (méthode ABC).
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+```sql
+SELECT p.reference,
+       p.stock_actuel,
+       coalesce(-sum(m.quantite), 0)                              AS vendus_30j,
+       round(p.stock_actuel / nullif(-sum(m.quantite) / 30.0, 0)) AS couverture_jours
+FROM produits p
+LEFT JOIN mouvements_stock m
+       ON m.produit_id = p.id
+      AND m.type IN ('sortie_vente', 'annulation_vente')
+      AND m.cree_le >= now() - interval '30 days'
+WHERE p.actif
+GROUP BY p.id
+ORDER BY couverture_jours NULLS LAST, p.reference;
+```
+
+- Les conditions sur `m` sont dans le `ON`, pas dans le `WHERE` : sinon le `LEFT JOIN` perdrait les produits sans aucune vente.
+- Les sorties sont négatives et les annulations positives : `-sum(quantite)` donne directement le **net** vendu.
+- `nullif(x, 0)` évite la division par zéro : un produit jamais vendu a une couverture « infinie » (NULL), rangée en dernier. Ce sont les produits qui **dorment**.
+- En haut de liste : les produits qui seront en rupture en premier.
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+```sql
+SELECT id, cree_le::date AS jour, type, quantite, stock_apres,
+       sum(quantite) OVER (ORDER BY id) AS stock_recalcule
+FROM mouvements_stock
+WHERE produit_id = (SELECT id FROM produits WHERE reference = 'BUR-0001')
+ORDER BY id;
+```
+
+`sum(...) OVER (ORDER BY id)` est un **cumul** : chaque ligne additionne tous les mouvements précédents et le sien. Les deux colonnes doivent être identiques ; c'est ce que `v_controle_stock` vérifie globalement.
+</details>
+
+<details><summary>Correction de l'exercice 6</summary>
+
+Avantage : une commande passée par un robot ou un client qui ne répond jamais au téléphone ne bloque pas le stock pour les vrais clients. Inconvénient : une commande peut être acceptée puis échouer à la confirmation si quelqu'un d'autre a été confirmé avant ; l'équipe doit appeler le client. Si cela arrive souvent, on ajoutera une réservation temporaire à la création.
+</details>

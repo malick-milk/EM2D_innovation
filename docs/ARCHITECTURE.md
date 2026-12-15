@@ -169,13 +169,13 @@ Pour écrire dans cette transaction, un abonné reçoit la session dans les donn
 | Événement | Publié par | Écouté par | Version |
 |---|---|---|---|
 | `commande.creee` | commandes | — (notification à l'équipe, plus tard) | V1 ✓ publié (étape 2) |
-| `commande.confirmee` | commandes | erp (sortie de stock, ECO-10) | V1 ✓ publié (étape 2), abonné à l'étape 4 |
+| `commande.confirmee` | commandes | erp (sortie de stock, ECO-10 ; refus 409 si stock insuffisant) | V1 ✓ abonné erp (étape 4) |
 | `paiement.recu` | commandes | — (créances, KPI : étape 5) | V1 ✓ publié (étape 3) |
-| `commande.annulee` | commandes | erp (retour en stock, avoir si facturée) | V1 |
-| `achat.receptionne` | erp | erp (entrée de stock), catalogue (produit de nouveau disponible) | V1 |
+| `commande.annulee` | commandes | erp (retour en stock, type `annulation_vente`) | V1 ✓ abonné erp (étape 4) |
+| `achat.receptionne` | erp | — (l'entrée de stock est faite par la réception elle-même) | V1 ✓ publié (étape 4) |
 | `commande.livree` | commandes | erp (**émission de la facture**, ERP-11, D-015) ; crm (historique client) | V1 ✓ abonné erp (étape 3) ; V2 crm (nouvel abonné, sans toucher au module commandes) |
 | `facture.emise` | erp | — (envoi de la facture par e-mail, plus tard) | V1 ✓ publié (étape 3) |
-| `facture.avoir_emis` | erp | erp (retour en stock) | V1 ✓ publié (étape 3), abonné à l'étape 4 |
+| `facture.avoir_emis` | erp | — (pas de retour en stock automatique : retour client saisi à la main, D-022) | V1 ✓ publié (étape 3) |
 | `contact.recu` | contact | crm (création de lead, COR-04) | Publié depuis l'étape 1 ; abonné en V2 |
 
 Les abonnés V2 s'ajoutent au même événement : c'est tout l'intérêt du bus.

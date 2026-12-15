@@ -26,7 +26,7 @@ async function Commande() {
   const lignes = await lirePanier();
   if (lignes.length === 0) redirect("/panier");
   const [calcul, zones, utilisateur] = await Promise.all([calculerPanier(lignes), lireZones(), sessionFacultative()]);
-  if (calcul.lignes.length === 0 || calcul.retires.length > 0) redirect("/panier");
+  if (calcul.lignes.length === 0 || calcul.retires.length > 0 || calcul.stock_insuffisant.length > 0) redirect("/panier");
 
   if (zones.length === 0) {
     return (

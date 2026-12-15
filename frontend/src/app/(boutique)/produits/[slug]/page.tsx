@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AjouterAuPanier } from "@/components/ajouter-au-panier";
+import { Disponibilite } from "@/components/disponibilite";
 import { lireProduit, urlMedia } from "@/lib/api";
 import { formatPrix } from "@/lib/format";
 
@@ -74,7 +75,22 @@ async function FicheProduit({ params }: { params: Params }) {
           {Number(produit.taux_tva) > 0 && <p className="text-sm text-ink-muted">TTC, dont TVA {Number(produit.taux_tva)} %</p>}
 
           <div className="mt-8 rounded-xl bg-white p-6">
-            <AjouterAuPanier produitId={produit.id} />
+            <Disponibilite etat={produit.disponibilite} restant={produit.stock_restant} className="mb-4 text-base" />
+            {produit.disponibilite === "rupture" ? (
+              // D-022 : on ne vend pas ce qu'on n'a pas. Le bouton disparaît, le contact reste.
+              <p>
+                Ce produit est momentanément indisponible.{" "}
+                <Link
+                  href={`/contact?produit=${encodeURIComponent(produit.reference)}`}
+                  className="font-semibold text-bleu underline underline-offset-4"
+                >
+                  Demandez-nous sa date de retour
+                </Link>
+                .
+              </p>
+            ) : (
+              <AjouterAuPanier produitId={produit.id} max={produit.stock_restant ?? 99} />
+            )}
             <p className="mt-4 text-sm text-ink-muted">
               Une question sur ce produit ?{" "}
               <Link href={`/contact?produit=${encodeURIComponent(produit.reference)}`} className="font-semibold text-bleu underline underline-offset-4">

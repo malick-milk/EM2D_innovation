@@ -153,6 +153,8 @@ export async function changerStatutCommande(_p: EtatFormulaire, f: FormData): Pr
     body: JSON.stringify({ statut: texte(f, "statut") }),
   });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  // Confirmer ou annuler fait bouger le stock : la boutique doit le voir (D-022)
+  updateTag(TAG_CATALOGUE);
   refresh();
   return { succes: "Statut mis à jour." };
 }
@@ -238,4 +240,173 @@ export async function emettreFacturesEnAttente(): Promise<EtatFormulaire> {
   const { emises } = (await reponse.json()) as { emises: number };
   refresh();
   return { succes: emises === 0 ? "Aucune facture en attente." : `${emises} facture(s) émise(s).` };
+}
+
+// --- Achats et stock (étape 4) ---------------------------------------------------
+
+const json = (corps: unknown): RequestInit => ({
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(corps),
+});
+
+/** Champs répétés d'un formulaire de lignes (produit_id[], quantite[]…), lus ensemble. */
+function lignes(f: FormData, ...cles: string[]): Record<string, string>[] {
+  const colonnes = cles.map((cle) => f.getAll(cle).map((v) => String(v).trim()));
+  return colonnes[0].map((_, i) => Object.fromEntries(cles.map((cle, j) => [cle, colonnes[j][i] ?? ""])));
+}
+
+const nettoyerMontant = (v: string) => v.replace(/[\s\u202f]/g, "").replace(",", ".");
+
+export async function enregistrerFournisseur(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const id = texte(f, "id");
+  const facultatif = (cle: string) => texte(f, cle) || null;
+  const donnees = {
+    nom: texte(f, "nom"),
+    contact: facultatif("contact"),
+    telephone: facultatif("telephone"),
+    email: facultatif("email"),
+    adresse: facultatif("adresse"),
+    pays: texte(f, "pays") || "Sénégal",
+    delai_moyen_jours: texte(f, "delai_moyen_jours") ? Number(texte(f, "delai_moyen_jours")) : null,
+    notes: facultatif("notes"),
+    actif: id ? f.get("actif") === "on" : true,
+  };
+  const reponse = await apiAdmin(id ? `/api/admin/fournisseurs/${id}` : "/api/admin/fournisseurs", {
+    method: id ? "PUT" : "POST",
+    ...json(donnees),
+  });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  refresh();
+  return { succes: id ? "Fournisseur mis à jour." : "Fournisseur ajouté." };
+}
+
+export async function definirTarif(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const reponse = await apiAdmin(`/api/admin/produits/${texte(f, "produit_id")}/tarifs`, {
+    method: "PUT",
+    ...json({
+      fournisseur_id: Number(texte(f, "fournisseur_id")),
+      prix_achat: nettoyerMontant(texte(f, "prix_achat")),
+      reference_fournisseur: texte(f, "reference_fournisseur") || null,
+      fournisseur_principal: f.get("fournisseur_principal") === "on",
+    }),
+  });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  refresh();
+  return { succes: "Prix d'achat enregistré." };
+}
+
+export async function retirerTarif(f: FormData) {
+  await apiAdmin(`/api/admin/produits/${texte(f, "produit_id")}/tarifs/${texte(f, "fournisseur_id")}`, {
+    method: "DELETE",
+  });
+  refresh();
+}
+
+export async function creerBon(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const contenu = lignes(f, "produit_id", "quantite", "prix")
+    .filter((l) => l.produit_id && Number(l.quantite) > 0)
+    .map((l) => ({
+      produit_id: Number(l.produit_id),
+      quantite: Number(l.quantite),
+      prix_achat_unitaire: l.prix ? nettoyerMontant(l.prix) : null,
+    }));
+  if (contenu.length === 0) return { erreur: "Ajoutez au moins un produit avec une quantité." };
+  const reponse = await apiAdmin("/api/admin/bons-commande", {
+    method: "POST",
+    ...json({
+      fournisseur_id: Number(texte(f, "fournisseur_id")),
+      lignes: contenu,
+      date_livraison_prevue: texte(f, "date_livraison_prevue") || null,
+      notes: texte(f, "notes") || null,
+    }),
+  });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  const bon = (await reponse.json()) as { id: number };
+  redirect(`/admin/achats/${bon.id}`);
+}
+
+export async function actionBon(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const action = texte(f, "action") === "annuler" ? "annuler" : "envoyer";
+  const reponse = await apiAdmin(`/api/admin/bons-commande/${texte(f, "id")}/${action}`, { method: "POST" });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  refresh();
+  return { succes: action === "envoyer" ? "Bon marqué comme envoyé au fournisseur." : "Bon annulé." };
+}
+
+export async function receptionnerBon(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const recues = lignes(f, "ligne_id", "quantite")
+    .map((l) => ({ ligne_id: Number(l.ligne_id), quantite: Number(l.quantite || 0) }))
+    .filter((l) => l.quantite > 0);
+  if (recues.length === 0) return { erreur: "Indiquez au moins une quantité reçue." };
+  const reponse = await apiAdmin(`/api/admin/bons-commande/${texte(f, "id")}/reception`, {
+    method: "POST",
+    ...json({ lignes: recues }),
+  });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  updateTag(TAG_CATALOGUE); // le stock a bougé : la disponibilité affichée aussi
+  refresh();
+  const total = recues.reduce((s, l) => s + l.quantite, 0);
+  return { succes: `${total} article${total > 1 ? "s" : ""} entré${total > 1 ? "s" : ""} en stock.` };
+}
+
+export async function enregistrerMouvement(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const reponse = await apiAdmin(`/api/admin/produits/${texte(f, "produit_id")}/mouvements`, {
+    method: "POST",
+    ...json({
+      type: texte(f, "type"),
+      quantite: Number(texte(f, "quantite")),
+      motif: texte(f, "motif"),
+      cout_unitaire: texte(f, "cout_unitaire") ? nettoyerMontant(texte(f, "cout_unitaire")) : null,
+    }),
+  });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  const mouvement = (await reponse.json()) as { stock_apres: number };
+  updateTag(TAG_CATALOGUE);
+  refresh();
+  return { succes: `Mouvement enregistré. Stock : ${mouvement.stock_apres}.` };
+}
+
+export async function saisirInventaireInitial(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const contenu = lignes(f, "produit_id", "quantite", "cout")
+    .filter((l) => Number(l.quantite) > 0)
+    .map((l) => ({
+      produit_id: Number(l.produit_id),
+      quantite: Number(l.quantite),
+      cout_unitaire: l.cout ? nettoyerMontant(l.cout) : null,
+    }));
+  if (contenu.length === 0) return { erreur: "Saisissez au moins une quantité." };
+  const reponse = await apiAdmin("/api/admin/stock/inventaire-initial", { method: "POST", ...json({ lignes: contenu }) });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  updateTag(TAG_CATALOGUE);
+  refresh();
+  return { succes: `Stock initial saisi pour ${contenu.length} produit${contenu.length > 1 ? "s" : ""}.` };
+}
+
+export async function creerVenteInterne(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const contenu = lignes(f, "produit_id", "quantite")
+    .filter((l) => l.produit_id && Number(l.quantite) > 0)
+    .map((l) => ({ produit_id: Number(l.produit_id), quantite: Number(l.quantite) }));
+  if (contenu.length === 0) return { erreur: "Ajoutez au moins un produit." };
+  const zone = texte(f, "zone_id");
+  const reponse = await apiAdmin("/api/admin/commandes", {
+    method: "POST",
+    ...json({
+      lignes: contenu,
+      coordonnees: {
+        nom: texte(f, "nom"),
+        telephone: texte(f, "telephone"),
+        email: texte(f, "email") || null,
+        adresse: texte(f, "adresse") || null,
+        ville: texte(f, "ville") || null,
+      },
+      zone_id: zone ? Number(zone) : null,
+      notes: texte(f, "notes") || null,
+      // Retrait au magasin seulement : une vente à livrer suit le cycle normal
+      remise_immediate: !zone && f.get("remise_immediate") === "on",
+    }),
+  });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  const commande = (await reponse.json()) as { id: number };
+  updateTag(TAG_CATALOGUE);
+  redirect(`/admin/commandes/${commande.id}`);
 }

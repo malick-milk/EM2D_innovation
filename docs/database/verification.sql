@@ -128,6 +128,13 @@ UPDATE produits SET stock_actuel = stock_actuel + 5 WHERE reference = 'RES-0001'
 SELECT pg_temp.verifier((SELECT stock_actuel FROM produits) = 13 AND NOT EXISTS (SELECT 1 FROM v_controle_stock),
     'inventaire par ajustement : stock 8 + 5 = 13 et cohérent');
 
+-- Étape 4 (D-022) : une commande annulée rend ce qui était sorti, avec un type à part
+INSERT INTO mouvements_stock (produit_id, type, quantite, stock_apres, motif, ligne_commande_id)
+SELECT p.id, 'annulation_vente', 2, 15, 'Annulation CMD-2026-000001', l.id FROM produits p, lignes_commande l;
+UPDATE produits SET stock_actuel = stock_actuel + 2 WHERE reference = 'RES-0001';
+SELECT pg_temp.verifier((SELECT stock_actuel FROM produits) = 15 AND NOT EXISTS (SELECT 1 FROM v_controle_stock),
+    'étape 4 : annulation de vente, stock 13 + 2 = 15 et cohérent');
+
 -- -----------------------------------------------------------------------------
 -- 5. Les règles métier protégées par la base
 -- -----------------------------------------------------------------------------
@@ -152,6 +159,15 @@ SELECT pg_temp.doit_echouer(
 SELECT pg_temp.doit_echouer(
     $$UPDATE mouvements_stock SET quantite = 5$$,
     'ANA-06 : un mouvement de stock ne se modifie pas');
+SELECT pg_temp.doit_echouer(
+    $$INSERT INTO mouvements_stock (produit_id, type, quantite, stock_apres, motif) SELECT id, 'ajustement', -1, 14, 'x' FROM produits$$,
+    'étape 4 : un ajustement porte un motif parlant (3 caractères au moins)');
+SELECT pg_temp.doit_echouer(
+    $$INSERT INTO mouvements_stock (produit_id, type, quantite, stock_apres, motif) SELECT id, 'annulation_vente', 1, 16, 'Annulation' FROM produits$$,
+    'étape 4 : une annulation de vente désigne la ligne de commande');
+SELECT pg_temp.doit_echouer(
+    $$UPDATE lignes_bon_commande SET quantite_recue = quantite_commandee + 1$$,
+    'ERP-03 : on ne reçoit pas plus que commandé');
 SELECT pg_temp.doit_echouer(
     $$DELETE FROM mouvements_stock$$,
     'ANA-06 : un mouvement de stock ne se supprime pas');
