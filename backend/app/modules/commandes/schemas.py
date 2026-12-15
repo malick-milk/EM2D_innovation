@@ -5,7 +5,14 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    computed_field,
+    model_validator,
+)
 
 from app.modules.catalogue.schemas import ImageLecture
 from app.modules.clients.schemas import Coordonnees
@@ -83,12 +90,17 @@ class LigneCalculee(BaseModel):
     total_ht: Decimal
     total_tva: Decimal
     total_ttc: Decimal
+    # Rempli seulement si la quantité demandée dépasse le stock : « il n'en reste que 2 ».
+    # On ne publie pas le stock exact de chaque produit (information commerciale).
+    quantite_max: int | None = None
 
 
 class Calcul(BaseModel):
     lignes: list[LigneCalculee]
     # Produits du panier qui ne sont plus en vente (retirés ou archivés)
     retires: list[int]
+    # Produits dont la quantité demandée dépasse le stock (étape 4, D-022)
+    stock_insuffisant: list[int] = []
     nombre_articles: int
     sous_total_ht: Decimal
     total_tva: Decimal
@@ -107,6 +119,33 @@ class CommandeCreation(BaseModel):
     coordonnees: Coordonnees
     notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] | None = None
     site_web: str | None = Field(default=None, max_length=200)  # piège à robots
+
+
+class CoordonneesComptoir(Coordonnees):
+    """Client servi par l'équipe (magasin, téléphone) : l'adresse n'est utile que livré."""
+
+    adresse: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+    ville: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+
+
+class CommandeInterne(BaseModel):
+    """ERP-04 : vente saisie par l'équipe (comptoir, téléphone, WhatsApp)."""
+
+    lignes: list[LignePanier] = Field(min_length=1, max_length=MAX_LIGNES)
+    # Fiche existante (choisie dans la liste) OU coordonnées (fiche retrouvée ou créée)
+    client_id: int | None = None
+    coordonnees: CoordonneesComptoir | None = None
+    zone_id: int | None = None  # vide : retrait au magasin, sans frais de livraison
+    notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] | None = None
+    # Vente au comptoir : payée et emportée tout de suite -> confirmée puis livrée
+    # dans la même transaction (sortie de stock et facture comprises)
+    remise_immediate: bool = False
+
+    @model_validator(mode="after")
+    def un_client(self):
+        if (self.client_id is None) == (self.coordonnees is None):
+            raise ValueError("Choisissez une fiche client OU saisissez ses coordonnées")
+        return self
 
 
 class LigneLecture(BaseModel):

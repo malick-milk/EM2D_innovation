@@ -1,7 +1,7 @@
 """Formats d'entrée et de sortie de l'API Catalogue."""
 
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -42,6 +42,10 @@ class ProduitResume(BaseModel):
     taux_tva: Decimal
     prix_ttc: Decimal
     image: ImageLecture | None
+    # Étape 4 (D-022) : la boutique ne vend que ce qui est en stock. Le nombre exact
+    # n'est publié que lorsqu'il en reste peu (« Plus que 2 »).
+    disponibilite: Literal["en_stock", "stock_limite", "rupture"] = "en_stock"
+    stock_restant: int | None = None
 
 
 class ProduitDetail(ProduitResume):

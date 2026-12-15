@@ -27,6 +27,7 @@ from app.modules.commandes.schemas import (
     CommandeAdmin,
     CommandeCreation,
     CommandeDetail,
+    CommandeInterne,
     CommandeResume,
     LigneCalculee,
     LigneLecture,
@@ -162,6 +163,7 @@ def calculer(db: Session, lignes: list[LignePanier], zone_id: int | None) -> Cal
                 total_ht=total_ht,
                 total_tva=total_tva,
                 total_ttc=total_ht + total_tva,
+                quantite_max=produit.stock_actuel if quantite > produit.stock_actuel else None,
             )
         )
     sous_total_ht = sum((ligne.total_ht for ligne in calculees), ZERO)
@@ -175,6 +177,9 @@ def calculer(db: Session, lignes: list[LignePanier], zone_id: int | None) -> Cal
     return Calcul(
         lignes=calculees,
         retires=[pid for pid in quantites if pid not in produits],
+        stock_insuffisant=[
+            ligne.produit_id for ligne in calculees if ligne.quantite_max is not None
+        ],
         nombre_articles=sum(ligne.quantite for ligne in calculees),
         sous_total_ht=sous_total_ht,
         total_tva=total_tva,
@@ -199,10 +204,16 @@ def creer_commande(
         )
     if calcul.zone is None:
         raise ErreurCommande("Choisissez une zone de livraison.")
-    # Pas de contrôle du stock à l'étape 2 (D-018) : les quantités ne sont saisies
-    # qu'à l'étape 4, avec les mouvements de stock. D'ici là, le gestionnaire vérifie
-    # la disponibilité en confirmant la commande ; à l'étape 4, la confirmation
-    # (événement commande.confirmee) réservera le stock et refusera s'il manque.
+    # Étape 4 (D-022) : on ne commande pas ce qui n'est pas en stock. Ce contrôle est
+    # un premier filtre ; la vraie sortie de stock, verrouillée, a lieu à la
+    # confirmation (abonné erp à commande.confirmee).
+    if calcul.stock_insuffisant:
+        manques = ", ".join(
+            f"{ligne.nom} ({ligne.quantite_max} disponible{'s' if ligne.quantite_max > 1 else ''})"
+            for ligne in calcul.lignes
+            if ligne.quantite_max is not None
+        )
+        raise ErreurCommande(f"Stock insuffisant : {manques}. Ajustez votre panier.")
 
     coordonnees = donnees.coordonnees
     if utilisateur is not None and utilisateur.client_id is not None:
@@ -257,7 +268,89 @@ def creer_commande(
     return commande
 
 
-def changer_statut(db: Session, commande: Commande, statut: str, auteur_id: int) -> Commande:
+def creer_commande_interne(db: Session, donnees: CommandeInterne, auteur_id: int) -> Commande:
+    """ERP-04 : même calcul et mêmes règles que le site ; seul le canal change."""
+    calcul = calculer(db, donnees.lignes, donnees.zone_id)
+    if calcul.retires:
+        raise ErreurCommande("Un produit choisi n'est plus en vente.")
+    if donnees.zone_id is not None and calcul.zone is None:
+        raise ErreurCommande("Zone de livraison inconnue ou inactive.")
+    if calcul.stock_insuffisant:
+        manques = ", ".join(
+            f"{ligne.nom} ({ligne.quantite_max} en stock)"
+            for ligne in calcul.lignes
+            if ligne.quantite_max is not None
+        )
+        raise ErreurCommande(f"Stock insuffisant : {manques}.")
+
+    if donnees.client_id is not None:
+        try:
+            client = clients.trouver_par_id(db, donnees.client_id)
+        except LookupError:
+            raise ErreurCommande("Fiche client introuvable.") from None
+        nom, telephone = client.raison_sociale or client.nom, client.telephone
+        adresse = ", ".join(p for p in (client.adresse, client.ville) if p) or None
+    else:
+        coord = donnees.coordonnees
+        client = clients.trouver_ou_creer(db, coord)
+        nom, telephone = coord.nom, coord.telephone
+        adresse = ", ".join(p for p in (coord.adresse, coord.ville) if p) or None
+    if not telephone:
+        raise ErreurCommande("Ajoutez un téléphone à la fiche client (contact de livraison).")
+    if calcul.zone is not None and not adresse:
+        raise ErreurCommande("Indiquez l'adresse de livraison.")
+
+    produits = catalogue.produits_vendables(db, [ligne.produit_id for ligne in calcul.lignes])
+    commande = Commande(
+        numero=prochain_numero(db, "commande"),
+        client_id=client.id,
+        canal="interne",
+        sous_total_ht=calcul.sous_total_ht,
+        total_tva=calcul.total_tva,
+        frais_livraison=calcul.frais_livraison or ZERO,
+        total_ttc=calcul.total_ttc,
+        zone_livraison_id=calcul.zone.id if calcul.zone else None,
+        nom_livraison=nom,
+        telephone_livraison=telephone,
+        adresse_livraison=adresse if calcul.zone else "Retrait au magasin",
+        notes=donnees.notes or None,
+        lignes=[
+            LigneCommande(
+                produit_id=ligne.produit_id,
+                libelle=ligne.nom,
+                quantite=Decimal(ligne.quantite),
+                prix_unitaire_ht=ligne.prix_unitaire_ht,
+                cout_unitaire=produits[ligne.produit_id].prix_achat_ref,
+                taux_tva=ligne.taux_tva,
+                total_ht=ligne.total_ht,
+            )
+            for ligne in calcul.lignes
+        ],
+    )
+    db.add(commande)
+    db.flush()
+    journaliser(
+        db,
+        action="commande.creee",
+        entite="commandes",
+        entite_id=commande.id,
+        apres={"numero": commande.numero, "canal": "interne", "total_ttc": str(commande.total_ttc)},
+        utilisateur_id=auteur_id,
+        acteur="humain",
+    )
+    publier("commande.creee", {"commande_id": commande.id})
+    if donnees.remise_immediate:
+        # Tout ou rien : si le stock manque à la confirmation, la vente entière est annulée
+        for statut in ("confirmee", "preparee", "expediee", "livree"):
+            changer_statut(db, commande, statut, auteur_id, valider=False)
+    db.commit()
+    return commande
+
+
+def changer_statut(
+    db: Session, commande: Commande, statut: str, auteur_id: int | None, *, valider: bool = True
+) -> Commande:
+    """`valider=False` : l'appelant enchaîne plusieurs changements dans une transaction."""
     if statut not in TRANSITIONS[commande.statut]:
         raise ErreurCommande(
             f"Impossible de passer une commande « {commande.statut} » à « {statut} »."
@@ -278,11 +371,18 @@ def changer_statut(db: Session, commande: Commande, statut: str, auteur_id: int)
     # commande.livree -> facture (module erp, D-015) ; commande.confirmee -> sortie de
     # stock et commande.annulee -> retour en stock (étape 4). Le module commandes ne
     # sait pas qui écoute : il annonce, c'est tout.
-    # La session `db` voyage avec l'événement : un abonné (la facture, à la livraison)
-    # écrit dans la MÊME transaction. S'il échoue, le changement de statut est annulé
-    # avec lui (D-004).
-    publier(f"commande.{statut}", {"commande_id": commande.id, "auteur_id": auteur_id, "db": db})
-    db.commit()
+    # La session `db` voyage avec l'événement : un abonné (stock, facture) écrit dans
+    # la MÊME transaction. S'il échoue, le changement de statut est annulé avec lui
+    # (D-004) : rollback, puis l'erreur remonte (stock insuffisant -> 409).
+    try:
+        publier(
+            f"commande.{statut}", {"commande_id": commande.id, "auteur_id": auteur_id, "db": db}
+        )
+    except Exception:
+        db.rollback()
+        raise
+    if valider:
+        db.commit()
     return commande
 
 

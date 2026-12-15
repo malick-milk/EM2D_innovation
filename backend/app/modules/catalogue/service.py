@@ -86,7 +86,19 @@ def _image(image: ImageProduit) -> ImageLecture:
     )
 
 
+STOCK_LIMITE = 3  # « Plus que 3 » : au-delà, la boutique dit seulement « En stock »
+
+
+def disponibilite(stock: int) -> tuple[str, int | None]:
+    if stock <= 0:
+        return "rupture", None
+    if stock <= STOCK_LIMITE:
+        return "stock_limite", stock
+    return "en_stock", None
+
+
 def resume(produit: Produit) -> ProduitResume:
+    etat, restant = disponibilite(produit.stock_actuel)
     return ProduitResume(
         id=produit.id,
         reference=produit.reference,
@@ -98,6 +110,8 @@ def resume(produit: Produit) -> ProduitResume:
         taux_tva=produit.taux_tva,
         prix_ttc=prix_ttc(produit.prix_vente_ht, produit.taux_tva),
         image=_image(produit.images[0]) if produit.images else None,
+        disponibilite=etat,
+        stock_restant=restant,
     )
 
 

@@ -3,6 +3,7 @@
     docker compose exec backend python -m app.modules.catalogue.donnees_demo
 
 Le script peut être relancé : un produit ou une zone qui existe déjà est ignoré.
+Étape 4 : il saisit aussi un stock initial et un fournisseur d'exemple.
 Les prix et les frais de livraison sont des EXEMPLES, pas ceux d'EM2D Innovation :
 les vraies zones se créent dans le back-office (Livraison).
 """
@@ -156,8 +157,18 @@ def main() -> None:
                 )
             )
             zones += 1
+        db.flush()
+        # Script de développement : il peut franchir la frontière des modules
+        # (l'application, elle, ne le fait jamais : erp dépend du catalogue, pas l'inverse)
+        from app.modules.erp import donnees_demo as erp_demo
+
+        stocks, fournisseur = erp_demo.ajouter(db)
         db.commit()
     print(f"{ajoutes} produit(s) et {zones} zone(s) de démonstration ajouté(s).")
+    print(
+        f"Stock initial saisi pour {stocks} produit(s)"
+        + (", fournisseur d'exemple créé." if fournisseur else ".")
+    )
 
 
 if __name__ == "__main__":

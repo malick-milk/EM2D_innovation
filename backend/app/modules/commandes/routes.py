@@ -20,6 +20,7 @@ from app.modules.commandes.schemas import (
     CommandeCreation,
     CommandeCreee,
     CommandeDetail,
+    CommandeInterne,
     CommandeResume,
     DemandeCalcul,
     PaiementCreation,
@@ -165,6 +166,22 @@ def admin_changer_statut(
     try:
         service.changer_statut(db, commande, donnees.statut, auteur.id)
     except service.ErreurCommande as erreur:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(erreur)) from None
+    return service.admin(commande)
+
+
+@router.post(
+    "/admin/commandes",
+    response_model=CommandeAdmin,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Back-office"],
+)
+def admin_vente_interne(donnees: CommandeInterne, auteur: Gestionnaire, db: Db) -> CommandeAdmin:
+    """ERP-04 : vente saisie par l'équipe (comptoir, téléphone)."""
+    try:
+        commande = service.creer_commande_interne(db, donnees, auteur.id)
+    except service.ErreurCommande as erreur:
+        db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, str(erreur)) from None
     return service.admin(commande)
 
