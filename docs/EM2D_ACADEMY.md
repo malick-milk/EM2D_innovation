@@ -693,6 +693,24 @@ Le test vérifie qu'aucune page ne défile horizontalement à 360 px de large. D
 
 ---
 
+## 2.9 Un logo en composant React : penser en « em »
+
+Le logo choisi (D-020) n'est pas une image : c'est du texte et un carré coloré, dans `src/components/logo.tsx`. Avantage : net sur tous les écrans, rien à télécharger, couleurs reprises des jetons du thème.
+
+L'astuce est l'unité **`em`** : 1 em = la taille de police de l'élément. Si toutes les mesures du logo sont en `em` (carré de 0,42 em, marge de 0,14 em…), il suffit de changer **une** taille de police pour agrandir tout le logo sans le déformer :
+
+```tsx
+<Logo className="text-3xl" />   // tout le logo à 30 px
+```
+
+Piège : un élément qui change sa propre taille de police change aussi son « em ». Le carré a `text-[0.3em]` (son chiffre fait 0,3 em du mot) ; pour qu'il mesure 0,42 em **du mot**, son côté vaut 0,42 / 0,3 = **1,4 em de lui-même** (`size-[1.4em]`).
+
+Deuxième outil : `max(0.22em, 10px)`. La fonction CSS `max()` garde la plus grande des deux valeurs : le sous-titre suit la taille du logo mais ne devient jamais illisible.
+
+Accessibilité : `role="img"` et `aria-label="EM2D Innovation"` sur le logo. Sans cela, un lecteur d'écran lirait des morceaux (« EM », « 2 », « D », « INNOVATION »).
+
+Les icônes d'onglet suivent une **convention de fichiers** de Next.js : un fichier `icon.svg`, `favicon.ico` ou `apple-icon.png` posé dans `src/app/` suffit, Next.js écrit lui-même les balises `<link rel="icon">`.
+
 ## Exercices de la leçon 2
 
 1. **Attaquer son propre site.** Ajoute un produit au panier, puis dans les outils de développement (*Application* → *Cookies*), remplace la valeur de `em2d_panier` par `[[1,3],[1,4]]`. Recharge `/panier`. Qu'affiche le site, et quelle fonction de `commandes/service.py` l'explique ?

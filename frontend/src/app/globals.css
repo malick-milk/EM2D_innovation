@@ -26,6 +26,8 @@
   --color-ciel: #0096c8;
   --color-ciel-700: #00729a;
   --color-ciel-100: #dff1f7;
+  /* Sous-titre du logo sur fond Navy (D-020) */
+  --color-ciel-clair: #5cc8ec;
   --color-lavande: #ece8f6;
   --color-surface: #f4f5f7;
   --color-cream: #fbf6ee;
@@ -43,6 +45,8 @@
   /* Typographie : Inter, chargée par next/font dans layout.tsx */
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  /* Police du logo uniquement (D-020) : jamais pour le texte courant */
+  --font-marque: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
 }
 
 /*

@@ -2,7 +2,7 @@
 
 Plateforme numérique sénégalaise réunissant la boutique en ligne (informatique, réseaux, bureautique, agriculture), un ERP, un CRM, l'analyse de données et, à terme, des agents IA.
 
-> **État : étape 2 terminée.** Les clients peuvent commander, avec ou sans compte : panier, choix de la zone de livraison, suivi par lien, espace « Mon compte ». Le back-office gère les commandes (confirmation, préparation, livraison), les fiches clients et les zones de livraison, en plus du catalogue. Prochaine étape : paiement et factures. **La V1 réunit la boutique et l'ERP, factures comprises** (D-013, D-015) ; CRM, services et IA viendront en V2.
+> **État : étape 2 terminée.** Les clients peuvent commander, avec ou sans compte : panier, choix de la zone de livraison, suivi par lien, espace « Mon compte ». Le back-office gère les commandes (confirmation, préparation, livraison), les fiches clients et les zones de livraison, en plus du catalogue. Le site porte le logo EM²D (D-020, DESIGN_SYSTEM §8). Prochaine étape : paiement et factures. **La V1 réunit la boutique et l'ERP, factures comprises** (D-013, D-015) ; CRM, services et IA viendront en V2.
 
 ## Démarrage rapide
 

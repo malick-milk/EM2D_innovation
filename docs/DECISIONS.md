@@ -292,3 +292,18 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 - + Composants accessibles et éprouvés, mis à jour avec `npx shadcn add`.
 - − `npx shadcn add` peut réécrire un composant modifié : relire le diff avant de valider.
 - Les composants maison de l'étape 1 (`champ.tsx`, `classesBouton`) restent en place ; les nouveaux écrans utilisent shadcn, et l'ancien code migrera au fil des modifications.
+
+## D-020 — Logo : piste 2 « EM²D, l'exposant »
+
+**Contexte.** Le site affichait le nom en texte simple (« EM2D Innovation »). Quatre pistes de logo ont été présentées sur un canevas de design (Baobab circuit, EM²D l'exposant, Feuille pixel, Le E réseau). Le fondateur a choisi la **piste 2**.
+
+**Décision.** Le logo est un **logotype** (du texte mis en forme, pas un dessin) : « EM » + un carré terracotta portant un « 2 » blanc, calé en haut comme un exposant, + « D ». EM²D se lit « EM au carré, D » et évoque la croissance. En dessous, « INNOVATION » en petites capitales espacées.
+- Police **Space Grotesk 700**, réservée au logo (le texte du site reste en Inter, §3). Elle est chargée par `next/font` en un seul poids.
+- Composant unique `src/components/logo.tsx` (`<Logo variante="clair|sombre" sousTitre="…" />`), mesuré en `em` : sa taille suit la classe `text-…` du parent.
+- Icône « E² » (tuile Navy, E blanc, carré terracotta) : `src/app/icon.svg`, `favicon.ico` (16, 32, 48 px) et `apple-icon.png` (180 px). Next.js ajoute seul les balises `<link rel="icon">`.
+- Règles d'usage : DESIGN_SYSTEM §8.
+
+**Conséquences.**
+- + Identité reconnaissable qui reprend les couleurs existantes (Navy, Bleu, Terracotta) : aucune nouvelle couleur de marque, seulement `ciel-clair` (#5cc8ec) pour le sous-titre sur fond Navy.
+- + Logo en HTML/CSS : net à toutes les tailles, sans fichier image à charger.
+- − Les supports hors site (cartes de visite, enseigne, réseaux sociaux) auront besoin d'une version vectorisée par un graphiste (lettres converties en tracés). À commander avant l'impression.

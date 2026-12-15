@@ -1,6 +1,7 @@
 import { ShoppingCart, UserRound } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Logo } from "@/components/logo";
 import { classesBouton } from "@/components/ui/classes";
 import { lireCategories } from "@/lib/api";
 import { lirePanier } from "@/lib/panier";
@@ -18,8 +19,9 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
       </a>
       <header className="bg-navy text-white">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-4 px-6 py-4">
-          <Link href="/" className="text-xl font-bold tracking-tight">
-            EM2D <span className="text-ciel">Innovation</span>
+          {/* Le nom accessible du lien vient du logo (role="img") : « EM2D Innovation » */}
+          <Link href="/" title="Accueil" className="flex min-h-11 items-center rounded-md text-[1.75rem] sm:text-[2rem]">
+            <Logo variante="sombre" />
           </Link>
           {/* Formulaire GET : la recherche fonctionne même sans JavaScript */}
           <form action="/boutique" role="search" className="order-last flex w-full gap-2 sm:order-none sm:w-auto sm:flex-1">
@@ -67,7 +69,7 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
       <footer className="bg-navy text-white/80">
         <div className="mx-auto grid max-w-[1200px] gap-8 px-6 py-12 sm:grid-cols-3">
           <div>
-            <p className="font-bold text-white">EM2D Innovation</p>
+            <Logo variante="sombre" className="text-2xl" />
             <p className="mt-2 text-sm">Matériel informatique, réseaux, bureautique et agriculture intelligente. Dakar, Sénégal.</p>
           </div>
           <div>

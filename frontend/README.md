@@ -2,6 +2,8 @@
 
 Next.js (App Router), React, TypeScript, Tailwind CSS v4. Composants shadcn/ui adaptés à la charte EM2D (`src/components/ui/`, ajout : `npx shadcn@latest add <nom>`, voir `docs/DESIGN_SYSTEM.md` §7 et D-019).
 
+Logo : composant `src/components/logo.tsx` (`<Logo variante="clair|sombre" />`), icônes `src/app/icon.svg`, `favicon.ico`, `apple-icon.png` (voir `docs/DESIGN_SYSTEM.md` §8 et D-020).
+
 - Lancement normal : `docker compose up` depuis la racine du dépôt, puis <http://localhost:3000>.
 - Lancement hors Docker : `npm install` puis `npm run dev` (l'API doit tourner sur le port 8000).
 - Couleurs et typographie : `src/app/globals.css`, documentées dans `docs/DESIGN_SYSTEM.md`.

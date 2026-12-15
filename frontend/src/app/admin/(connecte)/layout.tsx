@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { Logo } from "@/components/logo";
 import { utilisateurConnecte } from "@/lib/session";
 import { seDeconnecter } from "../actions";
 
@@ -22,8 +23,8 @@ export default function GabaritAdmin({ children }: LayoutProps<"/admin">) {
     <div className="flex flex-1 flex-col lg:flex-row">
       <aside className="bg-navy text-white lg:w-60 lg:shrink-0">
         <div className="px-5 py-5">
-          <Link href="/admin" className="text-lg font-bold">
-            EM2D <span className="text-ciel">Back-office</span>
+          <Link href="/admin" title="Tableau de bord" className="inline-flex min-h-11 items-center text-[1.75rem]">
+            <Logo variante="sombre" sousTitre="Back-office" />
           </Link>
         </div>
         <nav aria-label="Back-office">

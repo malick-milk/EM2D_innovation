@@ -221,6 +221,7 @@ La retenue fait l'effet « premium ». Le caractère vient aussi de **photos pro
 | Texte courant | Inter | 16 px · 400 · interligne 1,6 |
 | Petit texte (légende) | Inter | 14 px · 400 |
 | Prix | Inter, chiffres tabulaires (`tabular-nums`) | 18-24 px · 600 |
+| Logo uniquement | **Space Grotesk** 700 (§8) | — |
 
 Inter est chargée avec `next/font` : le fichier est servi par notre propre serveur, sans appel à Google au chargement, ce qui accélère l'affichage (exigence 6.1 sur connexion lente).
 
@@ -299,3 +300,57 @@ Ajouter un composant : `npx shadcn@latest add dialog`, puis **relire le diff** (
 Composants maison de l'étape 1, toujours utilisés par l'ancien code : `classes.ts` (`classesBouton`, utile pour styler un `<Link>`), `champ.tsx` (`Champ`, `Message`), `formulaire.ts` (`sansReinitialiser()`). Pour un nouvel écran : `champ-shadcn.tsx` (`ChampTexte` : libellé, aide et erreur reliés) et les composants shadcn.
 
 **Piège CSS rencontré (étape 2).** Un `<fieldset>` refuse par défaut de rétrécir sous la largeur de son contenu (`min-inline-size: min-content`) : sur un téléphone de 360 px, le formulaire débordait. Correction : `min-w-0`. Et ne pas faire flotter la `<legend>` (`float-left`) : le contenu suivant se retrouve écrasé à côté.
+
+---
+
+## 8. Logo (D-020)
+
+![En-tête de la boutique avec le logo](assets/marque/entete-boutique.png)
+
+### 8.1 Construction
+
+Le logo est du **texte mis en forme** : « EM » + carré terracotta « 2 » + « D », puis le sous-titre. Toutes les mesures sont relatives à la taille du mot (1 em) :
+
+| Élément | Règle |
+|---|---|
+| Mot « EM²D » | Space Grotesk 700, approche (espacement des lettres) −0,03 em |
+| Carré « 2 » | côté 0,42 em, coins arrondis à 22 % du côté, calé en haut, terracotta `#b5401d`, chiffre blanc à 72 % du côté |
+| Sous-titre | Inter 600, majuscules, 0,22 em (jamais moins de 10 px), espacement 0,42 em, à 0,14 em sous le mot |
+
+### 8.2 Variantes
+
+| Variante | Fond | Mot | Sous-titre | Où |
+|---|---|---|---|---|
+| `clair` | blanc, surface | Navy `#0b1f3a` | Bleu `#0a4d9c` | connexion au back-office, documents |
+| `sombre` | Navy | blanc | `ciel-clair` `#5cc8ec` | en-tête et pied de la boutique, menu du back-office |
+
+Le sous-titre change selon l'espace : « Innovation » (boutique), « Back-office » (administration).
+
+### 8.3 Tailles et marges
+
+- **Taille minimale** du mot : 24 px à l'écran. En dessous, on utilise l'icône « E² ».
+- **Zone de protection** : autour du logo, laisser vide au moins la hauteur du carré « 2 » (0,42 em). Pas de texte ni de bord plus proche.
+- Tailles actuelles : en-tête boutique 28 px (mobile) / 32 px, menu du back-office 28 px, pied de page 24 px, connexion 30 px.
+
+### 8.4 Icône « E² »
+
+Tuile Navy (coins à 22 %), « E » blanc, carré terracotta « 2 » en haut à droite. Lettres dessinées en formes SVG (pas de police) : rendu identique partout. Fichiers dans `src/app/` : `icon.svg`, `favicon.ico` (16, 32, 48 px) et `apple-icon.png` (180 px, fond plein, car iOS arrondit lui-même les coins).
+
+### 8.5 À ne pas faire
+
+- Changer les couleurs du carré ou du mot en dehors des deux variantes.
+- Déformer (étirer), ajouter une ombre ou un contour.
+- Poser la variante `clair` sur fond Navy, ou `sombre` sur fond clair.
+- Écrire « EM2D » en Space Grotesk ailleurs que dans le logo : dans le texte courant, la marque s'écrit « EM2D Innovation » en Inter.
+
+### 8.6 Dans le code
+
+```tsx
+import { Logo } from "@/components/logo";
+
+<Logo variante="sombre" className="text-[2rem]" />          // en-tête
+<Logo variante="sombre" sousTitre="Back-office" />          // taille héritée du parent
+<Logo sousTitre={null} />                                   // mot seul
+```
+
+Le composant porte `role="img"` et `aria-label="EM2D Innovation"` : un lecteur d'écran annonce le nom, et un lien qui l'entoure prend ce nom (« EM2D Innovation, lien »).
