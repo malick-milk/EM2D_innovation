@@ -38,6 +38,8 @@ from app.main import app  # noqa: E402
 from app.modules.auth.routes import limiteur_connexion  # noqa: E402
 from app.modules.auth.schemas import UtilisateurCreation  # noqa: E402
 from app.modules.auth.service import creer_jeton, creer_utilisateur  # noqa: E402
+from app.modules.clients.routes import limiteur_inscription  # noqa: E402
+from app.modules.commandes.routes import limiteur_commande  # noqa: E402
 from app.modules.contact.routes import limiteur_contact  # noqa: E402
 
 get_settings.cache_clear()
@@ -84,6 +86,8 @@ def client(db):
     # Les limiteurs ont leurs propres tests (test_limiteur.py) : désactivés ici
     app.dependency_overrides[limiteur_connexion] = lambda: None
     app.dependency_overrides[limiteur_contact] = lambda: None
+    app.dependency_overrides[limiteur_commande] = lambda: None
+    app.dependency_overrides[limiteur_inscription] = lambda: None
     yield TestClient(app)
     app.dependency_overrides.clear()
 

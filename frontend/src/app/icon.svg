@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Icône EM2D « E² » (D-020). Lettres dessinées en formes, sans police : le rendu
+       est identique partout, même là où Space Grotesk n'est pas installée. -->
+  <rect width="64" height="64" rx="14" fill="#0b1f3a"/>
+  <path fill="#fff" d="M10 15h22v7H17.5v6.5H30v7H17.5V42H32v7H10z"/>
+  <rect x="35" y="11" width="20" height="20" rx="5" fill="#b5401d"/>
+  <path fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M40.5 18.2a4.6 4.6 0 0 1 9 1c0 2.4-2.2 3.8-9 7.8h9.2"/>
+</svg>

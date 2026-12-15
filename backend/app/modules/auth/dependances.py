@@ -42,6 +42,21 @@ def utilisateur_courant(
         raise NON_CONNECTE from None
 
 
+def utilisateur_optionnel(
+    identifiants: Annotated[HTTPAuthorizationCredentials | None, Depends(_schema_bearer)],
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Utilisateur | None:
+    """Pour les routes ouvertes à tous (commander) : l'utilisateur s'il est connecté.
+
+    Un jeton présent mais invalide est refusé (401) plutôt qu'ignoré : sinon une
+    commande passée avec une session expirée partirait sans être reliée au compte.
+    """
+    if identifiants is None:
+        return None
+    return utilisateur_courant(identifiants, db, settings)
+
+
 def exiger_role(*roles: str) -> Callable[..., Utilisateur]:
     """Fabrique une dépendance qui n'accepte que certains rôles (401 puis 403).
 

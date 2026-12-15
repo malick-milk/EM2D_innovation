@@ -65,3 +65,118 @@ export type EtatFormulaire = {
   succes?: string;
   champs?: Record<string, string>; // erreurs par champ
 };
+
+// --- Étape 2 : panier, commandes, clients -----------------------------------------
+
+export type Zone = {
+  id: number;
+  nom: string;
+  frais: string;
+  seuil_gratuite: string | null;
+  delai_jours: number;
+  actif: boolean;
+};
+
+export type LigneCalculee = {
+  produit_id: number;
+  reference: string;
+  nom: string;
+  slug: string;
+  image: Image | null;
+  quantite: number;
+  prix_unitaire_ht: string;
+  taux_tva: string;
+  prix_unitaire_ttc: string;
+  total_ht: string;
+  total_tva: string;
+  total_ttc: string;
+};
+
+export type Calcul = {
+  lignes: LigneCalculee[];
+  retires: number[];
+  nombre_articles: number;
+  sous_total_ht: string;
+  total_tva: string;
+  sous_total_ttc: string;
+  zone: Zone | null;
+  frais_livraison: string | null;
+  total_ttc: string;
+};
+
+export type StatutCommande = "en_attente" | "confirmee" | "preparee" | "expediee" | "livree" | "annulee";
+
+export type LigneCommande = {
+  produit_id: number;
+  libelle: string;
+  quantite: number;
+  prix_unitaire_ht: string;
+  taux_tva: string;
+  total_ht: string;
+  total_ttc: string;
+};
+
+export type CommandeResume = {
+  id: number;
+  numero: string;
+  statut: StatutCommande;
+  statut_paiement: "non_paye" | "partiel" | "paye" | "rembourse";
+  client_id: number;
+  client_nom: string;
+  nombre_articles: number;
+  total_ttc: string;
+  cree_le: string;
+};
+
+export type CommandeDetail = CommandeResume & {
+  jeton_suivi: string;
+  canal: "site" | "interne";
+  lignes: LigneCommande[];
+  sous_total_ht: string;
+  total_tva: string;
+  frais_livraison: string;
+  zone_livraison: string | null;
+  delai_jours: number | null;
+  nom_livraison: string;
+  telephone_livraison: string;
+  adresse_livraison: string | null;
+  notes: string | null;
+  confirmee_le: string | null;
+  statuts_suivants: StatutCommande[];
+};
+
+export type CommandeAdmin = CommandeDetail & {
+  client_email: string | null;
+  client_telephone: string | null;
+  marge_ht: string | null;
+};
+
+export type Suivi = {
+  numero: string;
+  statut: StatutCommande;
+  cree_le: string;
+  confirmee_le: string | null;
+  lignes: LigneCommande[];
+  sous_total_ht: string;
+  total_tva: string;
+  frais_livraison: string;
+  total_ttc: string;
+  zone_livraison: string | null;
+  delai_jours: number | null;
+};
+
+export type Client = {
+  id: number;
+  type_client: "particulier" | "entreprise";
+  nom: string;
+  raison_sociale: string | null;
+  ninea: string | null;
+  email: string | null;
+  telephone: string | null;
+  adresse: string | null;
+  ville: string | null;
+  consentement_marketing: boolean;
+  a_un_compte: boolean;
+  nombre_commandes: number;
+  cree_le: string;
+};

@@ -7,7 +7,7 @@
  * - côté navigateur (photos produits) : NEXT_PUBLIC_API_URL, http://localhost:8000.
  */
 import { cacheLife, cacheTag } from "next/cache";
-import type { Categorie, Page, ProduitDetail, ProduitResume } from "@/lib/types";
+import type { Categorie, Page, ProduitDetail, ProduitResume, Suivi } from "@/lib/types";
 
 export const API_URL_SERVEUR = process.env.API_URL_INTERNE ?? "http://localhost:8000";
 const API_URL_PUBLIQUE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -106,4 +106,17 @@ export async function lireEtatSante(): Promise<EtatSante | null> {
   } catch {
     return null;
   }
+}
+
+// --- Suivi de commande (jamais en cache : le statut change) ---------------------------
+
+/** Renvoie null si le lien de suivi ne correspond à aucune commande. */
+export async function lireSuivi(jeton: string): Promise<Suivi | null> {
+  const reponse = await fetch(`${API_URL_SERVEUR}/api/commandes/suivi/${encodeURIComponent(jeton)}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (reponse.status === 404 || reponse.status === 422) return null;
+  if (!reponse.ok) throw new ErreurApi(reponse.status, await messageErreur(reponse));
+  return (await reponse.json()) as Suivi;
 }

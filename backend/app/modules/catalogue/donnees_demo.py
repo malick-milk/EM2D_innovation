@@ -2,8 +2,9 @@
 
     docker compose exec backend python -m app.modules.catalogue.donnees_demo
 
-Le script peut être relancé : un produit dont la référence existe déjà est ignoré.
-Les prix sont des exemples, pas les prix réels d'EM2D Innovation.
+Le script peut être relancé : un produit ou une zone qui existe déjà est ignoré.
+Les prix et les frais de livraison sont des EXEMPLES, pas ceux d'EM2D Innovation :
+les vraies zones se créent dans le back-office (Livraison).
 """
 
 from decimal import Decimal
@@ -14,6 +15,15 @@ from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.modules.catalogue.models import Categorie, Produit
 from app.modules.catalogue.service import slugifier
+from app.modules.clients import models as _clients  # noqa: F401 (table liée à utilisateurs)
+from app.modules.commandes.models import ZoneLivraison
+
+# (nom, frais, seuil de gratuité, délai en jours) : exemples pour tester le panier
+ZONES = [
+    ("Dakar (exemple)", "2000", "300000", 1),
+    ("Thiès (exemple)", "3500", None, 2),
+    ("Autres régions (exemple)", "5000", None, 4),
+]
 
 # (référence, nom, catégorie, marque, prix d'achat, prix de vente, description)
 PRODUITS = [
@@ -133,8 +143,21 @@ def main() -> None:
                 )
             )
             ajoutes += 1
+        zones = 0
+        for nom, frais, seuil, delai in ZONES:
+            if db.scalar(select(ZoneLivraison.id).where(ZoneLivraison.nom == nom)):
+                continue
+            db.add(
+                ZoneLivraison(
+                    nom=nom,
+                    frais=Decimal(frais),
+                    seuil_gratuite=Decimal(seuil) if seuil else None,
+                    delai_jours=delai,
+                )
+            )
+            zones += 1
         db.commit()
-    print(f"{ajoutes} produit(s) de démonstration ajouté(s).")
+    print(f"{ajoutes} produit(s) et {zones} zone(s) de démonstration ajouté(s).")
 
 
 if __name__ == "__main__":

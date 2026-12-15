@@ -131,7 +131,10 @@ def role_par_code(db: Session, code: str) -> Role:
 
 
 def creer_utilisateur(
-    db: Session, donnees: UtilisateurCreation, auteur_id: int | None = None
+    db: Session,
+    donnees: UtilisateurCreation,
+    auteur_id: int | None = None,
+    client_id: int | None = None,
 ) -> Utilisateur:
     if trouver_par_email(db, donnees.email) is not None:
         raise ConflitEmail
@@ -140,6 +143,7 @@ def creer_utilisateur(
         nom_complet=donnees.nom_complet,
         mot_de_passe_hash=hacher_mot_de_passe(donnees.mot_de_passe),
         role=role_par_code(db, donnees.role),
+        client_id=client_id,  # compte client : sa fiche dans la table clients
     )
     db.add(utilisateur)
     db.flush()  # envoie l'INSERT pour obtenir l'id, sans valider la transaction
@@ -154,6 +158,15 @@ def creer_utilisateur(
     )
     db.commit()
     return utilisateur
+
+
+def clients_avec_compte(db: Session, client_ids: list[int]) -> set[int]:
+    """Parmi ces fiches clients, celles qui ont un compte sur le site."""
+    if not client_ids:
+        return set()
+    return set(
+        db.scalars(select(Utilisateur.client_id).where(Utilisateur.client_id.in_(client_ids)))
+    )
 
 
 def lister_utilisateurs(db: Session) -> list[Utilisateur]:

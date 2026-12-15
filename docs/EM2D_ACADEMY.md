@@ -9,6 +9,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 |---|---|---|
 | [0](#leçon-0--le-socle-technique) | 0 | Docker, configuration, trajet d'une requête, injection de dépendances, Server Components |
 | [1](#leçon-1--connexion-catalogue-et-vitrine) | 1 | Modèles SQLAlchemy, schémas Pydantic, mots de passe et JWT, migration écrite à la main, recherche plein texte, tests sur une vraie base, Server Actions, cache de Next.js |
+| [2](#leçon-2--panier-et-commandes) | 2 | Ne jamais croire le navigateur, prix figés, fiche client unique, numérotation sans trou sous concurrence, machine à états, points de sauvegarde, panier en cookie, streaming, shadcn/ui |
 
 ---
 
@@ -543,5 +544,218 @@ WHERE p.publie AND p.actif
 GROUP BY racine.nom
 ORDER BY marge_moyenne_fcfa DESC;
 ```
+</details>
+
+---
+
+# Leçon 2 — Panier et commandes
+
+**Ce qui a été construit :** un visiteur remplit un panier, choisit sa zone de livraison et commande, avec ou sans compte. Il suit sa commande par un lien. L'équipe la confirme, la prépare, la livre depuis le back-office, et retrouve chaque client sur une fiche unique.
+
+```bash
+docker compose up --build
+docker compose exec backend alembic upgrade head                            # migration 0002
+docker compose exec backend python -m app.modules.catalogue.donnees_demo    # + 3 zones d'exemple
+```
+
+Fais une commande sur <http://localhost:3000>, puis retrouve-la dans <http://localhost:3000/admin/commandes>.
+
+---
+
+## 2.1 Ne jamais croire le navigateur
+
+Le panier est rangé dans un cookie. Or **le visiteur peut modifier ses cookies** (outils de développement, onglet *Application*). Si le cookie contenait `{"produit": 12, "prix": 395000}`, n'importe qui pourrait écrire `"prix": 1`.
+
+D'où la règle : le cookie ne contient que `[[12, 2], [7, 1]]` (id, quantité). Le prix vient **toujours** de la base, recalculé par l'API :
+
+```python
+# commandes/service.py
+total_ht = arrondir(produit.prix_vente_ht * quantite)   # prix lu en base, pas envoyé par le client
+```
+
+Et même ces ids et quantités sont vérifiés deux fois : par Next.js en lisant le cookie (`lirePanier` ignore ce qui n'est pas une paire d'entiers positifs), puis par Pydantic (`quantite: int = Field(ge=1, le=99)`). Le test e2e met `[[id, 5000], ["x", 1], [-3, 2]]` dans le cookie : le panier affiche 99 articles, sans erreur.
+
+> **À retenir :** tout ce qui vient du navigateur (formulaire, cookie, URL, en-tête) est une **proposition**. Le serveur décide.
+
+---
+
+## 2.2 Figer les prix au moment de la commande
+
+Une ligne de commande **copie** le nom, le prix de vente et le prix d'achat du produit :
+
+```python
+LigneCommande(
+    libelle=ligne.nom,
+    prix_unitaire_ht=ligne.prix_unitaire_ht,
+    cout_unitaire=produits[ligne.produit_id].prix_achat_ref,   # pour la marge exacte
+    ...
+)
+```
+
+Pourquoi ne pas simplement garder `produit_id` et relire le prix ? Parce que le prix changera. La commande de janvier doit garder le prix de janvier : sinon la facture, le chiffre d'affaires et la marge du mois de janvier changeraient en juillet. C'est une règle de base en **analyse de données** : un fait passé ne se recalcule pas avec les valeurs d'aujourd'hui. Le test `test_prix_copie_dans_la_commande` le vérifie.
+
+---
+
+## 2.3 La fiche client unique, et ce qu'un inconnu n'a pas le droit de faire
+
+Une même personne peut commander sans compte, puis créer un compte, puis appeler le magasin. Si chaque fois créait une ligne dans `clients`, l'analyse « combien de clients fidèles ? » serait fausse. Donc on **déduplique** : e-mail d'abord, téléphone ensuite (normalisé en `+221…` par `core/telephone.py`, sinon « 77 123 45 67 » et « 771234567 » seraient deux personnes).
+
+Mais attention au piège de sécurité. Si une commande sans compte **mettait à jour** la fiche retrouvée, il suffirait de taper l'e-mail d'Awa pour changer son adresse. D'où la règle (D-018) : on **rattache**, on ne **modifie** pas. L'adresse saisie est copiée sur la commande (`adresse_livraison`), pas sur la fiche. Le test `test_commande_sans_compte_ne_modifie_pas_une_fiche_existante` joue l'attaque.
+
+Même raisonnement pour « Mes commandes » : on ne montre que les commandes passées **connecté**. Sinon, créer un compte avec l'e-mail d'Awa donnerait son historique.
+
+> **Méthode :** pour chaque fonctionnalité, demande-toi « que peut faire quelqu'un qui connaît l'e-mail, le numéro ou le lien d'un autre ? ».
+
+---
+
+## 2.4 Une numérotation sans trou, même quand deux clients commandent ensemble
+
+Les factures doivent être numérotées sans trou (exigence comptable). Une séquence PostgreSQL ne convient pas : un numéro consommé par une transaction annulée est perdu. `core/sequences.py` utilise une table de compteurs et **un seul** ordre SQL :
+
+```sql
+INSERT INTO sequences_documents (type_document, annee, dernier_numero) VALUES ('commande', 2026, 1)
+ON CONFLICT (type_document, annee)
+DO UPDATE SET dernier_numero = sequences_documents.dernier_numero + 1
+RETURNING dernier_numero;
+```
+
+Pourquoi un seul ordre ? Avec deux (`SELECT` puis `UPDATE`), deux requêtes simultanées pourraient lire toutes les deux 41 et écrire toutes les deux 42 : c'est une **situation de compétition** (*race condition*). L'`UPDATE` pose un **verrou** sur la ligne : la seconde transaction attend que la première se termine.
+
+Expérience réalisée pendant l'étape (deux fils d'exécution, `threading`) :
+
+| Temps | Transaction A | Transaction B |
+|---|---|---|
+| 0 s | obtient `DEV-2026-000001`, garde le verrou | |
+| 0,3 s | | demande un numéro… **attend** |
+| 1,5 s | **annule** (`rollback`) | |
+| 1,5 s | | obtient `DEV-2026-000001` |
+
+B a attendu 1,2 s, et le numéro annulé n'est pas perdu. Une séquence aurait donné `000002`.
+
+---
+
+## 2.5 Une machine à états
+
+Une commande ne passe pas de « en attente » à « livrée » d'un coup. Les transitions permises tiennent dans un dictionnaire :
+
+```python
+TRANSITIONS = {
+    "en_attente": ("confirmee", "annulee"),
+    "confirmee": ("preparee", "annulee"),
+    "preparee": ("expediee", "annulee"),
+    "expediee": ("livree",),
+    "livree": (),      # terminal
+    "annulee": (),     # terminal
+}
+```
+
+Une seule source de vérité : le service refuse ce qui n'y est pas (`409 Conflict`), et l'API renvoie `statuts_suivants` pour que le back-office n'affiche **que** les boutons possibles. Le frontend ne réécrit pas la règle : s'il la réécrivait, les deux finiraient par diverger.
+
+Chaque transition publie un événement (`commande.confirmee`, `commande.livree`…). Personne n'écoute encore. À l'étape 3, la facture s'abonnera à `commande.livree` (D-015), et à l'étape 4, le stock à `commande.confirmee`, **sans modifier le module commandes**.
+
+---
+
+## 2.6 Points de sauvegarde : rattraper une erreur sans tout annuler
+
+Deux personnes commandent au même instant avec le même nouvel e-mail. Les deux cherchent la fiche, ne la trouvent pas, et l'insèrent : la seconde reçoit une `IntegrityError` (index unique). Faut-il annuler toute sa commande ? Non :
+
+```python
+try:
+    with db.begin_nested():   # SAVEPOINT
+        db.add(client)
+    return client
+except IntegrityError:        # ROLLBACK TO SAVEPOINT : seul l'INSERT est annulé
+    return None               # ... puis on relit la fiche créée par l'autre
+```
+
+`begin_nested()` crée un **point de sauvegarde** dans la transaction. C'est le même mécanisme que les tests utilisent pour tout annuler après chaque test (leçon 1.6).
+
+---
+
+## 2.7 Côté Next.js : panier en cookie, streaming et shadcn
+
+**Pourquoi un cookie et pas `localStorage` ?** Le serveur ne voit pas `localStorage`. Avec un cookie, la page panier est rendue par le serveur et le formulaire de quantité fonctionne **sans JavaScript**. Une Server Action écrit le cookie, puis `refresh()` réaffiche la page (compteur de l'en-tête compris).
+
+**Le total de chaque zone est calculé par l'API.** La page de commande appelle `/api/panier/calcul` une fois par zone et affiche « Dakar : 47 000 FCFA ». Le navigateur ne fait aucun calcul d'argent : en JavaScript, `0.1 + 0.2` vaut `0.30000000000000004`. Même logique pour le total TTC d'une ligne, que l'API fournit (`@computed_field`).
+
+**Le streaming (Partial Prerendering).** Le gabarit et les titres sont envoyés tout de suite. Ce qui lit les cookies (le panier, la session) est rendu sous `<Suspense>` et arrive juste après. Conséquence vécue pendant les tests : le script comptait les lignes du panier dès que le titre apparaissait, et en trouvait 0. Il faut attendre le contenu streamé (« Récapitulatif »), pas le titre.
+
+**shadcn/ui** (D-019) : les composants sont copiés dans `src/components/ui/`. On les adapte comme notre propre code : boutons en pilule de 44 px, variante `promo`. Leurs couleurs passent par des **rôles** (`--primary`, `--muted`) reliés aux jetons EM2D dans `globals.css` : changer la marque, c'est changer ces lignes, pas les composants.
+
+---
+
+## 2.8 Déboguer un débordement sur mobile
+
+Le test vérifie qu'aucune page ne défile horizontalement à 360 px de large. Deux échecs, deux leçons de méthode :
+
+1. **Mesurer avant de corriger.** Le script liste les éléments dont le bord droit dépasse l'écran (`getBoundingClientRect().right > innerWidth`). L'en-tête mesurait 406 px : sur mobile, il n'affiche plus que les icônes, avec un nom accessible (`aria-label`).
+2. **Remonter les ancêtres.** Dans le formulaire, un conteneur mesurait **0 px** de large. La cause : une `<legend>` en `float-left`. Le conteneur flex suivant évitait le flottant et se retrouvait écrasé. La première hypothèse (`min-w-0` sur le `<fieldset>`) était juste mais ne suffisait pas : c'est la mesure qui a désigné le vrai coupable.
+
+---
+
+## 2.9 Un logo en composant React : penser en « em »
+
+Le logo choisi (D-020) n'est pas une image : c'est du texte et un carré coloré, dans `src/components/logo.tsx`. Avantage : net sur tous les écrans, rien à télécharger, couleurs reprises des jetons du thème.
+
+L'astuce est l'unité **`em`** : 1 em = la taille de police de l'élément. Si toutes les mesures du logo sont en `em` (carré de 0,42 em, marge de 0,14 em…), il suffit de changer **une** taille de police pour agrandir tout le logo sans le déformer :
+
+```tsx
+<Logo className="text-3xl" />   // tout le logo à 30 px
+```
+
+Piège : un élément qui change sa propre taille de police change aussi son « em ». Le carré a `text-[0.3em]` (son chiffre fait 0,3 em du mot) ; pour qu'il mesure 0,42 em **du mot**, son côté vaut 0,42 / 0,3 = **1,4 em de lui-même** (`size-[1.4em]`).
+
+Deuxième outil : `max(0.22em, 10px)`. La fonction CSS `max()` garde la plus grande des deux valeurs : le sous-titre suit la taille du logo mais ne devient jamais illisible.
+
+Accessibilité : `role="img"` et `aria-label="EM2D Innovation"` sur le logo. Sans cela, un lecteur d'écran lirait des morceaux (« EM », « 2 », « D », « INNOVATION »).
+
+Les icônes d'onglet suivent une **convention de fichiers** de Next.js : un fichier `icon.svg`, `favicon.ico` ou `apple-icon.png` posé dans `src/app/` suffit, Next.js écrit lui-même les balises `<link rel="icon">`.
+
+## Exercices de la leçon 2
+
+1. **Attaquer son propre site.** Ajoute un produit au panier, puis dans les outils de développement (*Application* → *Cookies*), remplace la valeur de `em2d_panier` par `[[1,3],[1,4]]`. Recharge `/panier`. Qu'affiche le site, et quelle fonction de `commandes/service.py` l'explique ?
+2. **Le verrou, à la main.** Ouvre deux terminaux `docker compose exec db psql -U em2d em2d`. Dans les deux : `BEGIN;`. Dans le premier, lance l'`INSERT … ON CONFLICT … RETURNING` de la section 2.4 avec `'devis'`. Lance-le dans le second : que se passe-t-il ? Tape `ROLLBACK;` dans le premier. Quel numéro obtient le second ? Termine par `ROLLBACK;`.
+3. **Une transition de plus.** Le fondateur veut pouvoir remettre « en attente » une commande confirmée par erreur. Écris d'abord le test, puis modifie `TRANSITIONS`. Quels fichiers du frontend faut-il changer pour que le bouton apparaisse ? (Indice : lis `ACTIONS_STATUT` dans `lib/format.ts`.)
+4. **Analyse de données.** Écris une requête qui donne, par zone de livraison, le nombre de commandes non annulées, le chiffre d'affaires TTC et le **panier moyen**. Puis une seconde : les 5 produits les plus vendus en quantité (table `lignes_commande`).
+5. **Réfléchir à la sécurité.** Pourquoi `GET /api/compte/commandes/{numero}` répond-il 404 et non 403 quand la commande appartient à un autre compte ? Que pourrait apprendre un attaquant avec un 403 ?
+
+<details><summary>Correction de l'exercice 1</summary>
+
+Le panier affiche **une** ligne de **7** articles. `regrouper()` additionne les lignes d'un même produit (et plafonne à 99). Le cookie a beau être « faux », le serveur le ramène à quelque chose de cohérent, et les prix restent ceux de la base.
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+Le second terminal reste **bloqué** : il attend le verrou de la ligne `('devis', 2026)`. Après `ROLLBACK;` dans le premier, il se débloque et obtient `1` : le numéro annulé est réutilisé, il n'y a pas de trou.
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+```sql
+SELECT z.nom                                   AS zone,
+       count(*)                                AS commandes,
+       sum(c.total_ttc)                        AS chiffre_affaires_ttc,
+       round(avg(c.total_ttc))                 AS panier_moyen
+FROM commandes c
+JOIN zones_livraison z ON z.id = c.zone_livraison_id
+WHERE c.statut <> 'annulee'
+GROUP BY z.nom
+ORDER BY chiffre_affaires_ttc DESC;
+
+SELECT l.libelle, sum(l.quantite) AS quantite_vendue
+FROM lignes_commande l
+JOIN commandes c ON c.id = l.commande_id
+WHERE c.statut <> 'annulee'
+GROUP BY l.libelle
+ORDER BY quantite_vendue DESC
+LIMIT 5;
+```
+
+Remarque : on groupe par `libelle` (le nom **au moment de la vente**). Si un produit a été renommé, il apparaît sous deux noms ; grouper par `produit_id` et joindre `produits` pour le nom actuel donne l'autre lecture. Choisir entre les deux, c'est une décision d'analyse, à écrire dans le rapport.
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+Un 403 (« interdit ») confirme que la commande **existe**. En essayant `CMD-2026-000001`, `000002`… un attaquant compterait les commandes du site, donc l'activité d'EM2D. Le 404 ne révèle rien : « introuvable » pour lui, que la commande existe ou non.
 </details>
 

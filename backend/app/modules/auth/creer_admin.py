@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from app.core.database import SessionLocal
 from app.modules.auth.schemas import UtilisateurCreation
 from app.modules.auth.service import ConflitEmail, creer_utilisateur
+from app.modules.clients import models as _clients  # noqa: F401 (table liée à utilisateurs)
 
 
 def main() -> int:

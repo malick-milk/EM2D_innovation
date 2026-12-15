@@ -51,16 +51,20 @@ L'API vérifie le rôle **à chaque appel** (`exiger_role`, dans `backend/app/mo
 | Lire le catalogue du back-office (prix d'achat, marges) | ✓ | ✓ | ✓ | ✗ |
 | Créer, modifier, archiver un produit ; gérer les photos | ✓ | ✓ | ✗ | ✗ |
 | Lire et traiter les messages de contact | ✓ | ✓ | ✗ | ✗ |
+| Commander (aussi sans compte), suivre par lien secret | ✓ | ✓ | ✓ | ✓ (et les visiteurs) |
+| Voir **ses** commandes (« Mon compte ») | — | — | — | ✓ (seulement celles passées connecté) |
+| Lire les commandes et les fiches clients | ✓ | ✓ | ✓ | ✗ |
+| Changer le statut d'une commande, gérer les zones de livraison | ✓ | ✓ | ✗ | ✗ |
 | Créer, désactiver un compte, changer un rôle | ✓ | ✗ | ✗ | ✗ |
 | Modifier son propre compte depuis la gestion des comptes | ✗ (évite de s'enfermer dehors) | ✗ | ✗ | ✗ |
 
-Les lignes « commandes », « factures », « stock », « finances » seront ajoutées aux étapes 2 à 5. Le rôle `client` sert aux comptes clients de l'étape 2.
+Les lignes « factures », « stock », « finances » seront ajoutées aux étapes 3 à 5. Un compte client qui ouvre `/admin` est renvoyé vers `/compte` ; un membre de l'équipe qui se connecte sur `/connexion` est envoyé vers `/admin`.
 
 **Code de retour :** `401` = pas connecté (ou session expirée), `403` = connecté mais rôle insuffisant.
 
 ---
 
-## 3. Protections en place (étape 1)
+## 3. Protections en place (étapes 1 et 2)
 
 | Menace | Protection | Où |
 |---|---|---|
@@ -77,6 +81,12 @@ Les lignes « commandes », « factures », « stock », « finances » seront a
 | Robots sur le formulaire de contact | Champ piège invisible + 5 messages par IP et par heure | `contact/` |
 | Adresse IP falsifiée pour contourner le limiteur | `X-Forwarded-For` lu depuis la fin et seulement s'il vient d'un intermédiaire de confiance | `core/limiteur.py` (`adresse_client`) |
 | Effacer ses traces | Journal d'audit en **ajout seul** (déclencheur PostgreSQL) : création de compte, changement de rôle, prix, archivage, photos | `core/audit.py` |
+| Commander un produit à 1 FCFA en modifiant le panier | Le cookie du panier ne contient **aucun prix** ; l'API recalcule tout depuis le catalogue (étape 2) | `commandes/service.py` (`calculer`) |
+| Changer l'adresse d'un autre client en tapant son e-mail | Une commande sans compte se **rattache** à la fiche existante mais ne la **modifie** jamais ; le contact de livraison est copié sur la commande | `clients/service.py` (D-018) |
+| Voir l'historique d'un autre en créant un compte avec son e-mail | « Mes commandes » ne montre que les commandes passées connecté (`passee_par_id`) | `commandes/routes.py` |
+| Deviner la commande d'un autre | Suivi par UUID aléatoire (122 bits) ; la commande d'un autre compte répond 404, pas 403 (on ne confirme pas qu'elle existe) | `commandes/routes.py` |
+| Inonder le back-office de fausses commandes ou de comptes | 10 commandes et 5 créations de compte par IP et par heure ; champ piège | `commandes/routes.py`, `clients/routes.py` |
+| Sauter une étape (livrer une commande non confirmée) | Machine à états côté serveur, testée ; chaque changement journalisé | `commandes/service.py` (`TRANSITIONS`) |
 | Fuite d'informations techniques | Messages d'erreur génériques ; `/api/sante` ne donne jamais le détail d'une panne | `systeme/routes.py` |
 
 ---
@@ -99,7 +109,8 @@ Le mot de passe est saisi sans s'afficher (`getpass`) : il n'apparaît ni à l'�
 |---|---|---|
 | La déconnexion ne révoque pas le jeton de renouvellement côté serveur | S'il a été copié, il reste utilisable jusqu'à 7 jours | Liste de révocation dans Redis, ou rotation avec détection de réutilisation |
 | Pas de double authentification | Un mot de passe volé suffit | TOTP (application d'authentification) pour les administrateurs, après la V1 |
-| Pas de réinitialisation de mot de passe par e-mail | Un administrateur doit le faire | Étape 2 (envoi d'e-mails) |
+| Pas de réinitialisation de mot de passe par e-mail | Un administrateur doit le faire | Avec l'envoi d'e-mails (étape 3) |
+| E-mail des comptes clients non vérifié | Une commande peut être rattachée à la fiche d'un autre ; l'historique d'avant le compte reste masqué | Vérification d'e-mail avec l'envoi d'e-mails (D-018) |
 | Les photos sont servies par FastAPI | Moins rapide qu'un serveur web | Le reverse proxy les servira directement en production (étape 6) |
 
 ---

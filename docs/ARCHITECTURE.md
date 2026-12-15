@@ -72,7 +72,9 @@ em2d_innovation/
 │   │   │   ├── cache.py        # connexion Redis
 │   │   │   ├── events.py       # bus d'événements entre modules
 │   │   │   ├── audit.py        # journal d'audit (utilisé par tous les modules)
-│   │   │   └── limiteur.py     # anti-abus : nombre de requêtes par adresse IP (Redis)
+│   │   │   ├── limiteur.py     # anti-abus : nombre de requêtes par adresse IP (Redis)
+│   │   │   ├── sequences.py    # numéros continus CMD-2026-000001, FAC-… (étape 2)
+│   │   │   └── telephone.py    # format unique des numéros : +221…
 │   │   └── modules/
 │   │       ├── systeme/        # santé de la plateforme (étape 0)
 │   │       ├── auth/           # connexion, rôles, journal d'audit (étape 1)
@@ -89,22 +91,23 @@ em2d_innovation/
 ├── frontend/
 │   ├── Dockerfile
 │   └── src/
-│       ├── proxy.ts            # avant chaque page /admin : renouvelle la session
+│       ├── proxy.ts            # avant /admin, /compte, /commande : renouvelle la session
 │       ├── app/                # pages (App Router de Next.js)
 │       │   ├── globals.css     # jetons du design system
 │       │   ├── layout.tsx      # gabarit racine (police, langue)
 │       │   ├── (boutique)/     # site public : accueil, boutique, fiche produit, contact
 │       │   └── admin/          # back-office : connexion, produits, messages, comptes
-│       ├── components/         # carte produit, pagination, ui/ (boutons, champs)
+│       ├── components/         # carte produit, commande, pagination, ui/ (composants shadcn)
 │       └── lib/
 │           ├── api.ts          # appels à l'API publique (mis en cache)
 │           ├── session.ts      # cookies de session, appels authentifiés
+│           ├── panier.ts       # panier dans un cookie (ids et quantités, jamais de prix)
 │           ├── types.ts        # types des réponses de l'API
 │           └── format.ts       # prix « 65 000 FCFA », dates
 └── docs/
 ```
 
-À l'étape 1 existent `systeme/`, `auth/`, `catalogue/` et `contact/`. Les autres dossiers sont créés quand leur étape commence : pas de dossier vide « pour plus tard ».
+À l'étape 2 existent `systeme/`, `auth/`, `catalogue/`, `contact/`, `clients/` et `commandes/`. Les autres dossiers sont créés quand leur étape commence : pas de dossier vide « pour plus tard ».
 
 ### 2.2 Anatomie d'un module backend
 
@@ -163,7 +166,8 @@ Le module `commandes` ne connaît ni l'ERP ni le CRM : il annonce un fait. Pour 
 
 | Événement | Publié par | Écouté par | Version |
 |---|---|---|---|
-| `commande.confirmee` | commandes | erp (sortie de stock, ECO-10) | V1 |
+| `commande.creee` | commandes | — (notification à l'équipe, plus tard) | V1 ✓ publié (étape 2) |
+| `commande.confirmee` | commandes | erp (sortie de stock, ECO-10) | V1 ✓ publié (étape 2), abonné à l'étape 4 |
 | `commande.payee` | commandes | erp (créance soldée, ERP-08) | V1 |
 | `commande.annulee` | commandes | erp (retour en stock, avoir si facturée) | V1 |
 | `achat.receptionne` | erp | erp (entrée de stock), catalogue (produit de nouveau disponible) | V1 |
@@ -234,7 +238,7 @@ Le détail (parcours de connexion, matrice des rôles, protections) est dans [SE
 | Authentification JWT avec expiration et renouvellement | Jeton d'accès court (15 min) + jeton de renouvellement (7 jours) en cookies `httpOnly` posés par Next.js (D-016) | 1 ✓ |
 | Contrôle d'accès par rôle | Dépendance FastAPI `exiger_role("gestionnaire")` sur chaque route du back-office (l'administrateur passe toujours). Matrice rôle × action : [SECURITY_GUIDE.md](SECURITY_GUIDE.md) | 1 ✓ |
 | Journal d'audit | Table `journal_audit` (qui, quoi, quand, avant/après), en ajout seul | 1 ✓ |
-| Protection anti-abus | Limitation par adresse IP (Redis) : contact et connexion ✓ (étape 1), commande sans compte (étape 2). Piège à robots sur le formulaire de contact | 1 ✓ / 2 |
+| Protection anti-abus | Limitation par adresse IP (Redis) : contact et connexion ✓ (étape 1), commande et création de compte ✓ (étape 2). Piège à robots sur le formulaire de contact | 1 ✓ / 2 ✓ |
 | HTTPS en production | Reverse proxy (Caddy ou Nginx) avec certificat Let's Encrypt | 6 |
 | Sauvegardes quotidiennes et restauration testée | `pg_dump` planifié | 6 |
 

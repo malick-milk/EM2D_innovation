@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { classesBouton } from "@/components/ui/classes";
+import { AjouterAuPanier } from "@/components/ajouter-au-panier";
 import { lireProduit, urlMedia } from "@/lib/api";
 import { formatPrix } from "@/lib/format";
 
@@ -74,11 +74,13 @@ async function FicheProduit({ params }: { params: Params }) {
           {Number(produit.taux_tva) > 0 && <p className="text-sm text-ink-muted">TTC, dont TVA {Number(produit.taux_tva)} %</p>}
 
           <div className="mt-8 rounded-xl bg-white p-6">
-            <p className="font-semibold">Commander ce produit</p>
-            <p className="mt-2 text-ink-muted">Le panier en ligne arrive très bientôt. En attendant, contactez-nous : nous vous répondons rapidement.</p>
-            <Link href={`/contact?produit=${encodeURIComponent(produit.reference)}`} className={`${classesBouton("primaire")} mt-4`}>
-              Demander ce produit
-            </Link>
+            <AjouterAuPanier produitId={produit.id} />
+            <p className="mt-4 text-sm text-ink-muted">
+              Une question sur ce produit ?{" "}
+              <Link href={`/contact?produit=${encodeURIComponent(produit.reference)}`} className="font-semibold text-bleu underline underline-offset-4">
+                Contactez-nous
+              </Link>
+            </p>
           </div>
 
           {produit.description && (
