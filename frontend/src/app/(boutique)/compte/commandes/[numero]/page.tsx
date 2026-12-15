@@ -4,9 +4,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { FriseStatut, TableauCommande } from "@/components/commande";
 import { ErreurApi } from "@/lib/api";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatJour, formatPrix, LIBELLES_PAIEMENT } from "@/lib/format";
 import { apiCompteJson } from "@/lib/session";
-import type { CommandeDetail } from "@/lib/types";
+import type { CommandeDetail, Facture } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Ma commande", robots: { index: false } };
 
@@ -25,9 +25,14 @@ export default function PageMaCommande({ params }: PageProps<"/compte/commandes/
 
 async function Detail({ params }: Pick<PageProps<"/compte/commandes/[numero]">, "params">) {
   const { numero } = await params;
+  const chemin = `/api/compte/commandes/${encodeURIComponent(numero)}`;
   let commande: CommandeDetail;
+  let documents: Facture[];
   try {
-    commande = await apiCompteJson<CommandeDetail>(`/api/compte/commandes/${encodeURIComponent(numero)}`);
+    [commande, documents] = await Promise.all([
+      apiCompteJson<CommandeDetail>(chemin),
+      apiCompteJson<Facture[]>(`${chemin}/documents`),
+    ]);
   } catch (erreur) {
     if (erreur instanceof ErreurApi && erreur.statut === 404) notFound();
     throw erreur;
@@ -53,6 +58,37 @@ async function Detail({ params }: Pick<PageProps<"/compte/commandes/[numero]">, 
           <h2 className="mb-3 font-semibold">Détail</h2>
           <TableauCommande lignes={commande.lignes} totaux={commande} />
         </div>
+      </div>
+      <div className="rounded-xl bg-white p-6">
+        <h2 className="font-semibold">Paiement et facture</h2>
+        <p className="mt-2">
+          {LIBELLES_PAIEMENT[commande.statut_paiement]}
+          {Number(commande.reste_a_payer) > 0 && commande.statut !== "annulee" && (
+            <> · reste à payer : <span className="font-semibold tabular-nums">{formatPrix(commande.reste_a_payer)}</span></>
+          )}
+        </p>
+        {documents.length > 0 ? (
+          <ul className="mt-3 space-y-1">
+            {documents.map((d) => (
+              <li key={d.id}>
+                <a
+                  href={`/compte/commandes/${encodeURIComponent(commande.numero)}/documents/${d.id}`}
+                  target="_blank"
+                  rel="noopener"
+                  className="inline-flex min-h-11 items-center font-semibold text-bleu underline underline-offset-4"
+                >
+                  {d.type_facture === "avoir" ? "Avoir" : "Facture"} {d.numero} du {formatJour(d.date_emission)} (PDF)
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-ink-muted">
+            {commande.statut === "annulee"
+              ? "Commande annulée : aucune facture."
+              : "Votre facture sera disponible ici après la livraison."}
+          </p>
+        )}
       </div>
     </div>
   );

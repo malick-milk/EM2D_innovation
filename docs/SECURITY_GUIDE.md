@@ -55,16 +55,20 @@ L'API vérifie le rôle **à chaque appel** (`exiger_role`, dans `backend/app/mo
 | Voir **ses** commandes (« Mon compte ») | — | — | — | ✓ (seulement celles passées connecté) |
 | Lire les commandes et les fiches clients | ✓ | ✓ | ✓ | ✗ |
 | Changer le statut d'une commande, gérer les zones de livraison | ✓ | ✓ | ✗ | ✗ |
+| Enregistrer un paiement reçu | ✓ | ✓ | ✓ | ✗ |
+| Rembourser un paiement | ✓ | ✗ | ✓ | ✗ |
+| Lire les factures et avoirs, télécharger le PDF | ✓ | ✓ | ✓ | ✓ (seulement ceux de **ses** commandes) |
+| Émettre un avoir ; émettre les factures en attente | ✓ | ✗ | ✓ | ✗ |
 | Créer, désactiver un compte, changer un rôle | ✓ | ✗ | ✗ | ✗ |
 | Modifier son propre compte depuis la gestion des comptes | ✗ (évite de s'enfermer dehors) | ✗ | ✗ | ✗ |
 
-Les lignes « factures », « stock », « finances » seront ajoutées aux étapes 3 à 5. Un compte client qui ouvre `/admin` est renvoyé vers `/compte` ; un membre de l'équipe qui se connecte sur `/connexion` est envoyé vers `/admin`.
+Une facture n'est jamais émise à la main : c'est le passage à « livrée » qui la déclenche (D-015, D-021). Les lignes « stock » et « finances » seront ajoutées aux étapes 4 et 5. Un compte client qui ouvre `/admin` est renvoyé vers `/compte` ; un membre de l'équipe qui se connecte sur `/connexion` est envoyé vers `/admin`.
 
 **Code de retour :** `401` = pas connecté (ou session expirée), `403` = connecté mais rôle insuffisant.
 
 ---
 
-## 3. Protections en place (étapes 1 et 2)
+## 3. Protections en place (étapes 1 à 3)
 
 | Menace | Protection | Où |
 |---|---|---|
@@ -87,6 +91,12 @@ Les lignes « factures », « stock », « finances » seront ajoutées aux éta
 | Deviner la commande d'un autre | Suivi par UUID aléatoire (122 bits) ; la commande d'un autre compte répond 404, pas 403 (on ne confirme pas qu'elle existe) | `commandes/routes.py` |
 | Inonder le back-office de fausses commandes ou de comptes | 10 commandes et 5 créations de compte par IP et par heure ; champ piège | `commandes/routes.py`, `clients/routes.py` |
 | Sauter une étape (livrer une commande non confirmée) | Machine à états côté serveur, testée ; chaque changement journalisé | `commandes/service.py` (`TRANSITIONS`) |
+| Encaisser deux fois le même paiement Wave / Orange Money | `reference_externe` **unique** en base ; référence obligatoire pour Wave, Orange Money, virement et chèque ; montant plafonné au reste à payer (étape 3) | `commandes/paiements.py` |
+| Effacer un encaissement gênant | Un paiement ne se supprime pas : il passe à « remboursé » (comptable seul), avec motif dans le journal d'audit | `commandes/paiements.py` |
+| Retoucher une facture après coup | Factures en **ajout seul** et lignes de la commande **figées** dès l'émission (déclencheurs PostgreSQL) ; annulation par avoir uniquement | migration `0003` (D-021) |
+| Télécharger la facture d'un autre client en changeant l'id dans l'URL (IDOR) | L'API vérifie que la facture appartient à **la** commande du compte connecté, sinon 404 ; pas de PDF sur le lien de suivi public (adresse, téléphone) | `erp/routes.py` |
+| Facture gardée par un cache partagé | PDF servi avec `Cache-Control: private, no-store` | `erp/routes.py`, `frontend/src/lib/pdf.ts` |
+| Facture émise avec un NINEA d'exemple | L'API refuse de démarrer en production avec les valeurs « EXEMPLE » ; sans NINEA ni RCCM, aucune facture n'est émise | `core/config.py` |
 | Fuite d'informations techniques | Messages d'erreur génériques ; `/api/sante` ne donne jamais le détail d'une panne | `systeme/routes.py` |
 
 ---
@@ -109,7 +119,7 @@ Le mot de passe est saisi sans s'afficher (`getpass`) : il n'apparaît ni à l'�
 |---|---|---|
 | La déconnexion ne révoque pas le jeton de renouvellement côté serveur | S'il a été copié, il reste utilisable jusqu'à 7 jours | Liste de révocation dans Redis, ou rotation avec détection de réutilisation |
 | Pas de double authentification | Un mot de passe volé suffit | TOTP (application d'authentification) pour les administrateurs, après la V1 |
-| Pas de réinitialisation de mot de passe par e-mail | Un administrateur doit le faire | Avec l'envoi d'e-mails (étape 3) |
+| Pas de réinitialisation de mot de passe par e-mail | Un administrateur doit le faire | Avec l'envoi d'e-mails (service d'envoi à choisir) |
 | E-mail des comptes clients non vérifié | Une commande peut être rattachée à la fiche d'un autre ; l'historique d'avant le compte reste masqué | Vérification d'e-mail avec l'envoi d'e-mails (D-018) |
 | Les photos sont servies par FastAPI | Moins rapide qu'un serveur web | Le reverse proxy les servira directement en production (étape 6) |
 

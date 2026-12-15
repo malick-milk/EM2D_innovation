@@ -25,7 +25,8 @@ export function FriseStatut({ statut }: { statut: StatutCommande }) {
       {ETAPES_COMMANDE.map((etape, i) => (
         <li key={etape} aria-current={i === position ? "step" : undefined} className="space-y-2">
           <span className={cn("block h-2 rounded-full", i <= position ? "bg-bleu" : "bg-border")} />
-          <span className={cn(i === position ? "font-semibold text-navy" : "text-ink-muted")}>{LIBELLES_STATUT[etape]}</span>
+          {/* hyphens-auto : « pré-paration » se coupe proprement sur 360 px (lang="fr" sur <html>) */}
+          <span className={cn("block hyphens-auto break-words", i === position ? "font-semibold text-navy" : "text-ink-muted")}>{LIBELLES_STATUT[etape]}</span>
         </li>
       ))}
     </ol>

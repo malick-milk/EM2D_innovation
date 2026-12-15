@@ -187,3 +187,55 @@ export async function enregistrerZone(_p: EtatFormulaire, f: FormData): Promise<
   refresh();
   return { succes: id ? "Zone mise à jour." : "Zone créée." };
 }
+
+// --- Paiements et factures (étape 3) ----------------------------------------------
+
+/** "52 000" ou "52000,00" -> "52000.00" : l'API reçoit un nombre propre, en texte. */
+const montant = (f: FormData, cle: string) => texte(f, cle).replace(/[\s ]/g, "").replace(",", ".");
+
+export async function enregistrerPaiement(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const reponse = await apiAdmin(`/api/admin/commandes/${texte(f, "commande_id")}/paiements`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      moyen: texte(f, "moyen"),
+      montant: montant(f, "montant"),
+      reference_externe: texte(f, "reference_externe") || null,
+      note: texte(f, "note") || null,
+    }),
+  });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  refresh();
+  return { succes: "Paiement enregistré." };
+}
+
+export async function rembourserPaiement(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const reponse = await apiAdmin(`/api/admin/paiements/${texte(f, "paiement_id")}/remboursement`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ motif: texte(f, "motif") }),
+  });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  refresh();
+  return { succes: "Remboursement enregistré." };
+}
+
+export async function emettreAvoir(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const reponse = await apiAdmin(`/api/admin/factures/${texte(f, "facture_id")}/avoir`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ motif: texte(f, "motif") }),
+  });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  const avoir = (await reponse.json()) as { numero: string };
+  refresh();
+  return { succes: `Avoir ${avoir.numero} émis.` };
+}
+
+export async function emettreFacturesEnAttente(): Promise<EtatFormulaire> {
+  const reponse = await apiAdmin("/api/admin/factures/emettre-en-attente", { method: "POST" });
+  if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  const { emises } = (await reponse.json()) as { emises: number };
+  refresh();
+  return { succes: emises === 0 ? "Aucune facture en attente." : `${emises} facture(s) émise(s).` };
+}

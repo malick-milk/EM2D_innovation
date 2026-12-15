@@ -5,10 +5,12 @@ import { Suspense } from "react";
 import { BadgeStatut, FriseStatut, TableauCommande } from "@/components/commande";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ErreurApi } from "@/lib/api";
-import { formatDate, formatPrix } from "@/lib/format";
+import { formatDate, formatJour, formatPrix, LIBELLES_PAIEMENT } from "@/lib/format";
 import { apiAdminJson, utilisateurConnecte } from "@/lib/session";
-import type { CommandeAdmin } from "@/lib/types";
+import type { CommandeAdmin, Facture } from "@/lib/types";
 import { BoutonsStatut } from "./boutons-statut";
+import { FormulaireAvoir } from "./documents";
+import { FormulairePaiement, ListePaiements } from "./paiements";
 
 export const metadata: Metadata = { title: "Commande" };
 
@@ -29,14 +31,23 @@ async function Detail({ params }: Pick<PageProps<"/admin/commandes/[id]">, "para
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
   let commande: CommandeAdmin;
+  let documents: Facture[];
   try {
-    commande = await apiAdminJson<CommandeAdmin>(`/api/admin/commandes/${id}`);
+    // Deux appels indépendants : lancés en même temps, pas l'un après l'autre
+    [commande, documents] = await Promise.all([
+      apiAdminJson<CommandeAdmin>(`/api/admin/commandes/${id}`),
+      apiAdminJson<Facture[]>(`/api/admin/commandes/${id}/documents`),
+    ]);
   } catch (erreur) {
     if (erreur instanceof ErreurApi && erreur.statut === 404) notFound();
     throw erreur;
   }
   const moi = await utilisateurConnecte();
   const peutModifier = moi.role === "gestionnaire" || moi.role === "administrateur";
+  const estComptable = moi.role === "comptable" || moi.role === "administrateur";
+  const peutEncaisser = peutModifier || estComptable;
+  const resteAPayer = Number(commande.reste_a_payer) > 0;
+  const facture = documents.find((d) => d.type_facture === "facture");
 
   return (
     <div className="mt-4 space-y-6">
@@ -91,6 +102,71 @@ async function Detail({ params }: Pick<PageProps<"/admin/commandes/[id]">, "para
             <p>{commande.client_telephone ?? "Pas de téléphone"}</p>
             {commande.client_telephone !== commande.telephone_livraison && (
               <p className="text-sm text-ink-muted">Le contact de livraison diffère de la fiche client.</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Paiement · {LIBELLES_PAIEMENT[commande.statut_paiement]}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <dl className="grid grid-cols-2 gap-2 tabular-nums">
+              <dt className="text-ink-muted">Reçu</dt>
+              <dd className="text-right font-semibold">{formatPrix(commande.montant_paye)}</dd>
+              <dt className="text-ink-muted">Reste à payer</dt>
+              <dd className="text-right font-semibold">{formatPrix(commande.reste_a_payer)}</dd>
+            </dl>
+            <ListePaiements paiements={commande.paiements} peutRembourser={estComptable} />
+            {peutEncaisser && resteAPayer && commande.statut !== "annulee" && (
+              <details className="rounded-lg border border-border p-4">
+                <summary className="min-h-11 cursor-pointer content-center font-semibold">Enregistrer un paiement reçu</summary>
+                <div className="mt-4">
+                  {/* key : quand le reste change (paiement enregistré), React recrée le formulaire
+                      et le montant proposé suit. Un defaultValue n'est lu qu'au premier affichage. */}
+                  <FormulairePaiement key={commande.reste_a_payer} commandeId={commande.id} reste={commande.reste_a_payer} />
+                </div>
+              </details>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Facture</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {documents.length === 0 ? (
+              <p className="text-ink-muted">
+                {commande.statut === "livree"
+                  ? "Facture en attente : NINEA et RCCM à configurer (voir Factures)."
+                  : "La facture est émise automatiquement à la livraison (D-015)."}
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {documents.map((d) => (
+                  <li key={d.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <span className="font-semibold">{d.type_facture === "avoir" ? "Avoir" : "Facture"}</span>{" "}
+                      <span className="font-mono">{d.numero}</span>
+                      <span className="text-ink-muted"> · {formatJour(d.date_emission)}</span>
+                    </span>
+                    {/* Route Next.js qui relaie le PDF de l'API avec le jeton de session */}
+                    <a href={`/admin/factures/${d.id}/pdf`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-semibold text-bleu underline underline-offset-4">
+                      Ouvrir le PDF
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {estComptable && facture && !facture.avoir_numero && (
+              <details className="rounded-lg border border-border p-4">
+                <summary className="min-h-11 cursor-pointer content-center font-semibold">Annuler par un avoir</summary>
+                <div className="mt-4">
+                  <FormulaireAvoir factureId={facture.id} numero={facture.numero} />
+                </div>
+              </details>
             )}
           </CardContent>
         </Card>

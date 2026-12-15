@@ -10,6 +10,7 @@ Logo : composant `src/components/logo.tsx` (`<Logo variante="clair|sombre" />`),
 - Pages : `src/app/(boutique)/` (site public : boutique, panier, commande, suivi, compte client) et `src/app/admin/` (back-office).
 - Panier : `src/lib/panier.ts` (cookie avec ids et quantités seulement ; les prix viennent toujours de l'API).
 - Sessions (équipe et clients) : `src/lib/session.ts` et `src/proxy.ts`, expliqués dans `docs/SECURITY_GUIDE.md`.
+- Factures PDF : `src/lib/pdf.ts` relaie le PDF de l'API avec le jeton de session (Route Handlers `route.ts`, D-021).
 - Après avoir ajouté une page, `npx next typegen` régénère les types des routes (`PageProps<"/boutique">`) ; `npm run dev` le fait aussi automatiquement.
 
 `AGENTS.md` est généré et maintenu par Next.js (consignes pour les assistants de code) : ne pas le modifier.

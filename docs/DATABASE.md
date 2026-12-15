@@ -7,7 +7,7 @@ Le modèle est **vérifié, pas seulement dessiné**. Il décrit la plateforme c
 | Fichier | Rôle |
 |---|---|
 | [database/schema_reference.sql](database/schema_reference.sql) | Le modèle complet en SQL exécutable : 31 tables, 4 vues |
-| [database/verification.sql](database/verification.sql) | Un scénario réel (achat → vente → paiement → facture) + 21 opérations interdites qui doivent être refusées |
+| [database/verification.sql](database/verification.sql) | Un scénario réel (achat → vente → paiement → facture) + 23 opérations interdites qui doivent être refusées |
 
 ```bash
 docker compose exec -T db psql -U em2d -c "CREATE DATABASE em2d_reference"
@@ -244,7 +244,7 @@ Une ligne **copie** le libellé, le prix de vente, le **coût d'achat** et le ta
 Une ligne vend un produit **ou** un service. La quantité est décimale (1,5 h de maintenance), mais **entière pour un produit** (`CHECK`).
 
 ### `paiements` (ECO-05)
-Plusieurs paiements par commande possibles (acompte + solde). Moyens : espèces à la livraison, Wave, Orange Money, carte, virement, chèque **[À VALIDER]**. `reference_externe` (identifiant de transaction Wave / Orange Money) est **unique** : si l'opérateur notifie deux fois le même paiement, il n'est enregistré qu'une fois.
+Plusieurs paiements par commande possibles (acompte + solde). Moyens : espèces à la livraison, Wave, Orange Money, carte, virement, chèque (la carte attend le paiement en ligne, D-021). `reference_externe` (identifiant de transaction Wave / Orange Money) est **unique** : si l'opérateur notifie deux fois le même paiement, il n'est enregistré qu'une fois.
 
 ### `livraisons`
 Une livraison par commande, avec ses dates (préparée, expédiée, livrée) pour le suivi client (ECO-07).
@@ -304,7 +304,7 @@ Scénario joué : réception de 10 routeurs achetés 26 000 FCFA, puis vente de 
 | Stock négatif | Stock |
 | Modifier ou supprimer un mouvement de stock | ANA-06 |
 | Entrée d'achat négative ; sortie de vente sans ligne de commande | ERP-05 |
-| Modifier ou supprimer une facture ; deux factures pour une commande | ERP-11 |
+| Modifier ou supprimer une facture ; deux factures pour une commande ; modifier les lignes d'une commande facturée ; avoir sans motif | ERP-11, D-021 |
 | Total TTC incohérent | Facturation |
 | Même transaction Wave enregistrée deux fois ; moyen de paiement inconnu | ECO-05 |
 | Référence produit mal formée ; 1,5 routeur vendu | Catalogue |
@@ -430,3 +430,29 @@ Et la colonne `utilisateurs.client_id` (unique) qui relie un compte client à sa
 Reportés à plus tard, avec leurs tables : `commandes.devis_id` (étape 5), `commandes.commercial_id` et `lignes_commande.service_id` (V2). La quantité d'une ligne reste `numeric` (prévue pour les heures de service) mais doit être entière pour un produit.
 
 **Numérotation sans trou.** `core/sequences.py` incrémente le compteur en un seul ordre SQL ; PostgreSQL verrouille la ligne jusqu'à la fin de la transaction. Vérifié avec deux transactions simultanées : la seconde attend la première ; si la première est annulée, la seconde reprend le même numéro. Une séquence PostgreSQL (`GENERATED … IDENTITY`) aurait laissé un trou.
+
+## 15. Ce qui s'ajoute à l'étape 3
+
+La migration `0003_etape_3_paiements_factures.py` crée :
+
+| Objet | Rôle |
+|---|---|
+| `paiements` | Encaissements d'une commande (acompte, solde) ; `reference_externe` unique |
+| `factures` | Factures et avoirs, **ajout seul** (déclencheur `interdire_modification`) |
+| Déclencheur `lignes_commande_figees` | Refuse de modifier ou supprimer les lignes d'une commande facturée |
+
+**Écarts avec le schéma de référence** (reportés dans `schema_reference.sql`, décision D-021) :
+
+| Colonne ou règle | Pourquoi |
+|---|---|
+| `paiements.enregistre_par_id`, `paiements.note` | Qui a saisi l'encaissement (les paiements sont saisis par l'équipe à l'étape 3) |
+| `factures.vendeur_snapshot` | NINEA, RCCM et adresse du vendeur au jour de l'émission : changer la configuration ne modifie pas une facture passée |
+| `factures.motif` + `CHECK` | Un avoir dit pourquoi il annule la facture |
+| `factures.emise_par_id` | Qui a émis le document (vide pour une émission automatique sans auteur) |
+| Index unique `factures_un_avoir_par_facture` | Un seul avoir par facture (annulation totale) |
+
+**Pourquoi la facture n'a pas de lignes à elle ?** Dupliquer les lignes de la commande donnerait deux sources de vérité. La commande copie déjà le prix, le coût et le libellé au moment de la vente (§8) ; il suffit d'interdire qu'elles changent après l'émission. Le déclencheur s'en charge, au niveau de la base : même une requête SQL tapée à la main est refusée.
+
+**Le statut de paiement, un résumé.** `commandes.statut_paiement` est recalculé par le service après chaque paiement ou remboursement (`paiements.py`), à partir de la somme des paiements réussis. Il n'est jamais saisi : il ne peut pas contredire la liste.
+
+**Vérifié :** `verification.sql` refuse maintenant aussi la modification des lignes d'une commande facturée et un avoir sans motif (23 refus) ; aller-retour de la migration (0003 → 0002 → 0003) sur la base de test.

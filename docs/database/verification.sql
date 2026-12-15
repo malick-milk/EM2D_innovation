@@ -99,9 +99,10 @@ INSERT INTO paiements (commande_id, moyen, montant, statut, reference_externe, r
 SELECT id, 'wave', 84100, 'reussi', 'WAVE-TX-0001', now() FROM commandes;
 UPDATE commandes SET statut_paiement = 'paye';
 
-INSERT INTO factures (numero, commande_id, client_id, sous_total_ht, total_tva, frais_livraison, total_ttc, client_snapshot)
+INSERT INTO factures (numero, commande_id, client_id, sous_total_ht, total_tva, frais_livraison, total_ttc, client_snapshot, vendeur_snapshot)
 SELECT 'FAC-2026-000001', c.id, c.client_id, c.sous_total_ht, c.total_tva, c.frais_livraison, c.total_ttc,
-       jsonb_build_object('nom', cl.nom, 'telephone', cl.telephone)
+       jsonb_build_object('nom', cl.nom, 'telephone', cl.telephone),
+       jsonb_build_object('nom', 'EM2D Innovation', 'ninea', '001234567 2G3', 'rccm', 'SN-DKR-2026-B-12345')
 FROM commandes c JOIN clients cl ON cl.id = c.client_id;
 
 -- -----------------------------------------------------------------------------
@@ -167,8 +168,14 @@ SELECT pg_temp.doit_echouer(
     $$DELETE FROM factures$$,
     'ERP-11 : une facture émise ne se supprime pas');
 SELECT pg_temp.doit_echouer(
-    $$INSERT INTO factures (numero, commande_id, client_id, sous_total_ht, total_tva, total_ttc, client_snapshot) SELECT 'FAC-2026-000002', id, client_id, 1, 0, 1, '{}' FROM commandes$$,
+    $$INSERT INTO factures (numero, commande_id, client_id, sous_total_ht, total_tva, total_ttc, client_snapshot, vendeur_snapshot) SELECT 'FAC-2026-000002', id, client_id, 1, 0, 1, '{}', '{}' FROM commandes$$,
     'une seule facture par commande');
+SELECT pg_temp.doit_echouer(
+    $$UPDATE lignes_commande SET prix_unitaire_ht = 1$$,
+    'étape 3 : les lignes d''une commande facturée sont figées');
+SELECT pg_temp.doit_echouer(
+    $$INSERT INTO factures (numero, type_facture, commande_id, facture_origine_id, client_id, sous_total_ht, total_tva, total_ttc, client_snapshot, vendeur_snapshot) SELECT 'FAC-2026-000003', 'avoir', commande_id, id, client_id, 0, 0, 0, '{}', '{}' FROM factures$$,
+    'étape 3 : un avoir indique son motif');
 SELECT pg_temp.doit_echouer(
     $$UPDATE commandes SET total_ttc = 99999$$,
     'total TTC = HT + TVA + livraison');

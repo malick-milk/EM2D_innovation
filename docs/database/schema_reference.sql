@@ -431,6 +431,8 @@ CREATE TABLE paiements (
     statut             text NOT NULL DEFAULT 'en_attente' CHECK (statut IN ('en_attente', 'reussi', 'echoue', 'rembourse')),
     reference_externe  text UNIQUE,                        -- identifiant de transaction Wave / Orange Money
     recu_le            timestamptz,
+    enregistre_par_id  bigint REFERENCES utilisateurs (id), -- étape 3 : qui a saisi l'encaissement (D-021)
+    note               text CHECK (length(note) <= 500),
     cree_le            timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT paiements_reussi_date CHECK (statut <> 'reussi' OR recu_le IS NOT NULL)
 );
@@ -465,13 +467,29 @@ CREATE TABLE factures (
     total_ttc       numeric(14, 2) NOT NULL,
     -- Copie des informations au moment de l'émission : une facture ne change plus jamais.
     client_snapshot jsonb NOT NULL,
+    vendeur_snapshot jsonb NOT NULL,                       -- étape 3 : NINEA, RCCM, adresse du vendeur ce jour-là (D-021)
+    motif           text CHECK (length(motif) <= 500),     -- obligatoire pour un avoir
+    emise_par_id    bigint REFERENCES utilisateurs (id),
     cree_le         timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT factures_total_coherent CHECK (total_ttc = sous_total_ht + total_tva + frais_livraison),
-    CONSTRAINT factures_avoir_origine CHECK ((type_facture = 'avoir') = (facture_origine_id IS NOT NULL))
+    CONSTRAINT factures_avoir_origine CHECK ((type_facture = 'avoir') = (facture_origine_id IS NOT NULL)),
+    CONSTRAINT factures_avoir_motif CHECK (type_facture = 'facture' OR motif IS NOT NULL)
 );
 CREATE UNIQUE INDEX factures_une_par_commande ON factures (commande_id) WHERE type_facture = 'facture';
+CREATE UNIQUE INDEX factures_un_avoir_par_facture ON factures (facture_origine_id) WHERE type_facture = 'avoir';
 CREATE INDEX factures_client_idx ON factures (client_id);
 CREATE TRIGGER factures_ajout_seul BEFORE UPDATE OR DELETE ON factures FOR EACH ROW EXECUTE FUNCTION interdire_modification();
+
+-- Étape 3 : la facture imprime les lignes de la commande ; elles se figent à l'émission.
+CREATE FUNCTION figer_lignes_facturees() RETURNS trigger AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM factures WHERE commande_id = OLD.commande_id) THEN
+        RAISE EXCEPTION 'La commande % est facturée : ses lignes ne se modifient plus (émettre un avoir)', OLD.commande_id;
+    END IF;
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER lignes_commande_figees BEFORE UPDATE OR DELETE ON lignes_commande FOR EACH ROW EXECUTE FUNCTION figer_lignes_facturees();
 
 -- Interventions de service (phase 2 : maintenance ; phase 3 : réseaux)
 CREATE TABLE interventions (

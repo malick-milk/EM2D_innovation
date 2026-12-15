@@ -143,12 +143,48 @@ export type CommandeDetail = CommandeResume & {
   notes: string | null;
   confirmee_le: string | null;
   statuts_suivants: StatutCommande[];
+  montant_paye: string;
+  reste_a_payer: string;
+};
+
+// --- Étape 3 : paiements et factures ---------------------------------------------
+
+export type MoyenPaiement = "especes_livraison" | "wave" | "orange_money" | "virement" | "cheque" | "carte";
+
+export type Paiement = {
+  id: number;
+  moyen: MoyenPaiement;
+  montant: string;
+  statut: "en_attente" | "reussi" | "echoue" | "rembourse";
+  reference_externe: string | null;
+  recu_le: string | null;
+  note: string | null;
+};
+
+export type Facture = {
+  id: number;
+  numero: string;
+  type_facture: "facture" | "avoir";
+  commande_id: number;
+  commande_numero: string;
+  client_id: number;
+  client_nom: string;
+  date_emission: string; // "2026-12-15"
+  total_ttc: string;
+  facture_origine_numero: string | null;
+  avoir_numero: string | null;
+};
+
+export type AFacturer = {
+  facturation_active: boolean;
+  commandes: { id: number; numero: string; client_nom: string; total_ttc: string; modifie_le: string }[];
 };
 
 export type CommandeAdmin = CommandeDetail & {
   client_email: string | null;
   client_telephone: string | null;
   marge_ht: string | null;
+  paiements: Paiement[];
 };
 
 export type Suivi = {
