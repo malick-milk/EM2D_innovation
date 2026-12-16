@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Nouveau bon de commande" };
 export default function NouveauBon({ searchParams }: PageProps<"/admin/achats/nouveau">) {
   return (
     <>
-      <Link href="/admin/achats" className="text-sm text-bleu underline">
+      <Link href="/admin/achats" className="text-sm text-orange-700 underline">
         ← Achats
       </Link>
       <h1 className="mt-2 text-2xl font-bold">Nouveau bon de commande</h1>
@@ -41,7 +41,7 @@ async function Formulaire({ searchParams }: Pick<PageProps<"/admin/achats/nouvea
     return (
       <p className="mt-6 rounded-xl bg-white p-6">
         Aucun fournisseur actif.{" "}
-        <Link href="/admin/fournisseurs" className="font-semibold text-bleu underline underline-offset-4">
+        <Link href="/admin/fournisseurs" className="font-semibold text-orange-700 underline underline-offset-4">
           Ajoutez d&apos;abord un fournisseur
         </Link>
         .

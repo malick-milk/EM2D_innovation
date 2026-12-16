@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Bon de commande" };
 export default function PageBon({ params }: PageProps<"/admin/achats/[id]">) {
   return (
     <>
-      <Link href="/admin/achats" className="text-sm text-bleu underline">
+      <Link href="/admin/achats" className="text-sm text-orange-700 underline">
         ← Achats
       </Link>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
@@ -70,7 +70,7 @@ async function Contenu({ params }: Pick<PageProps<"/admin/achats/[id]">, "params
             {bon.lignes.map((l) => (
               <TableRow key={l.id}>
                 <TableCell>
-                  <Link href={`/admin/produits/${l.produit_id}`} className="font-semibold hover:text-bleu">
+                  <Link href={`/admin/produits/${l.produit_id}`} className="font-semibold hover:text-orange-700">
                     {l.produit_nom}
                   </Link>
                   <span className="block font-mono text-sm text-ink-muted">{l.produit_reference}</span>

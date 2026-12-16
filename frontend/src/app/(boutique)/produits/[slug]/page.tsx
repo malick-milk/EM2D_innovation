@@ -41,19 +41,19 @@ async function FicheProduit({ params }: { params: Params }) {
       <nav aria-label="Fil d'Ariane" className="text-sm text-ink-muted">
         <ol className="flex flex-wrap items-center gap-x-2">
           <li>
-            <Link href="/" className="hover:text-bleu hover:underline">
+            <Link href="/" className="hover:text-orange-700 hover:underline">
               Accueil
             </Link>
           </li>
           {parent && (
             <li className="before:mr-2 before:content-['›']">
-              <Link href={`/boutique?categorie=${parent.slug}`} className="hover:text-bleu hover:underline">
+              <Link href={`/boutique?categorie=${parent.slug}`} className="hover:text-orange-700 hover:underline">
                 {parent.nom}
               </Link>
             </li>
           )}
           <li className="before:mr-2 before:content-['›']">
-            <Link href={`/boutique?categorie=${produit.categorie.slug}`} className="hover:text-bleu hover:underline">
+            <Link href={`/boutique?categorie=${produit.categorie.slug}`} className="hover:text-orange-700 hover:underline">
               {produit.categorie.nom}
             </Link>
           </li>
@@ -97,7 +97,7 @@ async function FicheProduit({ params }: { params: Params }) {
                 Ce produit est momentanément indisponible.{" "}
                 <Link
                   href={`/contact?produit=${encodeURIComponent(produit.reference)}`}
-                  className="font-semibold text-bleu underline underline-offset-4"
+                  className="font-semibold text-orange-700 underline underline-offset-4"
                 >
                   Demandez-nous sa date de retour
                 </Link>
@@ -108,7 +108,7 @@ async function FicheProduit({ params }: { params: Params }) {
             )}
             <p className="mt-4 text-sm text-ink-muted">
               Une question sur ce produit ?{" "}
-              <Link href={`/contact?produit=${encodeURIComponent(produit.reference)}`} className="font-semibold text-bleu underline underline-offset-4">
+              <Link href={`/contact?produit=${encodeURIComponent(produit.reference)}`} className="font-semibold text-orange-700 underline underline-offset-4">
                 Contactez-nous
               </Link>
             </p>
@@ -122,7 +122,7 @@ async function FicheProduit({ params }: { params: Params }) {
               { icone: PackageCheck, texte: "Commande suivie dans votre compte" },
             ].map(({ icone: Icone, texte }) => (
               <li key={texte} className="flex items-center gap-3">
-                <Icone aria-hidden className="size-5 shrink-0 text-bleu" />
+                <Icone aria-hidden className="size-5 shrink-0 text-orange-700" />
                 {texte}
               </li>
             ))}

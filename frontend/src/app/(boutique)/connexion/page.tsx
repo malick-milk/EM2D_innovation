@@ -18,7 +18,7 @@ export default function PageConnexion({ searchParams }: PageProps<"/connexion">)
       </div>
       <p className="mt-6 text-center">
         Pas encore de compte ?{" "}
-        <Link href="/inscription" className="font-semibold text-bleu underline underline-offset-4">
+        <Link href="/inscription" className="font-semibold text-orange-700 underline underline-offset-4">
           Créer un compte
         </Link>
       </p>

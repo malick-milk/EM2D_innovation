@@ -47,7 +47,7 @@ async function Liste({ searchParams }: { searchParams: PageProps<"/admin/message
             key={o.statut}
             href={`/admin/messages?statut=${o.statut}`}
             aria-current={o.statut === statut ? "page" : undefined}
-            className={cn("rounded-full px-4 py-2 font-semibold", o.statut === statut ? "bg-navy text-white" : "bg-white hover:bg-ciel-100")}
+            className={cn("rounded-full px-4 py-2 font-semibold", o.statut === statut ? "bg-brun text-white" : "bg-white hover:bg-orange-100")}
           >
             {o.libelle}
           </Link>
@@ -59,19 +59,19 @@ async function Liste({ searchParams }: { searchParams: PageProps<"/admin/message
           <li key={d.id} className="rounded-xl bg-white p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="font-semibold">
-                {d.nom} <span className="ml-2 rounded-md bg-ciel-100 px-2 py-0.5 text-sm">{SUJETS[d.sujet]}</span>
+                {d.nom} <span className="ml-2 rounded-md bg-orange-100 px-2 py-0.5 text-sm">{SUJETS[d.sujet]}</span>
               </p>
               <p className="text-sm text-ink-muted">{formatDate(d.cree_le)}</p>
             </div>
             <p className="mt-1 text-sm">
               {d.email && (
-                <a href={`mailto:${d.email}`} className="text-bleu underline">
+                <a href={`mailto:${d.email}`} className="text-orange-700 underline">
                   {d.email}
                 </a>
               )}
               {d.email && d.telephone && " · "}
               {d.telephone && (
-                <a href={`tel:${d.telephone}`} className="text-bleu underline">
+                <a href={`tel:${d.telephone}`} className="text-orange-700 underline">
                   {d.telephone}
                 </a>
               )}

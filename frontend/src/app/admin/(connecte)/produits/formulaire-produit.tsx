@@ -61,7 +61,7 @@ export function FormulaireProduit({ produit, categories }: Props) {
       <div className="grid gap-5 sm:grid-cols-2">
         <Champ libelle="Seuil d'alerte de stock" name="seuil_alerte" type="number" min={0} defaultValue={produit?.seuil_alerte ?? 5} />
         <label className="flex items-center gap-3 self-end pb-2">
-          <input type="checkbox" name="publie" defaultChecked={produit?.publie} className="size-5 accent-bleu" />
+          <input type="checkbox" name="publie" defaultChecked={produit?.publie} className="size-5 accent-orange-700" />
           <span className="font-semibold">Publié sur la boutique</span>
         </label>
       </div>

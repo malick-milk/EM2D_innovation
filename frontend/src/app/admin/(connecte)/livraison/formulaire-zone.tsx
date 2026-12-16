@@ -25,7 +25,7 @@ export function FormulaireZone({ zone }: { zone?: Zone }) {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <label className="flex min-h-11 items-center gap-3">
-          <input type="checkbox" name="actif" defaultChecked={zone?.actif ?? true} className="size-5 accent-bleu" />
+          <input type="checkbox" name="actif" defaultChecked={zone?.actif ?? true} className="size-5 accent-orange-700" />
           Proposée aux clients
         </label>
         <Button type="submit" disabled={enCours} variant={zone ? "outline" : "default"}>

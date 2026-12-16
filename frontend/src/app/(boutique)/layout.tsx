@@ -20,25 +20,25 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
       </a>
       {/* Bandeau de réassurance, comme sur les grands sites marchands : ce que le
           client veut savoir avant d'acheter (livraison, paiement, conseil) */}
-      <div className="bg-navy-800 text-xs text-white/85">
+      <div className="bg-brun-800 text-xs text-white/85">
         <ul className="mx-auto flex max-w-[1200px] items-center justify-center gap-x-8 gap-y-1 overflow-x-auto px-6 py-2 whitespace-nowrap sm:justify-between">
           <li className="flex items-center gap-2">
-            <Truck aria-hidden className="size-4 text-ciel-clair" />
+            <Truck aria-hidden className="size-4 text-orange-clair" />
             Livraison à Dakar et dans les régions
           </li>
           <li className="hidden items-center gap-2 sm:flex">
-            <Wallet aria-hidden className="size-4 text-ciel-clair" />
+            <Wallet aria-hidden className="size-4 text-orange-clair" />
             Paiement à la livraison, Wave ou Orange Money
           </li>
           <li className="hidden items-center gap-2 md:flex">
-            <Headset aria-hidden className="size-4 text-ciel-clair" />
+            <Headset aria-hidden className="size-4 text-orange-clair" />
             <Link href="/contact" className="hover:text-white hover:underline">
               Conseil avant achat
             </Link>
           </li>
         </ul>
       </div>
-      <header className="bg-navy text-white">
+      <header className="bg-brun text-white">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-4 px-6 py-4">
           {/* Le nom accessible du lien vient du logo (role="img") : « EM2D Innovation » */}
           <Link href="/" title="Accueil" className="flex min-h-11 items-center rounded-md text-[1.75rem] sm:text-[2rem]">
@@ -54,21 +54,21 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
               name="q"
               type="search"
               placeholder="Routeur, SSD, onduleur…"
-              className="min-h-11 w-full rounded-full border-0 bg-white px-5 text-navy placeholder:text-ink-muted"
+              className="min-h-11 w-full rounded-full border-0 bg-white px-5 text-brun placeholder:text-ink-muted"
             />
             <button type="submit" className={classesBouton("primaire")}>
               Rechercher
             </button>
           </form>
           <nav aria-label="Principal" className="ml-auto flex items-center gap-4 font-semibold sm:gap-5">
-            <Link href="/boutique" className="hover:text-ciel">
+            <Link href="/boutique" className="hover:text-orange">
               Boutique
             </Link>
-            <Link href="/contact" className="hover:text-ciel">
+            <Link href="/contact" className="hover:text-orange">
               Contact
             </Link>
             {/* Sur mobile, icône seule : le nom reste lu par les lecteurs d'écran (aria-label) */}
-            <Link href="/compte" aria-label="Mon compte" className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 hover:text-ciel">
+            <Link href="/compte" aria-label="Mon compte" className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 hover:text-orange">
               <UserRound aria-hidden className="size-5" />
               <span aria-hidden className="hidden sm:inline">
                 Compte
@@ -87,7 +87,7 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
         {children}
       </main>
 
-      <footer className="bg-navy text-white/80">
+      <footer className="bg-brun text-white/80">
         <div className="mx-auto grid max-w-[1200px] gap-10 px-6 py-12 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <Logo variante="sombre" className="text-2xl" />
@@ -102,22 +102,22 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
             <p className="font-semibold text-white">Aide</p>
             <ul className="mt-3 space-y-2 text-sm">
               <li>
-                <Link href="/contact" className="hover:text-ciel-clair">
+                <Link href="/contact" className="hover:text-orange-clair">
                   Nous contacter
                 </Link>
               </li>
               <li>
-                <Link href="/contact?sujet=entreprise" className="hover:text-ciel-clair">
+                <Link href="/contact?sujet=entreprise" className="hover:text-orange-clair">
                   Devis entreprise
                 </Link>
               </li>
               <li>
-                <Link href="/compte" className="hover:text-ciel-clair">
+                <Link href="/compte" className="hover:text-orange-clair">
                   Mes commandes
                 </Link>
               </li>
               <li>
-                <Link href="/panier" className="hover:text-ciel-clair">
+                <Link href="/panier" className="hover:text-orange-clair">
                   Mon panier
                 </Link>
               </li>
@@ -146,10 +146,10 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
 async function BarreCategories() {
   const categories = (await lireCategories()).filter((c) => c.parent_id === null);
   return (
-    <nav aria-label="Catégories" className="border-t border-white/10 bg-navy">
+    <nav aria-label="Catégories" className="border-t border-white/10 bg-brun">
       <ul className="mx-auto flex max-w-[1200px] gap-1 overflow-x-auto px-4 text-sm font-semibold">
         <li>
-          <Link href="/boutique" className="flex min-h-12 items-center px-3 whitespace-nowrap hover:bg-navy-800 hover:text-ciel-clair">
+          <Link href="/boutique" className="flex min-h-12 items-center px-3 whitespace-nowrap hover:bg-brun-800 hover:text-orange-clair">
             Tous les produits
           </Link>
         </li>
@@ -159,9 +159,9 @@ async function BarreCategories() {
             <li key={c.id}>
               <Link
                 href={`/boutique?categorie=${c.slug}`}
-                className="flex min-h-12 items-center gap-2 px-3 whitespace-nowrap hover:bg-navy-800 hover:text-ciel-clair"
+                className="flex min-h-12 items-center gap-2 px-3 whitespace-nowrap hover:bg-brun-800 hover:text-orange-clair"
               >
-                {Icone && <Icone aria-hidden className="size-4 text-ciel-clair" />}
+                {Icone && <Icone aria-hidden className="size-4 text-orange-clair" />}
                 {c.nom}
               </Link>
             </li>
@@ -180,7 +180,7 @@ async function PiedRayons() {
       <ul className="mt-3 space-y-2 text-sm">
         {rayons.map((r) => (
           <li key={r.id}>
-            <Link href={`/boutique?categorie=${r.slug}`} className="hover:text-ciel-clair">
+            <Link href={`/boutique?categorie=${r.slug}`} className="hover:text-orange-clair">
               {r.nom}
             </Link>
           </li>
@@ -199,7 +199,7 @@ function LienPanier({ nombre }: { nombre: number }) {
   return (
     <Link
       href="/panier"
-      className="relative flex min-h-11 min-w-11 items-center justify-center gap-1.5 hover:text-ciel"
+      className="relative flex min-h-11 min-w-11 items-center justify-center gap-1.5 hover:text-orange"
       aria-label={nombre > 0 ? `Panier, ${nombre} article${nombre > 1 ? "s" : ""}` : "Panier, vide"}
     >
       <ShoppingCart aria-hidden className="size-5" />
@@ -207,7 +207,7 @@ function LienPanier({ nombre }: { nombre: number }) {
         Panier
       </span>
       {nombre > 0 && (
-        <span aria-hidden className="rounded-full bg-terracotta px-2 py-0.5 text-xs font-bold tabular-nums">
+        <span aria-hidden className="rounded-full bg-orange-700 px-2 py-0.5 text-xs font-bold tabular-nums">
           {nombre}
         </span>
       )}

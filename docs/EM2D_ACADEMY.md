@@ -1147,3 +1147,92 @@ ORDER BY 2 DESC;
 
 `NOT EXISTS` est plus sûr qu'un `LEFT JOIN … IS NULL` quand un produit peut avoir plusieurs images : il ne multiplie pas les lignes.
 </details>
+
+---
+
+# Intermède 2 — Changer de palette sans casser l'accessibilité (D-024)
+
+Le fondateur a voulu ses quatre couleurs : brun `#2B1E17`, orange `#E4572E`, sable `#E8D8C3`, crème `#FBF6EE`. Changer les couleurs de **tout** le site (boutique, back-office, logo, factures) a pris peu de temps. Ce n'est pas un hasard : c'est le travail fait dès l'étape 0 qui le permet.
+
+## 1. Les jetons de design : une seule source
+
+Aucune couleur n'est écrite en dur dans les composants. Elles sont toutes déclarées une fois, dans `globals.css` :
+
+```css
+@theme {
+  --color-brun: #2b1e17;      /* devient bg-brun, text-brun, border-brun… */
+  --color-orange-700: #b93b15;
+}
+```
+
+Changer la valeur d'un jeton change toutes les pages d'un coup. C'est la même idée qu'une **constante** en Python : on n'écrit pas `0.18` partout, on écrit `TAUX_TVA`.
+
+## 2. Une couleur, une famille de nuances
+
+L'orange du fondateur est trop clair pour porter du texte (3,42:1 sur crème, il faut 4,5). Plutôt que de le refuser, on lui crée une famille **de la même teinte** :
+
+| Nuance | Rôle | Pourquoi |
+|---|---|---|
+| `orange` `#E4572E` | décor, icônes, logo | la couleur de la marque, là où elle n'a pas à être lue |
+| `orange-700` `#B93B15` | boutons, liens | même teinte, plus sombre : 5,68:1 avec du blanc |
+| `orange-clair` `#F28A63` | accent sur fond brun | plus clair : 6,60:1 sur le brun |
+
+Pour trouver `orange-700`, on garde la **teinte** (H) et la **saturation** (S) et on baisse seulement la **luminosité** (L), avec le module `colorsys` de Python :
+
+```python
+import colorsys
+
+def assombrir(hexa: str, luminosite: float) -> str:
+    r, g, b = (int(hexa[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    h, _, s = colorsys.rgb_to_hls(r, g, b)       # attention : l'ordre est H, L, S
+    r, g, b = colorsys.hls_to_rgb(h, luminosite, s)
+    return "#" + "".join(f"{round(v * 255):02x}" for v in (r, g, b))
+
+print(assombrir("#e4572e", 0.40))  # un orange plus sombre, de la même famille
+```
+
+## 3. Renommer sans se tromper : les expressions régulières
+
+Les classes `bg-navy`, `text-bleu`… devaient devenir `bg-brun`, `text-orange-700`. Un simple « remplacer tout » aurait cassé des mots (`bleu` dans un commentaire, `navy` dans `navy-800`). On a utilisé deux outils des expressions régulières :
+
+```python
+import re
+
+CORRESPONDANCE = {"navy-800": "brun-800", "navy": "brun", "bleu": "orange-700"}
+# (?<=-)  : « précédé d'un tiret » (regard en arrière) -> seulement dans bg-navy, text-navy…
+# (?![\w-]) : « pas suivi d'une lettre ou d'un tiret » -> navy ne mange pas navy-800
+motif = re.compile(r"(?<=-)(" + "|".join(sorted(CORRESPONDANCE, key=len, reverse=True)) + r")(?![\w-])")
+print(motif.sub(lambda m: CORRESPONDANCE[m.group(1)], "bg-navy hover:bg-navy-800 text-bleu"))
+# bg-brun hover:bg-brun-800 text-orange-700
+```
+
+Le tri par longueur (`navy-800` avant `navy`) est une précaution de plus : dans une alternative `a|b`, l'expression essaie les possibilités dans l'ordre.
+
+## 4. Pourquoi renommer, et pas seulement changer les valeurs ?
+
+On aurait pu garder `--color-navy: #2b1e17`. Ça marche… mais le prochain développeur lit `bg-navy` et s'attend à du bleu marine. **Un nom qui ment est un bug en attente.**
+
+## Exercices
+
+1. Avec la fonction `contraste` de la leçon 0, vérifie trois lignes du tableau de DESIGN_SYSTEM.md §2.3 : brun sur crème, blanc sur `orange-700`, `orange-clair` sur brun.
+2. Avec `assombrir`, cherche la luminosité **la plus haute** qui donne un orange lisible (≥ 4,5:1) avec du texte blanc. Compare avec `#B93B15`.
+3. Pourquoi le vert `success` reste-t-il, alors que le fondateur n'a donné que quatre couleurs ? (Indice : D-024, point 6.)
+
+<details><summary>Correction de l'exercice 2</summary>
+
+```python
+for pourcent in range(60, 20, -1):
+    candidat = assombrir("#e4572e", pourcent / 100)
+    if contraste("#ffffff", candidat) >= 4.5:
+        print(pourcent, candidat, round(contraste("#ffffff", candidat), 2))
+        break
+```
+
+On trouve un orange autour de 47 % de luminosité, juste au seuil (≈ 4,5:1). On a choisi un peu plus sombre (`#B93B15`, 5,68:1) pour garder une **marge** : un écran de téléphone en plein soleil, ou mal réglé, réduit le contraste réel.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+Un état (« En stock », « Payé ») ne doit pas ressembler à une action ni à une erreur. L'orange est la couleur des boutons, et il est voisin du rouge d'erreur : un « En stock » orange serait ambigu. Le vert garde un sens que tout le monde comprend, et il évoque l'agriculture.
+</details>
+

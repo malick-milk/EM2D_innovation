@@ -53,7 +53,7 @@ async function Indicateurs() {
 
 function Carte({ titre, valeur, lien }: { titre: string; valeur: number; lien: string }) {
   return (
-    <Link href={lien} className="rounded-xl bg-white p-6 hover:shadow-[0_4px_16px_rgba(11,31,58,0.08)]">
+    <Link href={lien} className="rounded-xl bg-white p-6 hover:shadow-[0_4px_16px_rgba(43,30,23,0.08)]">
       <p className="text-sm text-ink-muted">{titre}</p>
       <p className="mt-2 text-3xl font-bold tabular-nums">{valeur}</p>
     </Link>

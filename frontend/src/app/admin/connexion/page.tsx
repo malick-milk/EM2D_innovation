@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Connexion au back-office", robots: {
 
 export default function PageConnexion() {
   return (
-    <main className="flex flex-1 items-center justify-center bg-navy px-6 py-16">
+    <main className="flex flex-1 items-center justify-center bg-brun px-6 py-16">
       <div className="w-full max-w-md rounded-xl bg-white p-8">
         <Logo className="text-3xl" />
         <h1 className="mt-2 text-2xl font-bold">Back-office</h1>
@@ -15,7 +15,7 @@ export default function PageConnexion() {
         <div className="mt-6">
           <FormulaireConnexion />
         </div>
-        <Link href="/" className="mt-6 inline-block text-sm text-bleu underline">
+        <Link href="/" className="mt-6 inline-block text-sm text-orange-700 underline">
           ← Retour au site
         </Link>
       </div>

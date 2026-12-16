@@ -23,9 +23,10 @@ import {
 export type Rayon = { icone: LucideIcon; fond: string; accent: string; accroche: string };
 
 export const RAYONS: Record<string, Rayon> = {
-  informatique: { icone: Monitor, fond: "bg-ciel-100", accent: "text-bleu", accroche: "Ordinateurs, stockage, accessoires" },
-  reseaux: { icone: Network, fond: "bg-lavande", accent: "text-lavande-700", accroche: "Routeurs, switchs, Wi-Fi" },
-  bureautique: { icone: Printer, fond: "bg-cream", accent: "text-terracotta", accroche: "Imprimantes, onduleurs" },
+  // Couples fond/accent vérifiés (DESIGN_SYSTEM §9.2) : tous ≥ 4,5:1
+  informatique: { icone: Monitor, fond: "bg-sable", accent: "text-brun", accroche: "Ordinateurs, stockage, accessoires" },
+  reseaux: { icone: Network, fond: "bg-orange-100", accent: "text-orange-700", accroche: "Routeurs, switchs, Wi-Fi" },
+  bureautique: { icone: Printer, fond: "bg-sable-100", accent: "text-orange-800", accroche: "Imprimantes, onduleurs" },
   agriculture: { icone: Sprout, fond: "bg-vert-100", accent: "text-success", accroche: "Irrigation, capteurs connectés" },
 };
 
@@ -42,7 +43,7 @@ const SOUS_CATEGORIES: Record<string, { icone: LucideIcon; rayon: string }> = {
   capteurs: { icone: Gauge, rayon: "agriculture" },
 };
 
-const PAR_DEFAUT: Rayon = { icone: Package, fond: "bg-surface", accent: "text-navy", accroche: "Voir les produits" };
+const PAR_DEFAUT: Rayon = { icone: Package, fond: "bg-sable-100", accent: "text-brun", accroche: "Voir les produits" };
 
 /** Icône et couleurs d'une catégorie (rayon ou sous-catégorie), par son slug. */
 export function visuelCategorie(slug: string): Rayon {

@@ -20,9 +20,20 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-008 | Next.js 16 avec Cache Components | 2026-12-14 | Acceptée |
 | D-009 | Listes de valeurs en `text` + `CHECK` | 2026-12-14 | Acceptée |
 | D-010 | Le stock est la somme des mouvements | 2026-12-14 | Acceptée |
-| D-011 | Palette Navy + tons de terre | 2026-12-14 | Acceptée |
+| D-011 | Palette Navy + tons de terre | 2026-12-14 | Remplacée par D-014 |
 | D-012 | Périmètre V1 : la boutique seule | 2026-12-14 | Remplacée par D-013 |
 | D-013 | Périmètre V1 : boutique + ERP, factures comprises | 2026-12-14 | Acceptée |
+| D-014 | Palette adaptée de LDLC | 2026-12-14 | Remplacée par D-024 |
+| D-015 | Réponses du fondateur : factures, TVA, stock | 2026-12-14 | Acceptée |
+| D-016 | Jetons JWT dans des cookies httpOnly | 2026-12-14 | Acceptée |
+| D-017 | Recherche plein texte sans accents | 2026-12-14 | Acceptée |
+| D-018 | Commande avec ou sans compte, fiche client unique | 2026-12-14 | Acceptée |
+| D-019 | Composants shadcn/ui, adaptés à la charte | 2026-12-14 | Acceptée |
+| D-020 | Logo : piste 2 « EM²D, l'exposant » | 2026-12-15 | Acceptée (couleurs : D-024) |
+| D-021 | Paiements saisis, factures à la livraison | 2026-12-15 | Acceptée |
+| D-022 | Stock bloquant, sortie à la confirmation | 2026-12-15 | Acceptée |
+| D-023 | Passe de design, structure inspirée de LDLC | 2026-12-16 | Acceptée (couleurs : D-024) |
+| D-024 | Palette du fondateur : brun, orange, sable, crème | 2026-12-16 | Acceptée |
 
 ---
 
@@ -197,7 +208,7 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 
 ## D-014 — Palette adaptée de LDLC
 
-> Remplace D-011.
+> Remplace D-011. **Remplacée par D-024** (la structure inspirée de LDLC reste, voir D-023).
 
 **Contexte.** Le fondateur a demandé de s'inspirer des couleurs de LDLC, un grand site français de vente de matériel informatique. On a analysé sa feuille de style (fréquence et rôle de chaque couleur) et ses captures d'écran : [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) §1.6.
 
@@ -364,10 +375,32 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 3. **Jamais de case vide** : sans photo, un produit montre l'icône de sa catégorie sur le fond pastel de son rayon (`VisuelProduit`). Dès qu'une photo est envoyée au back-office, elle la remplace.
 4. **Ajout rapide** depuis la carte (quantité 1), sauf en rupture (D-022). Le bouton est au-dessus du lien de la carte et porte le nom du produit pour les lecteurs d'écran.
 5. **Pas de promesse invérifiable** : « Livraison à Dakar et dans les régions, selon la zone », pas « livré en 24 h ».
-6. Deux couleurs ajoutées pour l'agriculture et les réseaux : `vert-100` (fond) et `lavande-700` (texte), contrastes vérifiés (4,56:1 et 7,25:1).
+6. Deux couleurs ajoutées pour l'agriculture et les réseaux : `vert-100` (fond) et `lavande-700` (texte), contrastes vérifiés (4,56:1 et 7,25:1). *Couleurs remplacées par D-024 ; la structure reste.*
 
 **Conséquences.**
 - + La boutique a l'air finie même sans photo, et s'améliore toute seule quand les photos arrivent.
 - + Aucune modification du serveur ni de la base.
 - − Une nouvelle catégorie créée au back-office reçoit l'icône « paquet » tant qu'on ne l'ajoute pas dans `src/lib/rayons.ts`.
 - − Les vraies photos restent la meilleure amélioration possible : à envoyer produit par produit.
+
+## D-024 — Palette du fondateur : brun, orange, sable, crème
+
+> Remplace D-014 pour les couleurs. La structure de D-023 et la construction du logo (D-020) restent.
+
+**Contexte.** Après avoir vu la boutique redessinée (D-023), le fondateur trouve que le contraste Navy / bleu ne lui plaît pas et demande ses quatre couleurs, déjà proposées en D-011 : brun `#2B1E17`, orange `#E4572E`, sable `#E8D8C3`, crème `#FBF6EE`. L'analyse de D-011 tient toujours : brun sur crème est excellent (15,0:1), mais l'orange ne porte pas de petit texte (3,42:1 sur crème, 3,68:1 avec du blanc dessus).
+
+**Décision.**
+1. **Les quatre couleurs du fondateur deviennent la marque**, partout : boutique, back-office, logo, icône de l'onglet, factures PDF.
+2. **L'orange a une famille de nuances**, chacune avec un rôle : `orange` `#E4572E` (décor, icônes, carré du logo), `orange-700` `#B93B15` (boutons et liens, 5,68:1 avec texte blanc), `orange-800` (survol), `orange-clair` `#F28A63` (accent sur fond brun, 6,60:1), `orange-100` (fond léger). Même teinte : la marque reste reconnaissable, le texte reste lisible.
+3. **Rôles** : brun = texte, en-tête, pied de page ; crème = fond des pages ; sable = surfaces secondaires ; cartes et champs en blanc.
+4. **Bordure des champs** `trait` `#9A8472` (3,55:1 sur blanc) : la limite d'un champ doit se voir (WCAG 1.4.11), ce que la bordure claire précédente ne garantissait pas.
+5. Les jetons sont **renommés** (`navy` → `brun`, `bleu` → `orange-700`…) plutôt que gardés sous leur ancien nom : une classe `bg-navy` qui affiche du brun tromperait le prochain lecteur du code.
+6. Le vert `success` est gardé pour les états (« En stock », « Payé ») et le rayon Agriculture : un état ne se dit pas en orange, trop proche de l'erreur.
+
+**Conséquences.**
+- + Une identité chaude et propre à EM2D, loin des codes de LDLC.
+- + Toutes les combinaisons de texte utilisées atteignent 4,5:1 (tableau complet : DESIGN_SYSTEM.md §2.3).
+- − L'orange vif ne peut pas servir de bouton à texte blanc : le bouton est plus sombre que l'orange de la marque. C'est la contrepartie de la lisibilité.
+- − Le rouge d'erreur et l'orange sont voisins : une erreur porte toujours une icône et un texte (règle 7).
+- − La décision sur l'étape 5 (devis, dépenses, KPI) prend le numéro D-025.
+

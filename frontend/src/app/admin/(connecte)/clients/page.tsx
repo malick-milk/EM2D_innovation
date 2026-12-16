@@ -56,7 +56,7 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/clients">, "search
             {resultats.elements.map((c) => (
               <TableRow key={c.id}>
                 <TableCell>
-                  <Link href={`/admin/clients/${c.id}`} className="font-semibold text-bleu underline-offset-4 hover:underline">
+                  <Link href={`/admin/clients/${c.id}`} className="font-semibold text-orange-700 underline-offset-4 hover:underline">
                     {c.raison_sociale ?? c.nom}
                   </Link>
                   <span className="ml-2 inline-flex gap-1">

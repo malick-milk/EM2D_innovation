@@ -23,9 +23,9 @@ export async function CarteStock({ produit, peutSaisir }: { produit: ProduitAdmi
       </p>
 
       {peutSaisir && historique.total === 0 && (
-        <p className="mt-4 rounded-lg bg-ciel-100 p-3 text-sm">
+        <p className="mt-4 rounded-lg bg-orange-100 p-3 text-sm">
           Pas encore de stock initial.{" "}
-          <Link href="/admin/stock" className="font-semibold text-bleu underline">
+          <Link href="/admin/stock" className="font-semibold text-orange-700 underline">
             Saisir l&apos;inventaire initial
           </Link>
         </p>
@@ -33,7 +33,7 @@ export async function CarteStock({ produit, peutSaisir }: { produit: ProduitAdmi
 
       {peutSaisir && historique.total > 0 && (
         <details className="mt-4">
-          <summary className="min-h-11 cursor-pointer py-2 font-semibold text-bleu">Saisir un mouvement</summary>
+          <summary className="min-h-11 cursor-pointer py-2 font-semibold text-orange-700">Saisir un mouvement</summary>
           <FormulaireAction action={enregistrerMouvement} bouton="Enregistrer le mouvement" className="mt-2 space-y-3">
             <input type="hidden" name="produit_id" value={produit.id} />
             <div className="space-y-1">
@@ -103,7 +103,7 @@ export async function CarteTarifs({ produit, peutSaisir }: { produit: ProduitAdm
           {tarifs.map((t) => (
             <li key={t.fournisseur_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span>
-                <Link href={`/admin/fournisseurs/${t.fournisseur_id}`} className="font-semibold hover:text-bleu">
+                <Link href={`/admin/fournisseurs/${t.fournisseur_id}`} className="font-semibold hover:text-orange-700">
                   {t.fournisseur_nom}
                 </Link>
                 {t.fournisseur_principal && <span className="ml-2 text-sm text-success">Principal</span>}
@@ -126,7 +126,7 @@ export async function CarteTarifs({ produit, peutSaisir }: { produit: ProduitAdm
       )}
       {peutSaisir && fournisseurs.length > 0 && (
         <details className="mt-4">
-          <summary className="min-h-11 cursor-pointer py-2 font-semibold text-bleu">Ajouter ou modifier un prix</summary>
+          <summary className="min-h-11 cursor-pointer py-2 font-semibold text-orange-700">Ajouter ou modifier un prix</summary>
           <FormulaireAction action={definirTarif} bouton="Enregistrer le prix" className="mt-2 space-y-3">
             <input type="hidden" name="produit_id" value={produit.id} />
             <div className="space-y-1">
@@ -142,7 +142,7 @@ export async function CarteTarifs({ produit, peutSaisir }: { produit: ProduitAdm
             <ChampTexte nom="prix_achat" id="tarif-prix" libelle="Prix d'achat HT (FCFA)" inputMode="decimal" required />
             <ChampTexte nom="reference_fournisseur" id="tarif-ref" libelle="Référence chez le fournisseur" />
             <label className="flex min-h-11 items-center gap-3">
-              <input type="checkbox" name="fournisseur_principal" className="size-5 accent-bleu" />
+              <input type="checkbox" name="fournisseur_principal" className="size-5 accent-orange-700" />
               Fournisseur principal de ce produit
             </label>
           </FormulaireAction>

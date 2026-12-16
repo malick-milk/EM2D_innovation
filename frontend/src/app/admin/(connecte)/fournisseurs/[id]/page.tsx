@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Fournisseur" };
 export default function PageFournisseur({ params }: PageProps<"/admin/fournisseurs/[id]">) {
   return (
     <>
-      <Link href="/admin/fournisseurs" className="text-sm text-bleu underline">
+      <Link href="/admin/fournisseurs" className="text-sm text-orange-700 underline">
         ← Fournisseurs
       </Link>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
@@ -60,7 +60,7 @@ async function Contenu({ params }: Pick<PageProps<"/admin/fournisseurs/[id]">, "
                 {tarifs.map((t) => (
                   <TableRow key={t.produit_id}>
                     <TableCell>
-                      <Link href={`/admin/produits/${t.produit_id}`} className="font-semibold hover:text-bleu">
+                      <Link href={`/admin/produits/${t.produit_id}`} className="font-semibold hover:text-orange-700">
                         {t.produit_nom}
                       </Link>
                       {t.fournisseur_principal && <span className="ml-2 text-sm text-success">Principal</span>}
@@ -72,7 +72,7 @@ async function Contenu({ params }: Pick<PageProps<"/admin/fournisseurs/[id]">, "
               </TableBody>
             </Table>
           )}
-          <Link href={`/admin/achats?fournisseur=${fournisseur.id}`} className="mt-4 inline-block font-semibold text-bleu underline underline-offset-4">
+          <Link href={`/admin/achats?fournisseur=${fournisseur.id}`} className="mt-4 inline-block font-semibold text-orange-700 underline underline-offset-4">
             Voir ses bons de commande
           </Link>
         </section>

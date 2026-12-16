@@ -64,7 +64,7 @@ async function ContenuPanier() {
                 className="size-20 shrink-0 rounded-lg border border-border"
               />
               <div className="min-w-0 flex-1">
-                <Link href={`/produits/${ligne.slug}`} className="font-semibold hover:text-bleu">
+                <Link href={`/produits/${ligne.slug}`} className="font-semibold hover:text-orange-700">
                   {ligne.nom}
                 </Link>
                 <p className="text-sm text-ink-muted">
@@ -138,7 +138,7 @@ async function ContenuPanier() {
                 Passer commande
               </Link>
             )}
-            <Link href="/boutique" className="block text-center text-sm font-semibold text-bleu underline underline-offset-4">
+            <Link href="/boutique" className="block text-center text-sm font-semibold text-orange-700 underline underline-offset-4">
               Continuer mes achats
             </Link>
           </CardContent>
