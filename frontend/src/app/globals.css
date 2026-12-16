@@ -29,6 +29,10 @@
   /* Sous-titre du logo sur fond Navy (D-020) */
   --color-ciel-clair: #5cc8ec;
   --color-lavande: #ece8f6;
+  /* Accent du rayon Réseaux, sur fond lavande (contraste 7,25:1) */
+  --color-lavande-700: #4b3f8f;
+  /* Fond du rayon Agriculture : vert très pâle, accent `success` (contraste 4,56:1) */
+  --color-vert-100: #e3f1e8;
   --color-surface: #f4f5f7;
   --color-cream: #fbf6ee;
   --color-sand: #e8d8c3;

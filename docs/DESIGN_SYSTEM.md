@@ -355,3 +355,43 @@ import { Logo } from "@/components/logo";
 ```
 
 Le composant porte `role="img"` et `aria-label="EM2D Innovation"` : un lecteur d'écran annonce le nom, et un lien qui l'entoure prend ce nom (« EM2D Innovation, lien »).
+
+---
+
+## 9. Boutique : structure, rayons et visuels (D-023)
+
+![Accueil de la boutique après la passe de design](assets/design-boutique/accueil-bureau.png)
+
+### 9.1 Structure des pages
+
+| Zone | Contenu |
+|---|---|
+| Bandeau haut (`navy-800`, 12 px) | livraison, paiement, conseil ; seul le premier reste sur mobile |
+| En-tête (`navy`) | logo, recherche, Boutique, Contact, Compte, Panier |
+| Barre de rayons | « Tous les produits » + chaque rayon avec son icône (`ciel-clair`) ; défile horizontalement sur mobile |
+| Accueil | bannière (2/3) + deux tuiles (1/3) → barre de réassurance → rayons → nouveautés → bandeau entreprises |
+| Catalogue | colonne de catégories (ordinateur) ou pastilles qui défilent (mobile) ; grille 1 / 2 / 3 colonnes |
+| Fiche produit | fil d'Ariane Accueil › Rayon › Catégorie ; visuel carré ; bloc prix + disponibilité + panier ; engagements |
+| Pied de page | marque, rayons, aide, paiement et livraison (pastilles Espèces, Wave, Orange Money, Virement), barre © |
+
+### 9.2 Identité des rayons (`src/lib/rayons.ts`)
+
+| Rayon | Icône | Fond | Accent | Contraste accent/fond |
+|---|---|---|---|---|
+| Informatique | `Monitor` | `ciel-100` | `bleu` | 7,07:1 |
+| Réseaux | `Network` | `lavande` | `lavande-700` `#4b3f8f` | 7,25:1 |
+| Bureautique | `Printer` | `cream` | `terracotta` | 5,25:1 |
+| Agriculture | `Sprout` | `vert-100` `#e3f1e8` | `success` | 4,56:1 |
+
+Chaque sous-catégorie a sa propre icône (Laptop, HardDrive, Router, Wifi, Droplets…) et hérite des couleurs de son rayon. Une catégorie inconnue reçoit `Package` sur fond `surface`.
+
+### 9.3 Visuel produit (`VisuelProduit`)
+
+- Avec photo : `object-contain` sur fond blanc, léger zoom au survol de la carte.
+- Sans photo : fond pastel du rayon, deux cercles blancs en filigrane, icône Lucide trait 1,25. Tailles : `carte` (80 px), `fiche` (160 px), `vignette` (32 px). Décoratif : `aria-hidden`, le nom du produit est toujours écrit à côté.
+
+### 9.4 Carte produit
+
+Carte blanche, bord `border`, coins 16 px, s'élève au survol. Visuel 16:9 sur petit téléphone, 4:3 dès 420 px ; marque (majuscules, 12 px) ; nom sur deux lignes maximum (hauteur réservée pour aligner les prix) ; disponibilité ; prix 20 px gras ; bouton rond « ajouter » 44 px (cible tactile suffisante). Toute la carte est cliquable (lien étiré), le bouton reste au-dessus (`z-10`).
+
+![Catalogue sur un téléphone de 360 px](assets/design-boutique/rayon-mobile-360.png)

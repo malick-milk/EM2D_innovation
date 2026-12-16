@@ -3,9 +3,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Headset, PackageCheck, Truck, Wallet } from "lucide-react";
 import { AjouterAuPanier } from "@/components/ajouter-au-panier";
 import { Disponibilite } from "@/components/disponibilite";
-import { lireProduit, urlMedia } from "@/lib/api";
+import { VisuelProduit } from "@/components/visuel-produit";
+import { lireCategories, lireProduit, urlMedia } from "@/lib/api";
 import { formatPrix } from "@/lib/format";
 
 type Params = PageProps<"/produits/[slug]">["params"];
@@ -28,37 +30,49 @@ export default function PageProduit({ params }: PageProps<"/produits/[slug]">) {
 }
 
 async function FicheProduit({ params }: { params: Params }) {
-  const produit = await lireProduit((await params).slug);
+  const [produit, categories] = await Promise.all([lireProduit((await params).slug), lireCategories()]);
   if (!produit) notFound(); // affiche not-found.tsx avec un code 404
 
   const [principale, ...autres] = produit.images;
+  // Fil d'Ariane complet : Accueil › Rayon › Catégorie (le rayon est le parent)
+  const parent = categories.find((c) => c.id === produit.categorie.parent_id);
   return (
     <>
       <nav aria-label="Fil d'Ariane" className="text-sm text-ink-muted">
-        <Link href="/boutique" className="hover:text-bleu">
-          Boutique
-        </Link>{" "}
-        ›{" "}
-        <Link href={`/boutique?categorie=${produit.categorie.slug}`} className="hover:text-bleu">
-          {produit.categorie.nom}
-        </Link>
+        <ol className="flex flex-wrap items-center gap-x-2">
+          <li>
+            <Link href="/" className="hover:text-bleu hover:underline">
+              Accueil
+            </Link>
+          </li>
+          {parent && (
+            <li className="before:mr-2 before:content-['›']">
+              <Link href={`/boutique?categorie=${parent.slug}`} className="hover:text-bleu hover:underline">
+                {parent.nom}
+              </Link>
+            </li>
+          )}
+          <li className="before:mr-2 before:content-['›']">
+            <Link href={`/boutique?categorie=${produit.categorie.slug}`} className="hover:text-bleu hover:underline">
+              {produit.categorie.nom}
+            </Link>
+          </li>
+        </ol>
       </nav>
 
       <div className="mt-6 grid gap-10 lg:grid-cols-2">
         <div>
-          <div className="relative aspect-square overflow-hidden rounded-xl bg-cream">
-            {principale ? (
-              <Image src={urlMedia(principale.url)} alt={principale.texte_alternatif} fill unoptimized priority className="object-contain p-6" />
-            ) : (
-              <div className="flex h-full items-center justify-center text-7xl font-bold text-sand" aria-hidden>
-                {produit.nom.slice(0, 1)}
-              </div>
-            )}
-          </div>
+          <VisuelProduit
+            image={principale ?? null}
+            categorie={produit.categorie.slug}
+            taille="fiche"
+            priority
+            className="aspect-square rounded-2xl border border-border"
+          />
           {autres.length > 0 && (
             <ul className="mt-4 grid grid-cols-4 gap-3">
               {autres.map((image) => (
-                <li key={image.id} className="relative aspect-square overflow-hidden rounded-lg bg-cream">
+                <li key={image.id} className="relative aspect-square overflow-hidden rounded-lg border border-border bg-white">
                   <Image src={urlMedia(image.url)} alt={image.texte_alternatif} fill unoptimized className="object-contain p-2" />
                 </li>
               ))}
@@ -71,10 +85,11 @@ async function FicheProduit({ params }: { params: Params }) {
             {produit.marque && <>{produit.marque} · </>}Réf. {produit.reference}
           </p>
           <h1 className="mt-2 text-3xl font-bold">{produit.nom}</h1>
-          <p className="mt-6 text-3xl font-semibold tabular-nums">{formatPrix(produit.prix_ttc)}</p>
-          {Number(produit.taux_tva) > 0 && <p className="text-sm text-ink-muted">TTC, dont TVA {Number(produit.taux_tva)} %</p>}
 
-          <div className="mt-8 rounded-xl bg-white p-6">
+          <div className="mt-6 rounded-2xl border border-border bg-white p-6">
+            <p className="text-3xl font-bold tabular-nums">{formatPrix(produit.prix_ttc)}</p>
+            {Number(produit.taux_tva) > 0 && <p className="text-sm text-ink-muted">TTC, dont TVA {Number(produit.taux_tva)} %</p>}
+            <hr className="my-5 border-border" />
             <Disponibilite etat={produit.disponibilite} restant={produit.stock_restant} className="mb-4 text-base" />
             {produit.disponibilite === "rupture" ? (
               // D-022 : on ne vend pas ce qu'on n'a pas. Le bouton disparaît, le contact reste.
@@ -98,6 +113,20 @@ async function FicheProduit({ params }: { params: Params }) {
               </Link>
             </p>
           </div>
+
+          <ul aria-label="Nos engagements" className="mt-4 grid gap-3 rounded-2xl bg-white p-5 text-sm sm:grid-cols-2">
+            {[
+              { icone: Truck, texte: "Livraison à Dakar et dans les régions" },
+              { icone: Wallet, texte: "Paiement à la livraison, Wave ou Orange Money" },
+              { icone: Headset, texte: "Conseil avant et après l'achat" },
+              { icone: PackageCheck, texte: "Commande suivie dans votre compte" },
+            ].map(({ icone: Icone, texte }) => (
+              <li key={texte} className="flex items-center gap-3">
+                <Icone aria-hidden className="size-5 shrink-0 text-bleu" />
+                {texte}
+              </li>
+            ))}
+          </ul>
 
           {produit.description && (
             <section className="mt-8">

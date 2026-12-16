@@ -1,10 +1,11 @@
-import { ShoppingCart, UserRound } from "lucide-react";
+import { Headset, ShoppingCart, Truck, UserRound, Wallet } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Logo } from "@/components/logo";
 import { classesBouton } from "@/components/ui/classes";
 import { lireCategories } from "@/lib/api";
 import { lirePanier } from "@/lib/panier";
+import { RAYONS } from "@/lib/rayons";
 
 /**
  * Gabarit de la boutique : en-tête Navy et barre de catégories (structure inspirée
@@ -17,6 +18,26 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
       <a href="#contenu" className="sr-only focus:not-sr-only focus:absolute focus:p-3">
         Aller au contenu
       </a>
+      {/* Bandeau de réassurance, comme sur les grands sites marchands : ce que le
+          client veut savoir avant d'acheter (livraison, paiement, conseil) */}
+      <div className="bg-navy-800 text-xs text-white/85">
+        <ul className="mx-auto flex max-w-[1200px] items-center justify-center gap-x-8 gap-y-1 overflow-x-auto px-6 py-2 whitespace-nowrap sm:justify-between">
+          <li className="flex items-center gap-2">
+            <Truck aria-hidden className="size-4 text-ciel-clair" />
+            Livraison à Dakar et dans les régions
+          </li>
+          <li className="hidden items-center gap-2 sm:flex">
+            <Wallet aria-hidden className="size-4 text-ciel-clair" />
+            Paiement à la livraison, Wave ou Orange Money
+          </li>
+          <li className="hidden items-center gap-2 md:flex">
+            <Headset aria-hidden className="size-4 text-ciel-clair" />
+            <Link href="/contact" className="hover:text-white hover:underline">
+              Conseil avant achat
+            </Link>
+          </li>
+        </ul>
+      </div>
       <header className="bg-navy text-white">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-4 px-6 py-4">
           {/* Le nom accessible du lien vient du logo (role="img") : « EM2D Innovation » */}
@@ -67,30 +88,55 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
       </main>
 
       <footer className="bg-navy text-white/80">
-        <div className="mx-auto grid max-w-[1200px] gap-8 px-6 py-12 sm:grid-cols-3">
+        <div className="mx-auto grid max-w-[1200px] gap-10 px-6 py-12 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <Logo variante="sombre" className="text-2xl" />
-            <p className="mt-2 text-sm">Matériel informatique, réseaux, bureautique et agriculture intelligente. Dakar, Sénégal.</p>
+            <p className="mt-3 text-sm leading-relaxed">
+              Matériel informatique, réseaux, bureautique et agriculture intelligente. Conseil et vente à Dakar, Sénégal.
+            </p>
           </div>
+          <Suspense fallback={<div />}>
+            <PiedRayons />
+          </Suspense>
           <div>
-            <p className="font-semibold text-white">Boutique</p>
-            <ul className="mt-2 space-y-1 text-sm">
+            <p className="font-semibold text-white">Aide</p>
+            <ul className="mt-3 space-y-2 text-sm">
               <li>
-                <Link href="/boutique" className="hover:text-ciel">
-                  Tous les produits
+                <Link href="/contact" className="hover:text-ciel-clair">
+                  Nous contacter
                 </Link>
               </li>
               <li>
-                <Link href="/contact" className="hover:text-ciel">
-                  Nous contacter
+                <Link href="/contact?sujet=entreprise" className="hover:text-ciel-clair">
+                  Devis entreprise
+                </Link>
+              </li>
+              <li>
+                <Link href="/compte" className="hover:text-ciel-clair">
+                  Mes commandes
+                </Link>
+              </li>
+              <li>
+                <Link href="/panier" className="hover:text-ciel-clair">
+                  Mon panier
                 </Link>
               </li>
             </ul>
           </div>
           <div>
-            <p className="font-semibold text-white">Paiement</p>
-            <p className="mt-2 text-sm">Après votre commande, nous vous appelons pour la confirmer et convenir du paiement. Paiement en ligne : bientôt disponible.</p>
+            <p className="font-semibold text-white">Paiement et livraison</p>
+            <p className="mt-3 text-sm leading-relaxed">Après votre commande, nous vous appelons pour la confirmer et convenir de la livraison.</p>
+            <ul aria-label="Moyens de paiement acceptés" className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+              {["Espèces", "Wave", "Orange Money", "Virement"].map((moyen) => (
+                <li key={moyen} className="rounded-md border border-white/20 px-2 py-1 text-white">
+                  {moyen}
+                </li>
+              ))}
+            </ul>
           </div>
+        </div>
+        <div className="border-t border-white/10">
+          <p className="mx-auto max-w-[1200px] px-6 py-4 text-xs text-white/60">© EM2D Innovation · Dakar, Sénégal</p>
         </div>
       </footer>
     </>
@@ -100,17 +146,47 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
 async function BarreCategories() {
   const categories = (await lireCategories()).filter((c) => c.parent_id === null);
   return (
-    <nav aria-label="Catégories" className="bg-navy-800">
-      <ul className="mx-auto flex max-w-[1200px] gap-6 overflow-x-auto px-6 py-3 text-sm font-semibold">
-        {categories.map((c) => (
-          <li key={c.id}>
-            <Link href={`/boutique?categorie=${c.slug}`} className="whitespace-nowrap hover:text-ciel">
-              {c.nom}
+    <nav aria-label="Catégories" className="border-t border-white/10 bg-navy">
+      <ul className="mx-auto flex max-w-[1200px] gap-1 overflow-x-auto px-4 text-sm font-semibold">
+        <li>
+          <Link href="/boutique" className="flex min-h-12 items-center px-3 whitespace-nowrap hover:bg-navy-800 hover:text-ciel-clair">
+            Tous les produits
+          </Link>
+        </li>
+        {categories.map((c) => {
+          const Icone = RAYONS[c.slug]?.icone;
+          return (
+            <li key={c.id}>
+              <Link
+                href={`/boutique?categorie=${c.slug}`}
+                className="flex min-h-12 items-center gap-2 px-3 whitespace-nowrap hover:bg-navy-800 hover:text-ciel-clair"
+              >
+                {Icone && <Icone aria-hidden className="size-4 text-ciel-clair" />}
+                {c.nom}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+async function PiedRayons() {
+  const rayons = (await lireCategories()).filter((c) => c.parent_id === null);
+  return (
+    <div>
+      <p className="font-semibold text-white">Nos rayons</p>
+      <ul className="mt-3 space-y-2 text-sm">
+        {rayons.map((r) => (
+          <li key={r.id}>
+            <Link href={`/boutique?categorie=${r.slug}`} className="hover:text-ciel-clair">
+              {r.nom}
             </Link>
           </li>
         ))}
       </ul>
-    </nav>
+    </div>
   );
 }
 

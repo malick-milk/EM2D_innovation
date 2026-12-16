@@ -1,40 +1,39 @@
-import Image from "next/image";
 import Link from "next/link";
+import { AjoutRapide } from "@/components/ajout-rapide";
 import { Disponibilite } from "@/components/disponibilite";
-import { urlMedia } from "@/lib/api";
+import { VisuelProduit } from "@/components/visuel-produit";
 import { formatPrix } from "@/lib/format";
 import type { ProduitResume } from "@/lib/types";
 
-/** Carte produit de la boutique (DESIGN_SYSTEM.md §5). */
+/**
+ * Carte produit de la boutique (DESIGN_SYSTEM §5), sur le modèle des grands sites
+ * marchands : grand visuel, nom sur deux lignes, prix bien visible, disponibilité,
+ * bouton panier. Toute la carte est cliquable ; le bouton panier reste à part.
+ */
 export function CarteProduit({ produit }: { produit: ProduitResume }) {
+  const disponible = produit.disponibilite !== "rupture";
   return (
-    <article className="group relative flex flex-col rounded-xl bg-white p-4 transition-shadow hover:shadow-[0_4px_16px_rgba(11,31,58,0.08)]">
-      <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-cream">
-        {produit.image ? (
-          // unoptimized : l'image vient de l'API ; Next.js n'a pas à la retraiter
-          <Image
-            src={urlMedia(produit.image.url)}
-            alt={produit.image.texte_alternatif}
-            fill
-            unoptimized
-            className="object-contain p-2"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-4xl font-bold text-sand" aria-hidden>
-            {produit.nom.slice(0, 1)}
-          </div>
-        )}
+    <article className="group relative flex flex-col overflow-hidden rounded-xl border border-transparent bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-border hover:shadow-[0_8px_24px_rgba(11,31,58,0.10)]">
+      <VisuelProduit image={produit.image} categorie={produit.categorie.slug} className="aspect-[16/9] min-[420px]:aspect-[4/3]" />
+      <div className="flex flex-1 flex-col p-4">
+        <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
+          {produit.marque ?? produit.categorie.nom}
+        </p>
+        <h3 className="mt-1 line-clamp-2 min-h-[2.75rem] leading-snug font-semibold">
+          {/* Le lien couvre toute la carte (after:absolute) mais reste un seul lien pour les lecteurs d'écran */}
+          <Link href={`/produits/${produit.slug}`} className="after:absolute after:inset-0 group-hover:text-bleu">
+            {produit.nom}
+          </Link>
+        </h3>
+        <Disponibilite etat={produit.disponibilite} restant={produit.stock_restant} className="mt-2" />
+        <div className="mt-auto flex items-end justify-between gap-3 pt-4">
+          <p className="text-xl font-bold tabular-nums">
+            {formatPrix(produit.prix_ttc)}
+            {Number(produit.taux_tva) > 0 && <span className="ml-1 text-xs font-medium text-ink-muted">TTC</span>}
+          </p>
+          {disponible && <AjoutRapide produitId={produit.id} nom={produit.nom} />}
+        </div>
       </div>
-      <p className="mt-3 text-sm text-ink-muted">{produit.categorie.nom}</p>
-      <h3 className="mt-1 font-semibold">
-        {/* Le lien couvre toute la carte (after:absolute) mais reste un seul lien pour les lecteurs d'écran */}
-        <Link href={`/produits/${produit.slug}`} className="after:absolute after:inset-0 after:rounded-xl hover:text-bleu">
-          {produit.nom}
-        </Link>
-      </h3>
-      {produit.marque && <p className="text-sm text-ink-muted">{produit.marque}</p>}
-      <p className="mt-auto pt-3 text-lg font-semibold tabular-nums">{formatPrix(produit.prix_ttc)}</p>
-      <Disponibilite etat={produit.disponibilite} restant={produit.stock_restant} className="mt-1" />
     </article>
   );
 }
