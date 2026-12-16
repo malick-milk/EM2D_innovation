@@ -7,7 +7,7 @@ Le modèle est **vérifié, pas seulement dessiné**. Il décrit la plateforme c
 | Fichier | Rôle |
 |---|---|
 | [database/schema_reference.sql](database/schema_reference.sql) | Le modèle complet en SQL exécutable : 31 tables, 4 vues |
-| [database/verification.sql](database/verification.sql) | Un scénario réel (achat → vente → paiement → facture) + 23 opérations interdites qui doivent être refusées |
+| [database/verification.sql](database/verification.sql) | Un scénario réel (achat → vente → paiement → facture) + 26 opérations interdites qui doivent être refusées |
 
 ```bash
 docker compose exec -T db psql -U em2d -c "CREATE DATABASE em2d_reference"
@@ -21,7 +21,7 @@ docker compose exec -T db psql -U em2d -d em2d_reference -v ON_ERROR_STOP=1 < do
 docker compose exec -T db psql -U em2d -d em2d_reference -v ON_ERROR_STOP=1 < docs/database/verification.sql
 ```
 
-Résultat attendu : 7 lignes « OK vérifié », 21 lignes « OK refusé », puis « Vérification terminée ».
+Résultat attendu : 8 lignes « OK vérifié », 26 lignes « OK refusé », puis « Vérification terminée ».
 
 > **Important.** `schema_reference.sql` sert de plan et de test. La base de l'application, elle, sera créée **par les migrations Alembic**, module par module, au fil des étapes de la V1 puis de la V2 (règle de l'ARCHITECTURE §4). Chaque migration doit être fidèle à ce document. Si un besoin change, on modifie d'abord ce document et le script de référence, puis on écrit la migration.
 

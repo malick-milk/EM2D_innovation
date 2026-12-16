@@ -6,6 +6,7 @@ import { Pagination } from "@/components/pagination";
 import { cn } from "@/components/ui/classes";
 import { lireCategories, rechercherProduits } from "@/lib/api";
 import { parametre } from "@/lib/format";
+import { visuelCategorie } from "@/lib/rayons";
 
 export const metadata: Metadata = { title: "Boutique" };
 
@@ -15,7 +16,7 @@ type Recherche = PageProps<"/boutique">["searchParams"];
 
 export default function Boutique({ searchParams }: PageProps<"/boutique">) {
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-6 py-10">
+    <div className="mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-6">
       {/* Les paramètres d'URL ne sont connus qu'à la requête : tout ce qui en dépend
           s'affiche sous <Suspense>, le reste de la page part tout de suite (D-008). */}
       <Suspense fallback={<p className="text-ink-muted">Chargement du catalogue…</p>}>
@@ -37,6 +38,9 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
   ]);
   const active = categories.find((c) => c.slug === categorie);
   const racines = categories.filter((c) => c.parent_id === null);
+  // Pastilles mobiles : les rayons, puis les sous-catégories du rayon consulté
+  const rayonActif = active && (active.parent_id ?? active.id);
+  const pastilles = racines.flatMap((r) => [r, ...(r.id === rayonActif ? categories.filter((c) => c.parent_id === r.id) : [])]);
 
   const lien = (changements: Record<string, string | number | undefined>) => {
     const p = new URLSearchParams();
@@ -47,11 +51,34 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
 
   return (
     <div className="grid gap-8 lg:grid-cols-[240px_1fr]">
-      <aside aria-label="Filtrer par catégorie">
+      {/* Sur mobile, une longue colonne de liens repousserait les produits hors de
+          l'écran : on montre une rangée de pastilles qui défile horizontalement. */}
+      <nav aria-label="Rayons" className="-mx-4 overflow-x-auto px-4 lg:hidden">
+        <ul className="flex gap-2 whitespace-nowrap">
+          <li>
+            <Link href={lien({ categorie: undefined, page: undefined })} className={cn("inline-flex min-h-10 items-center rounded-full border border-border bg-white px-4 text-sm", !categorie && "border-navy bg-navy text-white")}>
+              Tout
+            </Link>
+          </li>
+          {pastilles.map((c) => (
+            <li key={c.id}>
+              <Link
+                href={lien({ categorie: c.slug, page: undefined })}
+                aria-current={c.slug === categorie ? "page" : undefined}
+                className={cn("inline-flex min-h-10 items-center rounded-full border border-border bg-white px-4 text-sm", c.slug === categorie && "border-navy bg-navy text-white")}
+              >
+                {c.nom}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <aside aria-label="Filtrer par catégorie" className="hidden self-start rounded-2xl border border-border bg-white p-4 lg:block">
         <h2 className="font-semibold">Catégories</h2>
         <ul className="mt-3 space-y-1">
           <li>
-            <Link href={lien({ categorie: undefined, page: undefined })} className={cn("block rounded-lg px-3 py-2 hover:bg-ciel-100", !categorie && "bg-white font-semibold")}>
+            <Link href={lien({ categorie: undefined, page: undefined })} className={cn("block rounded-lg px-3 py-2 hover:bg-ciel-100", !categorie && "bg-ciel-100 font-semibold text-bleu")}>
               Toutes
             </Link>
           </li>
@@ -60,8 +87,9 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
               <Link
                 href={lien({ categorie: r.slug, page: undefined })}
                 aria-current={r.slug === categorie ? "page" : undefined}
-                className={cn("block rounded-lg px-3 py-2 hover:bg-ciel-100", r.slug === categorie && "bg-white font-semibold")}
+                className={cn("flex items-center gap-2 rounded-lg px-3 py-2 font-medium hover:bg-ciel-100", r.slug === categorie && "bg-ciel-100 font-semibold text-bleu")}
               >
+                <IconeRayon slug={r.slug} />
                 {r.nom}
               </Link>
               <ul className="ml-3 border-l border-border pl-2">
@@ -72,7 +100,7 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
                       <Link
                         href={lien({ categorie: c.slug, page: undefined })}
                         aria-current={c.slug === categorie ? "page" : undefined}
-                        className={cn("block rounded-lg px-3 py-1 text-sm hover:bg-ciel-100", c.slug === categorie && "bg-white font-semibold")}
+                        className={cn("block rounded-lg px-3 py-1 text-sm hover:bg-ciel-100", c.slug === categorie && "bg-ciel-100 font-semibold text-bleu")}
                       >
                         {c.nom}
                       </Link>
@@ -92,14 +120,14 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
           {resultats.total} produit{resultats.total > 1 ? "s" : ""}
         </p>
         {resultats.elements.length === 0 ? (
-          <div className="mt-8 rounded-xl bg-white p-8">
+          <div className="mt-8 rounded-2xl border border-border bg-white p-8">
             <p className="font-semibold">Aucun produit ne correspond.</p>
             <p className="mt-2 text-ink-muted">
               Essayez un autre mot, ou <Link href="/contact" className="text-bleu underline">demandez-nous</Link> : nous pouvons commander le matériel.
             </p>
           </div>
         ) : (
-          <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-6 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-3">
             {resultats.elements.map((p) => (
               <CarteProduit key={p.id} produit={p} />
             ))}
@@ -109,4 +137,9 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
       </section>
     </div>
   );
+}
+
+function IconeRayon({ slug }: { slug: string }) {
+  const { icone: Icone, accent } = visuelCategorie(slug);
+  return <Icone aria-hidden className={cn("size-4", accent)} />;
 }

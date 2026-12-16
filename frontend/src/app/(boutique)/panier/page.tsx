@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { urlMedia } from "@/lib/api";
+import { VisuelProduit } from "@/components/visuel-produit";
 import { formatPrix } from "@/lib/format";
 import { calculerPanier, lirePanier, MAX_QUANTITE } from "@/lib/panier";
 import type { LigneCalculee } from "@/lib/types";
@@ -57,15 +56,13 @@ async function ContenuPanier() {
         <ul className="space-y-3">
           {calcul.lignes.map((ligne) => (
             <li key={ligne.produit_id} className="flex flex-wrap items-center gap-4 rounded-xl bg-white p-4">
-              <div className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-cream">
-                {ligne.image ? (
-                  <Image src={urlMedia(ligne.image.url)} alt="" fill unoptimized className="object-contain p-1" />
-                ) : (
-                  <span aria-hidden className="flex h-full items-center justify-center text-2xl font-bold text-sand">
-                    {ligne.nom.slice(0, 1)}
-                  </span>
-                )}
-              </div>
+              {/* Le calcul du panier ne renvoie pas la catégorie : sans photo, icône neutre */}
+              <VisuelProduit
+                image={ligne.image ? { ...ligne.image, texte_alternatif: "" } : null}
+                categorie=""
+                taille="vignette"
+                className="size-20 shrink-0 rounded-lg border border-border"
+              />
               <div className="min-w-0 flex-1">
                 <Link href={`/produits/${ligne.slug}`} className="font-semibold hover:text-bleu">
                   {ligne.nom}

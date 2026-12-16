@@ -1098,3 +1098,52 @@ ORDER BY id;
 
 Avantage : une commande passée par un robot ou un client qui ne répond jamais au téléphone ne bloque pas le stock pour les vrais clients. Inconvénient : une commande peut être acceptée puis échouer à la confirmation si quelqu'un d'autre a été confirmé avant ; l'équipe doit appeler le client. Si cela arrive souvent, on ajoutera une réservation temporaire à la création.
 </details>
+
+
+---
+
+# Intermède — La passe de design (D-023)
+
+**Pourquoi pas un framework Python pour « faire joli » ?** Un navigateur ne comprend que HTML, CSS et JavaScript. Django, Flask ou Reflex finissent tous par produire ce HTML. Le serveur est déjà en Python (FastAPI) ; l'apparence dépend du CSS et du contenu (photos, hiérarchie, espacements), pas du langage côté serveur.
+
+## Ce qu'on a appris en regardant LDLC
+
+1. **Répondre aux questions avant qu'on les pose** : livraison, paiement, conseil, suivi (barre de réassurance).
+2. **Donner plusieurs portes d'entrée** : recherche, barre de rayons, tuiles, sous-catégories en pastilles.
+3. **Remplir l'espace utile** : une bannière + deux tuiles au lieu d'une bannière à moitié vide.
+4. **Une carte produit dit tout en un coup d'œil** : visuel, marque, nom, disponibilité, prix, bouton.
+
+## Techniques utilisées
+
+- **Lien étiré** (`after:absolute after:inset-0` sur le lien du nom) : toute la carte est cliquable, mais il n'y a qu'un lien pour les lecteurs d'écran. Le bouton « ajouter » passe au-dessus avec `relative z-10`.
+- **Table de correspondance** (`RAYONS`, `SOUS_CATEGORIES`) : la donnée (slug) choisit le visuel, sans `if` en cascade.
+- **Mobile d'abord** : la longue colonne de catégories devient une rangée de pastilles qui défile (`overflow-x-auto whitespace-nowrap`), visible seulement sous `lg`.
+- **Vérifier, pas supposer** : contraste calculé (formule WCAG), capture à 360 et 390 px, mesure du débordement horizontal (`scrollWidth - innerWidth` doit valoir 0).
+
+## Exercices
+
+1. Ajoute une catégorie « Téléphonie » au back-office, puis donne-lui une icône (`Smartphone`) dans `rayons.ts`. Que voyait-on avant ?
+2. Calcule le contraste de `#1f7a4d` sur `#e3f1e8`. Pourquoi est-ce juste au-dessus du minimum de 4,5:1, et que ferais-tu si on voulait du texte plus fin ?
+3. **Analyse de données.** Combien de produits actifs n'ont aucune photo, par rayon ? C'est la liste de photos à prendre en priorité.
+
+<details><summary>Correction de l'exercice 2</summary>
+
+Luminances relatives : `#1f7a4d` ≈ 0,149 ; `#e3f1e8` ≈ 0,834. Contraste = (0,834 + 0,05) / (0,149 + 0,05) ≈ **4,56**. C'est suffisant pour du texte normal (AA), mais tout juste : pour un texte plus fin ou plus petit, on foncerait le vert (par exemple `#17603c`).
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+```sql
+SELECT coalesce(r.nom, c.nom)        AS rayon,
+       count(*)                      AS produits_sans_photo
+FROM produits p
+JOIN categories c      ON c.id = p.categorie_id
+LEFT JOIN categories r ON r.id = c.parent_id
+WHERE p.actif
+  AND NOT EXISTS (SELECT 1 FROM images_produits i WHERE i.produit_id = p.id)
+GROUP BY 1
+ORDER BY 2 DESC;
+```
+
+`NOT EXISTS` est plus sûr qu'un `LEFT JOIN … IS NULL` quand un produit peut avoir plusieurs images : il ne multiplie pas les lignes.
+</details>

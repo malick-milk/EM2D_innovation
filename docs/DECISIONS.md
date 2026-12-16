@@ -354,3 +354,20 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 - − Une commande en attente peut échouer à la confirmation : l'équipe doit appeler le client. Une réservation à la création viendra si cela arrive souvent.
 - − Pas de numéros de série à cette étape (`suivi_numero_serie` existe, non utilisé) ni de multi-dépôt.
 
+## D-023 — Passe de design de la boutique, structure inspirée de LDLC
+
+**Contexte.** Après l'étape 4, l'entreprise a trouvé la boutique « pas jolie du tout » et s'est demandé s'il fallait un framework Python pour l'interface. Diagnostic : le problème n'était pas la technologie (un navigateur n'affiche que du HTML et du CSS, quel que soit le langage du serveur) mais l'absence de photos (une grande lettre beige à la place), une bannière vide et des sections plates.
+
+**Décision.**
+1. **On garde la pile** (Next.js, Tailwind, shadcn/ui). Réécrire l'interface dans un framework Python coûterait des semaines sans rien changer à ce que voit le client.
+2. **On reprend la *structure* des grands sites marchands comme LDLC, pas leur marque** : bandeau de réassurance en haut, barre de rayons avec icônes, bannière principale + deux tuiles, barre « livraison, paiement, conseil, suivi », rayons avec leurs sous-catégories, cartes produits avec ajout rapide, bandeau entreprises, pied de page en colonnes. Couleurs, logo et textes restent ceux d'EM2D (D-018, D-020).
+3. **Jamais de case vide** : sans photo, un produit montre l'icône de sa catégorie sur le fond pastel de son rayon (`VisuelProduit`). Dès qu'une photo est envoyée au back-office, elle la remplace.
+4. **Ajout rapide** depuis la carte (quantité 1), sauf en rupture (D-022). Le bouton est au-dessus du lien de la carte et porte le nom du produit pour les lecteurs d'écran.
+5. **Pas de promesse invérifiable** : « Livraison à Dakar et dans les régions, selon la zone », pas « livré en 24 h ».
+6. Deux couleurs ajoutées pour l'agriculture et les réseaux : `vert-100` (fond) et `lavande-700` (texte), contrastes vérifiés (4,56:1 et 7,25:1).
+
+**Conséquences.**
+- + La boutique a l'air finie même sans photo, et s'améliore toute seule quand les photos arrivent.
+- + Aucune modification du serveur ni de la base.
+- − Une nouvelle catégorie créée au back-office reçoit l'icône « paquet » tant qu'on ne l'ajoute pas dans `src/lib/rayons.ts`.
+- − Les vraies photos restent la meilleure amélioration possible : à envoyer produit par produit.

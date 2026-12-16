@@ -1,0 +1,30 @@
+"use client";
+
+import { Check, ShoppingCart } from "lucide-react";
+import { useActionState } from "react";
+import { ajouterAuPanier } from "@/app/(boutique)/panier/actions";
+import type { EtatFormulaire } from "@/lib/types";
+
+/** Bouton « panier » d'une carte produit : ajoute 1 article sans quitter la liste. */
+export function AjoutRapide({ produitId, nom }: { produitId: number; nom: string }) {
+  const [etat, action, enCours] = useActionState<EtatFormulaire, FormData>(ajouterAuPanier, {});
+  const ajoute = Boolean(etat.succes) && !enCours;
+  return (
+    // relative z-10 : au-dessus du lien qui couvre toute la carte
+    <form action={action} className="relative z-10">
+      <input type="hidden" name="produit_id" value={produitId} />
+      <input type="hidden" name="quantite" value={1} />
+      <button
+        type="submit"
+        disabled={enCours}
+        aria-label={`Ajouter ${nom} au panier`}
+        className="flex size-11 items-center justify-center rounded-full bg-bleu text-white transition-colors hover:bg-bleu-700 disabled:opacity-60"
+      >
+        {ajoute ? <Check aria-hidden className="size-5" /> : <ShoppingCart aria-hidden className="size-5" />}
+      </button>
+      <span aria-live="polite" className="sr-only">
+        {etat.succes ?? etat.erreur ?? ""}
+      </span>
+    </form>
+  );
+}

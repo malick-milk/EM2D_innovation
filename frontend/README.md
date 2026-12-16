@@ -12,6 +12,7 @@ Logo : composant `src/components/logo.tsx` (`<Logo variante="clair|sombre" />`),
 - Sessions (équipe et clients) : `src/lib/session.ts` et `src/proxy.ts`, expliqués dans `docs/SECURITY_GUIDE.md`.
 - Factures PDF : `src/lib/pdf.ts` relaie le PDF de l'API avec le jeton de session (Route Handlers `route.ts`, D-021).
 - Stock (étape 4) : `src/components/disponibilite.tsx` (« En stock », « Plus que N », « Rupture de stock », jamais la couleur seule) ; back-office `admin/(connecte)/stock`, `achats`, `fournisseurs`, `commandes/nouvelle` (vente saisie par l'équipe). Formulaires de lignes répétées : `admin/(connecte)/lignes-produits.tsx` (relues par `FormData.getAll()`), formulaire générique : `formulaire-action.tsx`.
+- Design de la boutique (D-023) : `src/lib/rayons.ts` (icône et couleurs par catégorie), `src/components/visuel-produit.tsx` (photo, ou icône du rayon), `carte-produit.tsx`, `ajout-rapide.tsx` (bouton panier de la carte). Voir `docs/DESIGN_SYSTEM.md` §9.
 - Après avoir ajouté une page, `npx next typegen` régénère les types des routes (`PageProps<"/boutique">`) ; `npm run dev` le fait aussi automatiquement.
 
 `AGENTS.md` est généré et maintenu par Next.js (consignes pour les assistants de code) : ne pas le modifier.
