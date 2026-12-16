@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_nom: str = "EM2D Innovation API"
-    app_version: str = "0.4.0"
+    app_version: str = "0.5.0"
     environnement: str = "developpement"  # developpement | production
 
     database_url: str = "postgresql+psycopg://em2d:em2d_dev@localhost:5432/em2d"
@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     # Photos produits : dossier sur le disque, servi sous /media
     dossier_media: str = "media"
     taille_max_image_octets: int = 2 * 1024 * 1024  # 2 Mo : pages légères sur connexion lente
+
+    # Pièces justificatives des dépenses (étape 5) : dossier PRIVÉ, jamais servi sous
+    # /media. Un reçu ou une facture fournisseur ne regarde que la comptabilité ; on
+    # ne le lit qu'à travers l'API, connecté avec le bon rôle.
+    dossier_pieces: str = "pieces"
+    taille_max_piece_octets: int = 5 * 1024 * 1024  # 5 Mo : une photo de reçu ou un PDF
 
     # Identité du vendeur imprimée sur les factures (D-015, D-021). Ce sont des
     # paramètres, pas du code : le jour où le NINEA et le RCCM arrivent, on les met

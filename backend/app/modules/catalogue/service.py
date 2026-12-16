@@ -202,6 +202,15 @@ def produit_publie_par_slug(db: Session, slug: str) -> Produit | None:
     return db.scalar(select(Produit).where(Produit.slug == slug, Produit.publie, Produit.actif))
 
 
+def produits_actifs(db: Session, ids: list[int]) -> dict[int, Produit]:
+    """Produits actifs, publiés ou non (étape 5) : un devis professionnel peut proposer
+    un article qui n'est pas en vitrine (commande spéciale, matériel sur mesure)."""
+    if not ids:
+        return {}
+    produits = db.scalars(select(Produit).where(Produit.id.in_(ids), Produit.actif)).unique()
+    return {produit.id: produit for produit in produits}
+
+
 def produits_vendables(db: Session, ids: list[int]) -> dict[int, Produit]:
     """Les produits que l'on peut commander parmi `ids` (publiés et actifs), par id.
 

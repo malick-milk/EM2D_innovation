@@ -53,6 +53,10 @@ class Commande(Base):
     adresse_livraison: Mapped[str | None] = mapped_column(Text)
     notes: Mapped[str | None] = mapped_column(Text)
     confirmee_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Étape 5 : date de livraison (âge des créances) et devis d'origine. Le module
+    # commandes ne connaît pas la table devis : il garde seulement son identifiant.
+    livree_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    devis_id: Mapped[int | None] = mapped_column(ForeignKey("devis.id"))
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     modifie_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
