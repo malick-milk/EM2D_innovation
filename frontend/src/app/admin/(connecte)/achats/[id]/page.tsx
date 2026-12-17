@@ -11,15 +11,15 @@ import type { BonDetail } from "@/lib/types";
 import { actionBon, receptionnerBon } from "../../../actions";
 import { FormulaireAction } from "../../formulaire-action";
 import { BadgeBon } from "../badge-bon";
+import { LienRetour } from "@/components/lien-retour";
+import { ICONES } from "@/lib/icones";
 
 export const metadata: Metadata = { title: "Bon de commande" };
 
 export default function PageBon({ params }: PageProps<"/admin/achats/[id]">) {
   return (
     <>
-      <Link href="/admin/achats" className="text-sm text-orange-700 underline">
-        ← Achats
-      </Link>
+      <LienRetour href="/admin/achats">Achats</LienRetour>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Contenu params={params} />
       </Suspense>
@@ -98,7 +98,7 @@ async function Contenu({ params }: Pick<PageProps<"/admin/achats/[id]">, "params
             Comptez ce qui est arrivé. Une livraison partielle est normale : le reste restera attendu. Un surplus se saisit comme un
             ajustement motivé.
           </p>
-          <FormulaireAction action={receptionnerBon} bouton="Entrer en stock" className="mt-4 space-y-4">
+          <FormulaireAction action={receptionnerBon} bouton="Entrer en stock" icone={ICONES.succes} className="mt-4 space-y-4">
             <input type="hidden" name="id" value={bon.id} />
             <ul className="space-y-3">
               {bon.lignes
@@ -129,12 +129,12 @@ async function Contenu({ params }: Pick<PageProps<"/admin/achats/[id]">, "params
       {peutSaisir && (bon.statut === "brouillon" || bon.statut === "envoye") && (
         <section className="mt-6 flex flex-wrap gap-4 rounded-xl bg-white p-6">
           {bon.statut === "brouillon" && (
-            <FormulaireAction action={actionBon} bouton="Marquer comme envoyé au fournisseur">
+            <FormulaireAction action={actionBon} bouton="Marquer comme envoyé au fournisseur" icone={ICONES.envoyer}>
               <input type="hidden" name="id" value={bon.id} />
               <input type="hidden" name="action" value="envoyer" />
             </FormulaireAction>
           )}
-          <FormulaireAction action={actionBon} bouton="Annuler ce bon" variante="destructive">
+          <FormulaireAction action={actionBon} bouton="Annuler ce bon" variante="destructive" icone={ICONES.refuse}>
             <input type="hidden" name="id" value={bon.id} />
             <input type="hidden" name="action" value="annuler" />
           </FormulaireAction>

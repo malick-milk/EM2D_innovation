@@ -1,4 +1,3 @@
-import { Headset, ShoppingCart, Truck, UserRound, Wallet } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Logo } from "@/components/logo";
@@ -6,6 +5,7 @@ import { classesBouton } from "@/components/ui/classes";
 import { lireCategories } from "@/lib/api";
 import { lirePanier } from "@/lib/panier";
 import { RAYONS } from "@/lib/rayons";
+import { ICONES } from "@/lib/icones";
 
 /**
  * Gabarit de la boutique : en-tête Navy et barre de catégories (structure inspirée
@@ -23,15 +23,15 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
       <div className="bg-brun-800 text-xs text-white/85">
         <ul className="mx-auto flex max-w-[1200px] items-center justify-center gap-x-8 gap-y-1 overflow-x-auto px-6 py-2 whitespace-nowrap sm:justify-between">
           <li className="flex items-center gap-2">
-            <Truck aria-hidden className="size-4 text-orange-clair" />
+            <ICONES.livraison aria-hidden className="size-4 text-orange-clair" />
             Livraison à Dakar et dans les régions
           </li>
           <li className="hidden items-center gap-2 sm:flex">
-            <Wallet aria-hidden className="size-4 text-orange-clair" />
+            <ICONES.paiement aria-hidden className="size-4 text-orange-clair" />
             Paiement à la livraison, Wave ou Orange Money
           </li>
           <li className="hidden items-center gap-2 md:flex">
-            <Headset aria-hidden className="size-4 text-orange-clair" />
+            <ICONES.conseil aria-hidden className="size-4 text-orange-clair" />
             <Link href="/contact" className="hover:text-white hover:underline">
               Conseil avant achat
             </Link>
@@ -69,7 +69,7 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
             </Link>
             {/* Sur mobile, icône seule : le nom reste lu par les lecteurs d'écran (aria-label) */}
             <Link href="/compte" aria-label="Mon compte" className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 hover:text-orange">
-              <UserRound aria-hidden className="size-5" />
+              <ICONES.utilisateur aria-hidden className="size-5" />
               <span aria-hidden className="hidden sm:inline">
                 Compte
               </span>
@@ -202,7 +202,7 @@ function LienPanier({ nombre }: { nombre: number }) {
       className="relative flex min-h-11 min-w-11 items-center justify-center gap-1.5 hover:text-orange"
       aria-label={nombre > 0 ? `Panier, ${nombre} article${nombre > 1 ? "s" : ""}` : "Panier, vide"}
     >
-      <ShoppingCart aria-hidden className="size-5" />
+      <ICONES.panierAchat aria-hidden className="size-5" />
       <span aria-hidden className="hidden sm:inline">
         Panier
       </span>

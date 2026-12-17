@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { EtatFormulaire } from "@/lib/types";
+import { TexteEtat } from "@/components/ui/texte-etat";
 
 /** `max` : plafond de quantité (« plus que N » en stock), 99 sinon. */
 export function AjouterAuPanier({ produitId, max = 99 }: { produitId: number; max?: number }) {
@@ -27,17 +28,15 @@ export function AjouterAuPanier({ produitId, max = 99 }: { produitId: number; ma
       </div>
       <div aria-live="polite">
         {etat.succes && (
-          <p className="flex flex-wrap items-center gap-x-3 font-semibold text-success">
-            ✓ {etat.succes}
-            <Link href="/panier" className="text-orange-700 underline underline-offset-4">
+          <TexteEtat type="succes">
+            {etat.succes}{" "}
+            <Link href="/panier" className="ml-2 text-orange-700 underline underline-offset-4">
               Voir le panier
             </Link>
-          </p>
+          </TexteEtat>
         )}
         {etat.erreur && (
-          <p role="alert" className="font-semibold text-danger">
-            ⚠ {etat.erreur}
-          </p>
+          <TexteEtat type="erreur" role="alert">{etat.erreur}</TexteEtat>
         )}
       </div>
     </form>

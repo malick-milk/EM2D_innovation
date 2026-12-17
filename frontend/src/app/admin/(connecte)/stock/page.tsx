@@ -10,6 +10,7 @@ import { apiAdminJson, utilisateurConnecte } from "@/lib/session";
 import type { AlerteStock, Page, ProduitStock, ResumeStock } from "@/lib/types";
 import { saisirInventaireInitial } from "../../actions";
 import { FormulaireAction } from "../formulaire-action";
+import { EnTetePage } from "@/components/en-tete-page";
 
 export const metadata: Metadata = { title: "Stock" };
 
@@ -18,11 +19,11 @@ const TAILLE = 50;
 export default function PageStock({ searchParams }: PageProps<"/admin/stock">) {
   return (
     <>
-      <h1 className="text-2xl font-bold">Stock</h1>
-      <p className="mt-1 text-ink-muted">
-        Un seul lieu de stockage. Chaque variation est un mouvement daté et signé : vente confirmée, réception fournisseur,
-        ajustement motivé. Le stock ne se modifie jamais directement.
-      </p>
+      <EnTetePage
+        rubrique="/admin/stock"
+        titre="Stock"
+        description={<>Un seul lieu de stockage. Chaque variation est un mouvement daté et signé : vente confirmée, réception fournisseur, ajustement motivé. Le stock ne se modifie jamais directement.</>}
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Contenu searchParams={searchParams} />
       </Suspense>

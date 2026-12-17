@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,15 +8,15 @@ import { apiAdminJson } from "@/lib/session";
 import type { BonResume, CategorieDepense, Depense, Fournisseur, Page } from "@/lib/types";
 import { supprimerDepense } from "../../../actions-gestion";
 import { FormulaireDepense } from "../formulaire-depense";
+import { LienRetour } from "@/components/lien-retour";
+import { ICONES } from "@/lib/icones";
 
 export const metadata: Metadata = { title: "Dépense" };
 
 export default function PageDepense({ params }: PageProps<"/admin/depenses/[id]">) {
   return (
     <>
-      <Link href="/admin/depenses" className="text-sm text-orange-700 underline">
-        ← Dépenses
-      </Link>
+      <LienRetour href="/admin/depenses">Dépenses</LienRetour>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Contenu params={params} />
       </Suspense>
@@ -60,7 +59,8 @@ async function Contenu({ params }: Pick<PageProps<"/admin/depenses/[id]">, "para
           <h2 className="text-lg font-semibold">Pièce justificative</h2>
           {depense.a_piece ? (
             <a href={`/admin/depenses/${depense.id}/piece`} target="_blank" rel="noopener" className="font-semibold text-orange-700 underline">
-              Ouvrir la pièce ↗
+              <ICONES.piece aria-hidden className="mr-1.5 inline size-4 align-[-0.15em]" />
+              Ouvrir la pièce
             </a>
           ) : (
             <p className="text-warning">Aucune pièce : ajoutez la facture ou le reçu avec le formulaire.</p>
@@ -69,7 +69,8 @@ async function Contenu({ params }: Pick<PageProps<"/admin/depenses/[id]">, "para
             <input type="hidden" name="id" value={depense.id} />
             <p className="mb-3 text-sm text-ink-muted">Saisie en double ou par erreur ? La suppression est tracée dans le journal d&apos;audit.</p>
             <Button type="submit" variant="destructive">
-              Supprimer la dépense
+              <ICONES.supprimer data-icon="inline-start" aria-hidden />
+            Supprimer la dépense
             </Button>
           </form>
         </aside>

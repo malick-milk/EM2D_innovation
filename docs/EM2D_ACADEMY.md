@@ -10,6 +10,12 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [0](#leçon-0--le-socle-technique) | 0 | Docker, configuration, trajet d'une requête, injection de dépendances, Server Components |
 | [1](#leçon-1--connexion-catalogue-et-vitrine) | 1 | Modèles SQLAlchemy, schémas Pydantic, mots de passe et JWT, migration écrite à la main, recherche plein texte, tests sur une vraie base, Server Actions, cache de Next.js |
 | [2](#leçon-2--panier-et-commandes) | 2 | Ne jamais croire le navigateur, prix figés, fiche client unique, numérotation sans trou sous concurrence, machine à états, points de sauvegarde, panier en cookie, streaming, shadcn/ui |
+| [3](#leçon-3--paiements-factures-et-avoirs) | 3 | Paiements, factures et avoirs, PDF avec fpdf2 |
+| [4](#leçon-4--achats-stock-et-ventes-au-comptoir) | 4 | Achats, coût moyen, verrous sur le stock, ventes au comptoir |
+| [Intermède](#intermède--la-passe-de-design-d-023) | — | Passe de design de la boutique (D-023) |
+| [Intermède 2](#intermède-2--changer-de-palette-sans-casser-laccessibilité-d-024) | — | Changer de palette sans casser l'accessibilité (D-024) |
+| [5](#leçon-5--devis-dépenses-et-tableau-de-bord-financier) | 5 | Devis, résultat, KPI en SQL, Excel avec pandas, fichiers privés, graphiques |
+| [Intermède 3](#intermède-3--des-icônes-cohérentes-avec-lucide-d-026) | — | Icônes Lucide, dictionnaire typé, menu actif (D-026) |
 
 ---
 
@@ -1431,3 +1437,125 @@ croise = ventes.pivot_table(index="rayon", columns="mois", values="ca_ht",
 
 Le CA mesure l'**activité** (la vente est décidée et le stock sort à la confirmation, D-022) ; les encaissements mesurent l'**argent reçu**. Exemple : une entreprise commande 10 onduleurs le 28 novembre (CA de novembre), est livrée le 2 décembre et paie par virement le 15 décembre (encaissement de décembre). Entre les deux dates, la somme est une **créance** dès la livraison.
 </details>
+
+---
+
+# Intermède 3 — Des icônes cohérentes avec Lucide (D-026)
+
+Le fondateur a remarqué que les icônes du site ne se ressemblaient pas, et demandé celles de shadcn/ui. Bonne nouvelle : **shadcn/ui n'a pas ses propres icônes**, il utilise **Lucide** (c'est écrit dans `components.json` : `"iconLibrary": "lucide"`). Le problème n'était donc pas la bibliothèque, mais l'**organisation** : des caractères (`←`, `⚠`, `✓`, `▲`) à certains endroits, des icônes importées écran par écran à d'autres.
+
+## 1. Pourquoi un caractère n'est pas une icône
+
+`⚠` est une lettre d'une police. Son dessin dépend du téléphone (Android l'affiche parfois en émoji jaune), sa taille suit le texte, et on ne choisit ni son épaisseur ni sa couleur exacte. Une icône Lucide est un **SVG** : même dessin partout, trait réglable, couleur héritée du texte (`currentColor`).
+
+## 2. Un dictionnaire : une notion = une icône
+
+Au lieu d'écrire `import { Trash2 } from "lucide-react"` dans chaque écran, on nomme les icônes **par leur sens**, une seule fois :
+
+```ts
+// src/lib/icones.ts (extrait)
+import { FilePen, Plus, Trash2, type LucideIcon } from "lucide-react";
+
+export const ICONES = {
+  ajouter: Plus,
+  supprimer: Trash2,
+  brouillon: FilePen,
+} as const satisfies Record<string, LucideIcon>;
+```
+
+C'est la même idée que les **jetons de couleur** (intermède 2) ou une constante `TAUX_TVA` en Python : si on décide demain que « supprimer » se dessine avec une croix, on change **une ligne**, et tout le site suit.
+
+Deux mots-clés de TypeScript travaillent ensemble :
+
+- **`satisfies Record<string, LucideIcon>`** vérifie que chaque valeur est bien une icône Lucide (une faute de frappe est refusée à la compilation), **sans** élargir le type : TypeScript se souvient des clés exactes (`ajouter`, `supprimer`…).
+- **`as const`** fige l'objet : ses clés ne peuvent pas changer.
+
+Résultat : `ICONES.suprimer` (une seule lettre oubliée) est une **erreur de compilation**, pas une icône vide découverte par un client.
+
+Pour les statuts, c'est encore plus utile :
+
+```ts
+export const ICONES_STATUT_DEVIS = {
+  brouillon: FilePen, envoye: Send, accepte: CircleCheck, refuse: CircleX, expire: Hourglass,
+} as const satisfies Record<StatutDevis, LucideIcon>;
+```
+
+Si on ajoute un statut au type `StatutDevis`, TypeScript signale aussitôt qu'il lui manque une icône.
+
+## 3. Afficher une icône rangée dans un objet
+
+En JSX, un nom qui commence par une majuscule est un composant. `ICONES.ajouter` est un composant… et JSX accepte aussi un **nom avec un point** :
+
+```tsx
+<Button>
+  <ICONES.ajouter data-icon="inline-start" aria-hidden />
+  Nouveau devis
+</Button>
+```
+
+Pour une table indexée par une variable, il faut d'abord la ranger dans une variable **à majuscule** (sinon JSX croit à une balise HTML) :
+
+```tsx
+const Icone = ICONES_STATUT_DEVIS[statut];
+return <span><Icone aria-hidden /> {LIBELLES[statut]}</span>;
+```
+
+`aria-hidden` : le mot « Brouillon » est déjà lu par le lecteur d'écran ; l'icône est décorative. Et l'inverse est la règle d'or : **un état n'est jamais dit par la couleur ou l'icône seule**.
+
+## 4. Le menu actif : `usePathname` et `<Suspense>`
+
+Pour mettre en évidence « Devis » quand on est sur `/admin/devis/3`, il faut connaître l'adresse. `usePathname()` la donne, mais seulement **dans le navigateur** : le composant `lien-menu.tsx` est donc un composant client (`"use client"`).
+
+```tsx
+const chemin = usePathname();
+const actif = href === "/admin" ? chemin === "/admin" : chemin === href || chemin.startsWith(`${href}/`);
+```
+
+Piège rencontré : avec **cacheComponents**, Next.js pré-calcule la page sans connaître l'URL. Lire l'URL hors d'un `<Suspense>` bloque ce pré-rendu, et Next.js l'a signalé par une erreur. On a donc deux versions du lien : `LienMenu` (lit l'URL) dans le `<Suspense>`, et `LienMenuStatique` (aucune rubrique active) dans son **repli** (`fallback`), affiché le temps que la page arrive.
+
+## 5. Sur téléphone : amener la rubrique active à l'écran
+
+Sur téléphone, le menu devient une bande horizontale qui défile. Sur « Fournisseurs », la rubrique active était… hors de l'écran. Deux crochets de React règlent ça :
+
+```tsx
+const lien = useRef<HTMLAnchorElement>(null);   // une référence vers la vraie balise <a>
+useEffect(() => {
+  if (actif) lien.current?.scrollIntoView({ block: "nearest", inline: "center" });
+}, [actif]);
+```
+
+`useRef` donne accès à l'élément du DOM ; `useEffect` s'exécute **après** l'affichage (le lien existe alors) ; `inline: "center"` centre horizontalement, `block: "nearest"` évite de faire défiler la page verticalement.
+
+## Exercices
+
+1. Dans `icones.ts`, remplace l'icône de `supprimer` par `X`. Combien de fichiers as-tu modifiés ? Remets `Trash2`.
+2. Écris `ICONES.suprimer` dans une page et lance `npx tsc --noEmit`. Lis le message d'erreur. Que se passerait-il sans `satisfies` et `as const`, avec un simple `Record<string, LucideIcon>` ?
+3. Pourquoi `Icone = ICONES_STATUT_DEVIS[statut]` doit-il commencer par une majuscule ?
+4. Pourquoi la rubrique « Tableau de bord » (`/admin`) ne teste-t-elle pas `startsWith` comme les autres ?
+5. L'icône d'Achats était `PackageCheck`, et celle de Produits `Package`. Pourquoi l'a-t-on changée ?
+
+<details><summary>Correction de l'exercice 1</summary>
+
+Un seul : `src/lib/icones.ts`. Tous les boutons « Supprimer » (dépenses, revenus…) changent ensemble. C'est tout l'intérêt du dictionnaire.
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+TypeScript répond que la propriété `suprimer` n'existe pas et propose `supprimer`. Avec un type `Record<string, LucideIcon>` (annotation au lieu de `satisfies`), **toute** clé serait acceptée : `ICONES.suprimer` aurait le type `LucideIcon`, la compilation passerait, et la page planterait à l'affichage (`undefined` n'est pas un composant).
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+JSX traite un nom en minuscules comme une balise HTML : `<icone />` produirait une balise inconnue `<icone>` dans la page. Avec une majuscule, `<Icone />` appelle le composant rangé dans la variable.
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+Toutes les adresses du back-office commencent par `/admin` : avec `startsWith`, « Tableau de bord » serait actif sur toutes les pages, en plus de la vraie rubrique. On le compare donc à l'égalité stricte.
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+Les deux rubriques sont voisines dans le menu et les deux dessins (une boîte, une boîte cochée) se ressemblent trop à 20 px. Une icône sert à **reconnaître** une rubrique d'un coup d'œil : deux icônes voisines doivent être nettement différentes. `ClipboardList` (une liste sur un porte-bloc) évoque le bon de commande.
+</details>
+

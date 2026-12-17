@@ -13,15 +13,15 @@ import { FormulaireImage } from "../formulaire-image";
 import { FormulaireProduit } from "../formulaire-produit";
 import { Statut } from "../statut";
 import { CarteStock, CarteTarifs } from "./stock";
+import { LienRetour } from "@/components/lien-retour";
+import { ICONES } from "@/lib/icones";
 
 export const metadata: Metadata = { title: "Modifier un produit" };
 
 export default function ModifierProduit({ params }: PageProps<"/admin/produits/[id]">) {
   return (
     <>
-      <Link href="/admin/produits" className="text-sm text-orange-700 underline">
-        ← Produits
-      </Link>
+      <LienRetour href="/admin/produits">Produits</LienRetour>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Contenu params={params} />
       </Suspense>
@@ -54,7 +54,7 @@ async function Contenu({ params }: { params: PageProps<"/admin/produits/[id]">["
           <>
             {" · "}
             <Link href={`/produits/${produit.slug}`} className="text-orange-700 underline">
-              Voir sur la boutique ↗
+              Voir sur la boutique <ICONES.externe aria-hidden className="ml-1 inline size-4 align-[-0.15em]" />
             </Link>
           </>
         )}
@@ -105,6 +105,7 @@ async function Contenu({ params }: { params: PageProps<"/admin/produits/[id]">["
               <form action={archiverProduit} className="mt-4">
                 <input type="hidden" name="id" value={produit.id} />
                 <button type="submit" className={classesBouton("secondaire", true)}>
+                  <ICONES.archiver aria-hidden className="size-4" />
                   Archiver ce produit
                 </button>
               </form>

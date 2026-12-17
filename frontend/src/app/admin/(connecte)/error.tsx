@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { ICONES } from "@/lib/icones";
 
 /**
  * Erreur dans une page du back-office : le plus souvent un 403 (rôle sans droit
@@ -18,6 +19,7 @@ export default function ErreurAdmin({ reset }: { error: Error & { digest?: strin
       </p>
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="button" onClick={reset} className={buttonVariants()}>
+          <ICONES.annuler data-icon="inline-start" aria-hidden />
           Réessayer
         </button>
         <Link href="/admin" className={buttonVariants({ variant: "outline" })}>

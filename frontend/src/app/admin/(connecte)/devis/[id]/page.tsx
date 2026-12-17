@@ -13,15 +13,15 @@ import type { DevisDetail, Zone } from "@/lib/types";
 import { accepterDevis, actionDevis } from "../../../actions-gestion";
 import { FormulaireAction } from "../../formulaire-action";
 import { BadgeDevis } from "../badge-devis";
+import { LienRetour } from "@/components/lien-retour";
+import { ICONES } from "@/lib/icones";
 
 export const metadata: Metadata = { title: "Devis" };
 
 export default function PageUnDevis({ params }: PageProps<"/admin/devis/[id]">) {
   return (
     <>
-      <Link href="/admin/devis" className="text-sm text-orange-700 underline">
-        ← Devis
-      </Link>
+      <LienRetour href="/admin/devis">Devis</LienRetour>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Contenu params={params} />
       </Suspense>
@@ -50,7 +50,8 @@ async function Contenu({ params }: Pick<PageProps<"/admin/devis/[id]">, "params"
         <h1 className="font-mono text-2xl font-bold">{devis.numero}</h1>
         <BadgeDevis statut={devis.statut} />
         <a href={`/admin/devis/${devis.id}/pdf`} target="_blank" rel="noopener" className={buttonVariants({ variant: "outline" })}>
-          PDF du devis ↗
+          <ICONES.pdf data-icon="inline-start" aria-hidden />
+          PDF du devis
         </a>
       </div>
       <p className="mt-1 text-ink-muted">
@@ -124,9 +125,10 @@ async function Actions({ devis }: { devis: DevisDetail }) {
     return (
       <section className="mt-6 flex flex-wrap items-start gap-4 rounded-xl bg-white p-6">
         <Link href={`/admin/devis/${devis.id}/modifier`} className={buttonVariants({ variant: "outline" })}>
+          <ICONES.modifier data-icon="inline-start" aria-hidden />
           Modifier
         </Link>
-        <FormulaireAction action={actionDevis} bouton="Marquer comme envoyé au client">
+        <FormulaireAction action={actionDevis} bouton="Marquer comme envoyé au client" icone={ICONES.envoyer}>
           <input type="hidden" name="id" value={devis.id} />
           <input type="hidden" name="action" value="envoyer" />
         </FormulaireAction>
@@ -153,7 +155,7 @@ async function Actions({ devis }: { devis: DevisDetail }) {
         <p className="mt-1 text-sm text-ink-muted">
           Une commande « en attente » est créée aux prix du devis. Le stock sort quand vous la confirmerez, comme pour toute commande.
         </p>
-        <FormulaireAction action={accepterDevis} bouton="Transformer en commande" enCours="Création de la commande…" className="mt-4 space-y-4">
+        <FormulaireAction action={accepterDevis} bouton="Transformer en commande" icone={ICONES.convertir} enCours="Création de la commande…" className="mt-4 space-y-4">
           <input type="hidden" name="id" value={devis.id} />
           <div className="space-y-1">
             <Label htmlFor="zone_id">Remise</Label>
@@ -172,7 +174,7 @@ async function Actions({ devis }: { devis: DevisDetail }) {
       <section className="rounded-xl bg-white p-6">
         <h2 className="text-lg font-semibold">Le client refuse</h2>
         <p className="mt-1 mb-4 text-sm text-ink-muted">Le devis reste consultable ; il compte dans le taux de transformation.</p>
-        <FormulaireAction action={actionDevis} bouton="Marquer comme refusé" variante="outline">
+        <FormulaireAction action={actionDevis} bouton="Marquer comme refusé" variante="outline" icone={ICONES.refuse}>
           <input type="hidden" name="id" value={devis.id} />
           <input type="hidden" name="action" value="refuser" />
         </FormulaireAction>

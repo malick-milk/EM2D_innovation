@@ -6,17 +6,18 @@ import { descriptionZone } from "@/lib/format";
 import { apiAdminJson } from "@/lib/session";
 import type { Zone } from "@/lib/types";
 import { FormulaireZone } from "./formulaire-zone";
+import { EnTetePage } from "@/components/en-tete-page";
 
 export const metadata: Metadata = { title: "Livraison" };
 
 export default function PageLivraison() {
   return (
     <>
-      <h1 className="text-2xl font-bold">Zones de livraison</h1>
-      <p className="mt-1 text-ink-muted">
-        Les frais sont ajoutés au panier selon la zone choisie. Une zone désactivée n&apos;est plus proposée, mais les
-        commandes passées la gardent.
-      </p>
+      <EnTetePage
+        rubrique="/admin/livraison"
+        titre="Zones de livraison"
+        description={<>Les frais sont ajoutés au panier selon la zone choisie. Une zone désactivée n&apos;est plus proposée, mais les commandes passées la gardent.</>}
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Zones />
       </Suspense>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ICONES } from "@/lib/icones";
 
 export type ProduitChoix = { id: number; reference: string; nom: string; stock_actuel: number };
 
@@ -93,6 +94,7 @@ export function LignesProduits({
           )}
           {cles.length > 1 && (
             <Button type="button" variant="outline" onClick={() => setCles(cles.filter((c) => c !== cle))}>
+              <ICONES.retirer data-icon="inline-start" aria-hidden />
               Retirer<span className="sr-only"> le produit {rang + 1}</span>
             </Button>
           )}
@@ -106,7 +108,8 @@ export function LignesProduits({
           setSuivante(suivante + 1);
         }}
       >
-        + Ajouter un produit
+        <ICONES.ajouter data-icon="inline-start" aria-hidden />
+        Ajouter un produit
       </Button>
     </fieldset>
   );

@@ -4,37 +4,62 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Logo } from "@/components/logo";
 import { utilisateurConnecte } from "@/lib/session";
+import { ICONES, type Rubrique } from "@/lib/icones";
 import type { Role } from "@/lib/types";
+import { LienMenu, LienMenuStatique } from "./lien-menu";
 import { seDeconnecter } from "../actions";
 
 export const metadata: Metadata = { title: { default: "Back-office", template: "%s · Back-office EM2D" }, robots: { index: false } };
 
-type Lien = { href: string; libelle: string; roles?: readonly Role[] };
+type Lien = { href: Rubrique; libelle: string; roles?: readonly Role[] };
+type Groupe = { titre: string | null; liens: readonly Lien[] };
+
+const FINANCES: readonly Role[] = ["administrateur", "comptable"];
 
 // `roles` absent : lien visible par toute l'équipe. Masquer un lien n'est qu'un
 // confort : c'est l'API qui refuse (403) un rôle qui n'a pas le droit.
-const LIENS: readonly Lien[] = [
-  { href: "/admin", libelle: "Tableau de bord" },
-  { href: "/admin/commandes", libelle: "Commandes" },
-  { href: "/admin/devis", libelle: "Devis", roles: ["administrateur", "gestionnaire", "comptable"] },
-  { href: "/admin/factures", libelle: "Factures" },
-  { href: "/admin/clients", libelle: "Clients" },
-  { href: "/admin/produits", libelle: "Produits" },
-  { href: "/admin/stock", libelle: "Stock" },
-  { href: "/admin/achats", libelle: "Achats" },
-  { href: "/admin/fournisseurs", libelle: "Fournisseurs" },
-  { href: "/admin/livraison", libelle: "Livraison" },
-  { href: "/admin/messages", libelle: "Messages" },
-  { href: "/admin/finances", libelle: "Finances", roles: ["administrateur", "comptable"] },
-  { href: "/admin/depenses", libelle: "Dépenses", roles: ["administrateur", "comptable"] },
-  { href: "/admin/revenus", libelle: "Revenus divers", roles: ["administrateur", "comptable"] },
-  { href: "/admin/utilisateurs", libelle: "Utilisateurs" },
+const GROUPES: readonly Groupe[] = [
+  { titre: null, liens: [{ href: "/admin", libelle: "Tableau de bord" }] },
+  {
+    titre: "Ventes",
+    liens: [
+      { href: "/admin/commandes", libelle: "Commandes" },
+      { href: "/admin/devis", libelle: "Devis", roles: ["administrateur", "gestionnaire", "comptable"] },
+      { href: "/admin/factures", libelle: "Factures" },
+      { href: "/admin/clients", libelle: "Clients" },
+    ],
+  },
+  {
+    titre: "Catalogue et stock",
+    liens: [
+      { href: "/admin/produits", libelle: "Produits" },
+      { href: "/admin/stock", libelle: "Stock" },
+      { href: "/admin/achats", libelle: "Achats" },
+      { href: "/admin/fournisseurs", libelle: "Fournisseurs" },
+      { href: "/admin/livraison", libelle: "Livraison" },
+    ],
+  },
+  {
+    titre: "Finances",
+    liens: [
+      { href: "/admin/finances", libelle: "Tableau financier", roles: FINANCES },
+      { href: "/admin/depenses", libelle: "Dépenses", roles: FINANCES },
+      { href: "/admin/revenus", libelle: "Revenus divers", roles: FINANCES },
+    ],
+  },
+  {
+    titre: "Administration",
+    liens: [
+      { href: "/admin/messages", libelle: "Messages" },
+      { href: "/admin/utilisateurs", libelle: "Utilisateurs" },
+    ],
+  },
 ];
 
 export default function GabaritAdmin({ children }: LayoutProps<"/admin">) {
   return (
     <div className="flex flex-1 flex-col lg:flex-row">
-      <aside className="bg-brun text-white lg:w-60 lg:shrink-0">
+      <aside className="bg-brun text-white lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:overflow-y-auto">
         <div className="px-5 py-5">
           <Link href="/admin" title="Tableau de bord" className="inline-flex min-h-11 items-center text-[1.75rem]">
             <Logo variante="sombre" sousTitre="Back-office" />
@@ -43,25 +68,33 @@ export default function GabaritAdmin({ children }: LayoutProps<"/admin">) {
         <nav aria-label="Back-office">
           <ul className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col">
             {/* Le rôle vient de la session : en attendant, les liens communs seulement */}
-            <Suspense fallback={<Liens role={null} />}>
+            <Suspense fallback={<Liens role={null} statique />}>
               <LiensSelonRole />
             </Suspense>
-            <li>
-              <Link href="/" className="block rounded-lg px-3 py-2 whitespace-nowrap text-white/70 hover:bg-brun-800">
-                Voir le site ↗
+            <li className="lg:mt-4 lg:border-t lg:border-white/10 lg:pt-4">
+              <Link
+                href="/"
+                className="flex min-h-11 items-center gap-3 rounded-lg px-3 whitespace-nowrap text-white/70 hover:bg-brun-800 hover:text-white"
+              >
+                <ICONES.externe aria-hidden className="size-5 shrink-0 text-white/60" />
+                Voir le site
               </Link>
             </li>
           </ul>
         </nav>
       </aside>
       <div className="flex flex-1 flex-col">
-        <header className="flex items-center justify-end gap-4 border-b border-border bg-white px-6 py-3">
+        <header className="flex items-center justify-end gap-2 border-b border-border bg-white px-6 py-2">
           {/* Lit la session (cookies) : sous Suspense pour ne pas bloquer le reste */}
           <Suspense fallback={<span className="text-sm text-ink-muted">…</span>}>
             <Utilisateur />
           </Suspense>
           <form action={seDeconnecter}>
-            <button type="submit" className="text-sm font-semibold text-orange-700 underline underline-offset-4">
+            <button
+              type="submit"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-orange-700 hover:bg-orange-100"
+            >
+              <ICONES.deconnexion aria-hidden className="size-4" />
               Se déconnecter
             </button>
           </form>
@@ -72,14 +105,25 @@ export default function GabaritAdmin({ children }: LayoutProps<"/admin">) {
   );
 }
 
-function Liens({ role }: { role: Role | null }) {
-  return LIENS.filter((l) => !l.roles || (role && l.roles.includes(role))).map((l) => (
-    <li key={l.href}>
-      <Link href={l.href} className="block rounded-lg px-3 py-2 whitespace-nowrap hover:bg-brun-800">
-        {l.libelle}
-      </Link>
-    </li>
-  ));
+function Liens({ role, statique = false }: { role: Role | null; statique?: boolean }) {
+  const Lien = statique ? LienMenuStatique : LienMenu;
+  return GROUPES.map((groupe) => {
+    const visibles = groupe.liens.filter((l) => !l.roles || (role && l.roles.includes(role)));
+    if (visibles.length === 0) return null; // pas de titre de section vide
+    return [
+      // Titres de section : sur grand écran seulement (sur téléphone, le menu défile à l'horizontale)
+      groupe.titre && (
+        <li key={groupe.titre} className="hidden px-3 pt-5 pb-1 text-xs font-semibold tracking-wider text-white/50 uppercase lg:block">
+          {groupe.titre}
+        </li>
+      ),
+      ...visibles.map((l) => (
+        <li key={l.href}>
+          <Lien href={l.href} libelle={l.libelle} />
+        </li>
+      )),
+    ];
+  });
 }
 
 async function LiensSelonRole() {
@@ -91,9 +135,20 @@ async function LiensSelonRole() {
 async function Utilisateur() {
   const moi = await utilisateurConnecte();
   if (moi.role === "client") redirect("/compte"); // un client n'a rien à faire ici
+  const initiales = moi.nom_complet
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((mot) => mot.charAt(0).toUpperCase())
+    .join("");
   return (
-    <span className="text-sm">
-      {moi.nom_complet} · <span className="text-ink-muted">{moi.role}</span>
+    <span className="flex items-center gap-3">
+      <span aria-hidden className="grid size-9 place-items-center rounded-full bg-sable text-sm font-bold text-brun">
+        {initiales}
+      </span>
+      <span className="text-sm leading-tight">
+        <span className="block font-semibold">{moi.nom_complet}</span>
+        <span className="block text-ink-muted capitalize">{moi.role}</span>
+      </span>
     </span>
   );
 }

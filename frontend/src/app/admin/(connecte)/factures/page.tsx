@@ -10,6 +10,8 @@ import { formatJour, formatPrix, parametre } from "@/lib/format";
 import { apiAdminJson, utilisateurConnecte } from "@/lib/session";
 import type { AFacturer, Facture, Page } from "@/lib/types";
 import { BoutonEmettre } from "./bouton-emettre";
+import { EnTetePage } from "@/components/en-tete-page";
+import { EtatVide } from "@/components/etat-vide";
 
 export const metadata: Metadata = { title: "Factures" };
 
@@ -23,10 +25,11 @@ const FILTRES = [
 export default function ListeFactures({ searchParams }: PageProps<"/admin/factures">) {
   return (
     <>
-      <h1 className="text-2xl font-bold">Factures</h1>
-      <p className="mt-1 text-ink-muted">
-        Émises à la livraison, numérotées sans trou. Une facture ne se modifie jamais : on l&apos;annule par un avoir.
-      </p>
+      <EnTetePage
+        rubrique="/admin/factures"
+        titre="Factures"
+        description={<>Émises à la livraison, numérotées sans trou. Une facture ne se modifie jamais : on l&apos;annule par un avoir.</>}
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Liste searchParams={searchParams} />
       </Suspense>
@@ -157,7 +160,9 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/factures">, "searc
             ))}
           </TableBody>
         </Table>
-        {resultats.elements.length === 0 && <p className="p-6 text-ink-muted">Aucun document.</p>}
+        {resultats.elements.length === 0 && <p className="p-6 text-center">
+            <EtatVide>Aucun document.</EtatVide>
+          </p>}
       </div>
       <Pagination page={page} total={resultats.total} taille={TAILLE} lien={(n) => lien({ page: String(n) })} />
     </>

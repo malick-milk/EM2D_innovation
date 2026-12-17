@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TexteEtat } from "@/components/ui/texte-etat";
 
 /**
  * Champ accessible bâti sur les composants shadcn : libellé relié (htmlFor/id),
@@ -27,9 +28,9 @@ export function ChampTexte({
         </p>
       )}
       {erreur && (
-        <p id={`${champ}-erreur`} className="text-sm font-semibold text-danger">
-          ⚠ {erreur}
-        </p>
+        <TexteEtat type="erreur" id={`${champ}-erreur`} className="text-sm">
+          {erreur}
+        </TexteEtat>
       )}
     </div>
   );

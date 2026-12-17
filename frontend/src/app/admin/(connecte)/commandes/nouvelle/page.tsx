@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { ChampTexte } from "@/components/champ-shadcn";
 import { Label } from "@/components/ui/label";
@@ -10,15 +9,14 @@ import type { Page, ProduitStock, Zone } from "@/lib/types";
 import { creerVenteInterne } from "../../../actions";
 import { FormulaireAction } from "../../formulaire-action";
 import { LignesProduits } from "../../lignes-produits";
+import { LienRetour } from "@/components/lien-retour";
 
 export const metadata: Metadata = { title: "Saisir une vente" };
 
 export default function NouvelleVente() {
   return (
     <>
-      <Link href="/admin/commandes" className="text-sm text-orange-700 underline">
-        ← Commandes
-      </Link>
+      <LienRetour href="/admin/commandes">Commandes</LienRetour>
       <h1 className="mt-2 text-2xl font-bold">Saisir une vente</h1>
       <p className="mt-1 text-ink-muted">
         Vente au magasin, par téléphone ou WhatsApp (ERP-04). Mêmes prix et mêmes règles de stock que la boutique en ligne.

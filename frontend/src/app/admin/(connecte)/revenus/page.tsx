@@ -12,17 +12,20 @@ import { cn } from "@/lib/utils";
 import { enregistrerRevenu, supprimerRevenu } from "../../actions-gestion";
 import { FiltrePeriode } from "../filtre-periode";
 import { FormulaireAction } from "../formulaire-action";
+import { EnTetePage } from "@/components/en-tete-page";
+import { ICONES } from "@/lib/icones";
+import { EtatVide } from "@/components/etat-vide";
 
 export const metadata: Metadata = { title: "Revenus divers" };
 
 export default function PageRevenus({ searchParams }: PageProps<"/admin/revenus">) {
   return (
     <>
-      <h1 className="text-2xl font-bold">Revenus</h1>
-      <p className="mt-1 text-ink-muted">
-        Les ventes s&apos;enregistrent toutes seules (paiements des commandes). Ici, ce qui entre en dehors des ventes : subvention,
-        apport de l&apos;exploitant, produit exceptionnel.
-      </p>
+      <EnTetePage
+        rubrique="/admin/revenus"
+        titre="Revenus"
+        description={<>Les ventes s&apos;enregistrent toutes seules (paiements des commandes). Ici, ce qui entre en dehors des ventes : subvention, apport de l&apos;exploitant, produit exceptionnel.</>}
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Contenu searchParams={searchParams} />
       </Suspense>
@@ -96,9 +99,9 @@ async function Consolide({ recherche }: { recherche: URLSearchParams }) {
         <TableBody>
           {lignes.elements.length === 0 && (
             <TableRow>
-              <TableCell colSpan={4} className="py-8 text-center text-ink-muted">
-                Aucun revenu sur cette période.
-              </TableCell>
+              <TableCell colSpan={4} className="text-center text-ink-muted">
+                  <EtatVide>Aucun revenu sur cette période.</EtatVide>
+                </TableCell>
             </TableRow>
           )}
           {lignes.elements.map((l, i) => (
@@ -145,8 +148,8 @@ async function Divers({ recherche, aModifier }: { recherche: URLSearchParams; aM
           <TableBody>
             {revenus.elements.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="py-8 text-center text-ink-muted">
-                  Aucun revenu divers sur cette période.
+                <TableCell colSpan={5} className="text-center text-ink-muted">
+                  <EtatVide>Aucun revenu divers sur cette période.</EtatVide>
                 </TableCell>
               </TableRow>
             )}
@@ -159,11 +162,13 @@ async function Divers({ recherche, aModifier }: { recherche: URLSearchParams; aM
                 <TableCell>
                   <div className="flex justify-end gap-2">
                     <Link href={`/admin/revenus?modifier=${r.id}`} className={buttonVariants({ variant: "outline" })}>
+                      <ICONES.modifier data-icon="inline-start" aria-hidden />
                       Modifier<span className="sr-only"> « {r.libelle} »</span>
                     </Link>
                     <form action={supprimerRevenu}>
                       <input type="hidden" name="id" value={r.id} />
                       <Button type="submit" variant="ghost" className="text-danger">
+                        <ICONES.supprimer data-icon="inline-start" aria-hidden />
                         Supprimer<span className="sr-only"> « {r.libelle} »</span>
                       </Button>
                     </form>

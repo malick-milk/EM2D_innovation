@@ -1,19 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { parametre } from "@/lib/format";
 import { apiAdminJson } from "@/lib/session";
 import type { Client, Page, ProduitStock } from "@/lib/types";
 import { FormulaireDevis } from "../formulaire-devis";
+import { LienRetour } from "@/components/lien-retour";
 
 export const metadata: Metadata = { title: "Nouveau devis" };
 
 export default function NouveauDevis({ searchParams }: PageProps<"/admin/devis/nouveau">) {
   return (
     <>
-      <Link href="/admin/devis" className="text-sm text-orange-700 underline">
-        ← Devis
-      </Link>
+      <LienRetour href="/admin/devis">Devis</LienRetour>
       <h1 className="mt-2 text-2xl font-bold">Nouveau devis</h1>
       <p className="mt-1 text-ink-muted">
         Prix du catalogue par défaut ; un prix négocié ou une remise se saisissent ligne par ligne. Le devis ne réserve pas de stock.

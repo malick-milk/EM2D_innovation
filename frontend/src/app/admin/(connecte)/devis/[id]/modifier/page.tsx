@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { LienRetour } from "@/components/lien-retour";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ErreurApi } from "@/lib/api";
@@ -32,9 +32,7 @@ async function Contenu({ params }: Pick<PageProps<"/admin/devis/[id]/modifier">,
   const produits = await apiAdminJson<Page<ProduitStock>>("/api/admin/stock?taille=200");
   return (
     <>
-      <Link href={`/admin/devis/${id}`} className="text-sm text-orange-700 underline">
-        ← {devis.numero}
-      </Link>
+      <LienRetour href={`/admin/devis/${id}`}>{devis.numero}</LienRetour>
       <h1 className="mt-2 text-2xl font-bold">Modifier le devis {devis.numero}</h1>
       <FormulaireDevis produits={produits} devis={devis} />
     </>

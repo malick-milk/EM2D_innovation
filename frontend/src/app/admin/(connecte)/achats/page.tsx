@@ -9,6 +9,9 @@ import { apiAdminJson } from "@/lib/session";
 import type { BonResume, Page, StatutBon } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { BadgeBon } from "./badge-bon";
+import { EnTetePage } from "@/components/en-tete-page";
+import { ICONES } from "@/lib/icones";
+import { EtatVide } from "@/components/etat-vide";
 
 export const metadata: Metadata = { title: "Achats" };
 
@@ -25,12 +28,16 @@ const LIBELLES_FILTRE: Record<(typeof FILTRES)[number], string> = {
 export default function PageAchats({ searchParams }: PageProps<"/admin/achats">) {
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">Bons de commande fournisseur</h1>
-        <Link href="/admin/achats/nouveau" className={buttonVariants()}>
-          Nouveau bon
-        </Link>
-      </div>
+      <EnTetePage
+        rubrique="/admin/achats"
+        titre="Bons de commande fournisseur"
+        actions={
+          <Link href="/admin/achats/nouveau" className={buttonVariants()}>
+            <ICONES.ajouter data-icon="inline-start" aria-hidden />
+            Nouveau bon
+          </Link>
+        }
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Liste searchParams={searchParams} />
       </Suspense>
@@ -84,8 +91,8 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/achats">, "searchP
           <TableBody>
             {bons.elements.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="py-8 text-center text-ink-muted">
-                  Aucun bon de commande.
+                <TableCell colSpan={5} className="text-center text-ink-muted">
+                  <EtatVide>Aucun bon de commande.</EtatVide>
                 </TableCell>
               </TableRow>
             )}

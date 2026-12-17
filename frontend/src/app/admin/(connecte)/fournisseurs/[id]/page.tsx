@@ -10,15 +10,14 @@ import type { Fournisseur, Tarif } from "@/lib/types";
 import { enregistrerFournisseur } from "../../../actions";
 import { FormulaireAction } from "../../formulaire-action";
 import { ChampsFournisseur } from "../champs-fournisseur";
+import { LienRetour } from "@/components/lien-retour";
 
 export const metadata: Metadata = { title: "Fournisseur" };
 
 export default function PageFournisseur({ params }: PageProps<"/admin/fournisseurs/[id]">) {
   return (
     <>
-      <Link href="/admin/fournisseurs" className="text-sm text-orange-700 underline">
-        ← Fournisseurs
-      </Link>
+      <LienRetour href="/admin/fournisseurs">Fournisseurs</LienRetour>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Contenu params={params} />
       </Suspense>

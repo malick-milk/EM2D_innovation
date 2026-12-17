@@ -8,17 +8,20 @@ import { apiAdminJson } from "@/lib/session";
 import type { BonResume, CategorieDepense, Depense, Fournisseur, ListeMontants, Page } from "@/lib/types";
 import { FiltrePeriode } from "../filtre-periode";
 import { FormulaireDepense } from "./formulaire-depense";
+import { EnTetePage } from "@/components/en-tete-page";
+import { EtatVide } from "@/components/etat-vide";
+import { ICONES } from "@/lib/icones";
 
 export const metadata: Metadata = { title: "Dépenses" };
 
 export default function PageDepenses({ searchParams }: PageProps<"/admin/depenses">) {
   return (
     <>
-      <h1 className="text-2xl font-bold">Dépenses</h1>
-      <p className="mt-1 text-ink-muted">
-        Tout ce qui sort de la caisse, avec sa pièce justificative. Les achats de marchandises sont suivis à part : ils entrent dans le
-        coût des ventes, pas dans les charges.
-      </p>
+      <EnTetePage
+        rubrique="/admin/depenses"
+        titre="Dépenses"
+        description={<>Tout ce qui sort de la caisse, avec sa pièce justificative. Les achats de marchandises sont suivis à part : ils entrent dans le coût des ventes, pas dans les charges.</>}
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Contenu searchParams={searchParams} />
       </Suspense>
@@ -76,9 +79,9 @@ async function Contenu({ searchParams }: Pick<PageProps<"/admin/depenses">, "sea
             <TableBody>
               {depenses.elements.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-8 text-center text-ink-muted">
-                    Aucune dépense sur cette période.
-                  </TableCell>
+                  <TableCell colSpan={5} className="text-center text-ink-muted">
+                  <EtatVide>Aucune dépense sur cette période.</EtatVide>
+                </TableCell>
                 </TableRow>
               )}
               {depenses.elements.map((d) => (
@@ -99,10 +102,14 @@ async function Contenu({ searchParams }: Pick<PageProps<"/admin/depenses">, "sea
                   <TableCell>
                     {d.a_piece ? (
                       <a href={`/admin/depenses/${d.id}/piece`} target="_blank" rel="noopener" className="font-semibold text-orange-700 underline">
+                        <ICONES.piece aria-hidden className="mr-1 inline size-4 align-[-0.15em]" />
                         Voir<span className="sr-only"> la pièce de « {d.libelle} »</span>
                       </a>
                     ) : (
-                      <span className="font-semibold text-warning">Manquante</span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-warning">
+                        <ICONES.erreur aria-hidden className="size-4" />
+                        Manquante
+                      </span>
                     )}
                   </TableCell>
                   <TableCell className="text-right whitespace-nowrap tabular-nums">{formatPrix(d.montant)}</TableCell>

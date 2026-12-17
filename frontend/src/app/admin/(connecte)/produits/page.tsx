@@ -7,6 +7,10 @@ import { formatPrix, parametre } from "@/lib/format";
 import { apiAdminJson } from "@/lib/session";
 import type { Page, ProduitAdmin } from "@/lib/types";
 import { Statut } from "./statut";
+import { EnTetePage } from "@/components/en-tete-page";
+import { ICONES } from "@/lib/icones";
+import { buttonVariants } from "@/components/ui/button";
+import { EtatVide } from "@/components/etat-vide";
 
 export const metadata: Metadata = { title: "Produits" };
 
@@ -15,12 +19,16 @@ const TAILLE = 20;
 export default function ListeProduits({ searchParams }: PageProps<"/admin/produits">) {
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">Produits</h1>
-        <Link href="/admin/produits/nouveau" className={classesBouton("primaire")}>
-          + Nouveau produit
-        </Link>
-      </div>
+      <EnTetePage
+        rubrique="/admin/produits"
+        titre="Produits"
+        actions={
+          <Link href="/admin/produits/nouveau" className={buttonVariants()}>
+            <ICONES.ajouter data-icon="inline-start" aria-hidden />
+            Nouveau produit
+          </Link>
+        }
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Tableau searchParams={searchParams} />
       </Suspense>
@@ -44,6 +52,7 @@ async function Tableau({ searchParams }: { searchParams: PageProps<"/admin/produ
         </label>
         <input id="q" name="q" type="search" defaultValue={q} placeholder="Nom, marque…" className="min-h-11 w-full max-w-sm rounded-full border border-border bg-white px-4" />
         <button type="submit" className={classesBouton("secondaire")}>
+          <ICONES.rechercher data-icon="inline-start" aria-hidden />
           Rechercher
         </button>
       </form>
@@ -80,7 +89,9 @@ async function Tableau({ searchParams }: { searchParams: PageProps<"/admin/produ
             ))}
           </tbody>
         </table>
-        {resultats.elements.length === 0 && <p className="p-6 text-ink-muted">Aucun produit.</p>}
+        {resultats.elements.length === 0 && <p className="p-6 text-center">
+            <EtatVide>Aucun produit.</EtatVide>
+          </p>}
       </div>
       <Pagination page={page} total={resultats.total} taille={TAILLE} lien={(n) => `/admin/produits?${new URLSearchParams({ ...(q && { q }), page: String(n) })}`} />
     </>

@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { LIBELLES_BON } from "@/lib/format";
 import type { StatutBon } from "@/lib/types";
+import { ICONES_STATUT_BON } from "@/lib/icones";
 
 const COULEURS: Record<StatutBon, string> = {
   brouillon: "bg-sable/40 text-brun",
@@ -11,5 +12,11 @@ const COULEURS: Record<StatutBon, string> = {
 };
 
 export function BadgeBon({ statut }: { statut: StatutBon }) {
-  return <Badge className={COULEURS[statut]}>{LIBELLES_BON[statut]}</Badge>;
+  const Icone = ICONES_STATUT_BON[statut];
+  return (
+    <Badge className={COULEURS[statut]}>
+      <Icone aria-hidden />
+      {LIBELLES_BON[statut]}
+    </Badge>
+  );
 }

@@ -35,6 +35,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-023 | Passe de design, structure inspirée de LDLC | 2026-12-16 | Acceptée (couleurs : D-024) |
 | D-024 | Palette du fondateur : brun, orange, sable, crème | 2026-12-16 | Acceptée |
 | D-025 | Gestion : devis, dépenses, revenus, indicateurs | 2026-12-17 | Acceptée |
+| D-026 | Icônes Lucide via un dictionnaire sémantique | 2026-12-17 | Acceptée |
 
 ---
 
@@ -428,3 +429,24 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 - − Un paiement remboursé disparaît des encaissements de sa période (on ne date pas encore le remboursement).
 - − La rotation est une approximation tant que la valeur du stock n'est pas historisée.
 - − Un produit très demandé peut manquer au moment de confirmer la commande issue d'un devis : l'équipe rappelle le client, comme pour une commande en ligne.
+
+## D-026 — Icônes Lucide via un dictionnaire sémantique
+
+**Contexte.** Le fondateur trouve que les icônes manquent de cohérence et demande d'utiliser celles de shadcn/ui. Constat : la boutique utilisait déjà Lucide par endroits, mais le back-office affichait des caractères (`←`, `⚠`, `✓`, `▲`, `+`, `→ CMD`) dont le dessin change d'une police et d'un téléphone à l'autre, et chaque écran importait ses icônes lui-même : la même idée pouvait avoir deux dessins.
+
+**Décision.**
+1. **Lucide est la bibliothèque d'icônes de shadcn/ui** (`components.json` : `"iconLibrary": "lucide"`) : on ne l'ajoute pas, on l'utilise partout. Plus aucun caractère ne sert d'icône.
+2. **Un dictionnaire sémantique**, `src/lib/icones.ts` : les écrans écrivent `ICONES.supprimer`, `ICONES_RUBRIQUES.devis` ou `ICONES_STATUT_COMMANDE[statut]`, jamais un nom de Lucide. **Une notion = une icône** : changer l'icône du devis la change dans le menu, l'en-tête et les badges d'un coup. Seule exception : `rayons.ts`, qui est lui-même une table de correspondance (D-023).
+3. **Style unique** : trait par défaut de Lucide (2 px), couleur héritée du texte (`currentColor`) ; tailles 16 px dans le texte et les boutons, 20 px dans le menu et les tuiles, 14 px dans les badges ; trait plus fin (1,25 à 1,5) seulement pour les grandes icônes décoratives (état vide, visuel produit).
+4. **Accessibilité** : une icône accompagnée d'un mot est décorative (`aria-hidden`) ; **un état se dit toujours avec une icône et un mot**, jamais avec la couleur seule (badges de commande, de devis, de bon d'achat, messages d'erreur et de succès).
+5. **Composants communs** : `EnTetePage` (icône de la rubrique + titre + actions), `LienRetour`, `EtatVide`, `TexteEtat` (erreur ou succès avec icône).
+6. **Menu du back-office regroupé** (Ventes, Catalogue et stock, Finances, Administration), rubrique active marquée (fond, barre orange, `aria-current="page"`) ; sur téléphone, le menu horizontal fait défiler la rubrique active jusqu'à l'écran.
+7. Correction au passage : le bouton `outline` était invisible (fond crème sur fond crème) ; il a maintenant un fond blanc et une bordure.
+
+**Conséquences.**
+- + Un seul dessin par idée sur tout le site, et un seul fichier à modifier pour changer une icône.
+- + TypeScript refuse une icône absente du dictionnaire (`satisfies Record<string, LucideIcon>`) et un statut sans icône.
+- + Les icônes sont des SVG : nettes à toutes les tailles, sans police à charger.
+- − Ajouter une icône demande de passer par `icones.ts` : une ligne de plus, voulue.
+- − Lucide renomme parfois ses icônes d'une version majeure à l'autre : le dictionnaire limite la correction à un seul fichier.
+

@@ -7,6 +7,8 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { formatDate, parametre } from "@/lib/format";
 import { apiAdminJson } from "@/lib/session";
 import type { Client, Page } from "@/lib/types";
+import { EnTetePage } from "@/components/en-tete-page";
+import { EtatVide } from "@/components/etat-vide";
 
 export const metadata: Metadata = { title: "Clients" };
 
@@ -15,8 +17,11 @@ const TAILLE = 20;
 export default function ListeClients({ searchParams }: PageProps<"/admin/clients">) {
   return (
     <>
-      <h1 className="text-2xl font-bold">Clients</h1>
-      <p className="mt-1 text-ink-muted">Une fiche par client, qu&apos;il commande avec ou sans compte.</p>
+      <EnTetePage
+        rubrique="/admin/clients"
+        titre="Clients"
+        description={<>Une fiche par client, qu&apos;il commande avec ou sans compte.</>}
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Liste searchParams={searchParams} />
       </Suspense>
@@ -75,7 +80,9 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/clients">, "search
             ))}
           </TableBody>
         </Table>
-        {resultats.elements.length === 0 && <p className="p-6 text-ink-muted">Aucun client.</p>}
+        {resultats.elements.length === 0 && <p className="p-6 text-center">
+            <EtatVide>Aucun client.</EtatVide>
+          </p>}
       </div>
       <Pagination page={page} total={resultats.total} taille={TAILLE} lien={(n) => `/admin/clients?${new URLSearchParams({ ...(q && { q }), page: String(n) })}`} />
     </>

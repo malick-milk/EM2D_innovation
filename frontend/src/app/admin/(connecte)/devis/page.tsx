@@ -10,6 +10,9 @@ import { apiAdminJson } from "@/lib/session";
 import type { DevisResume, Page } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { BadgeDevis } from "./badge-devis";
+import { EnTetePage } from "@/components/en-tete-page";
+import { ICONES } from "@/lib/icones";
+import { EtatVide } from "@/components/etat-vide";
 
 export const metadata: Metadata = { title: "Devis" };
 
@@ -20,15 +23,17 @@ type Filtre = (typeof FILTRES)[number];
 export default function PageDevis({ searchParams }: PageProps<"/admin/devis">) {
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">Devis</h1>
-        <Link href="/admin/devis/nouveau" className={buttonVariants()}>
-          Nouveau devis
-        </Link>
-      </div>
-      <p className="mt-1 text-ink-muted">
-        Une proposition chiffrée, valable jusqu&apos;à une date. Acceptée, elle devient une commande aux prix du devis.
-      </p>
+      <EnTetePage
+        rubrique="/admin/devis"
+        titre="Devis"
+        description={<>Une proposition chiffrée, valable jusqu&apos;à une date. Acceptée, elle devient une commande aux prix du devis.</>}
+        actions={
+          <Link href="/admin/devis/nouveau" className={buttonVariants()}>
+            <ICONES.ajouter data-icon="inline-start" aria-hidden />
+            Nouveau devis
+          </Link>
+        }
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Liste searchParams={searchParams} />
       </Suspense>
@@ -75,6 +80,7 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/devis">, "searchPa
           </label>
           <Input id="q" name="q" defaultValue={q} placeholder="Numéro ou client" className="min-w-0 flex-1 sm:w-56" />
           <button type="submit" className={buttonVariants({ variant: "outline" })}>
+            <ICONES.rechercher data-icon="inline-start" aria-hidden />
             Rechercher
           </button>
         </form>
@@ -94,8 +100,8 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/devis">, "searchPa
           <TableBody>
             {devis.elements.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="py-8 text-center text-ink-muted">
-                  Aucun devis.
+                <TableCell colSpan={5} className="text-center text-ink-muted">
+                  <EtatVide>Aucun devis.</EtatVide>
                 </TableCell>
               </TableRow>
             )}
@@ -109,7 +115,12 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/devis">, "searchPa
                 <TableCell>{d.client_nom}</TableCell>
                 <TableCell>
                   <BadgeDevis statut={d.statut} />
-                  {d.commande_numero && <span className="ml-2 font-mono text-sm text-ink-muted">→ {d.commande_numero}</span>}
+                  {d.commande_numero && (
+                    <span className="ml-2 inline-flex items-center gap-1 font-mono text-sm text-ink-muted">
+                      <ICONES.convertir aria-hidden className="size-3.5" />
+                      {d.commande_numero}
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell>{formatJour(d.valide_jusqu_au)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatPrix(d.total_ttc)}</TableCell>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { FormulaireConnexion } from "./formulaire-connexion";
+import { LienRetour } from "@/components/lien-retour";
 
 export const metadata: Metadata = { title: "Connexion au back-office", robots: { index: false } };
 
@@ -15,9 +15,7 @@ export default function PageConnexion() {
         <div className="mt-6">
           <FormulaireConnexion />
         </div>
-        <Link href="/" className="mt-6 inline-block text-sm text-orange-700 underline">
-          ← Retour au site
-        </Link>
+        <LienRetour href="/">Retour au site</LienRetour>
       </div>
     </main>
   );

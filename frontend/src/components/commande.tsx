@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { ETAPES_COMMANDE, formatPrix, LIBELLES_STATUT } from "@/lib/format";
 import type { LigneCommande, StatutCommande } from "@/lib/types";
+import { ICONES_STATUT_COMMANDE } from "@/lib/icones";
 
 /** Pastille de statut : la couleur aide, le texte suffit (accessibilité 6.8). */
 export function BadgeStatut({ statut }: { statut: StatutCommande }) {
@@ -13,7 +14,13 @@ export function BadgeStatut({ statut }: { statut: StatutCommande }) {
     livree: "bg-success/15 text-success",
     annulee: "bg-danger/10 text-danger",
   };
-  return <Badge className={cn("h-auto px-2.5 py-1 text-sm font-semibold", couleurs[statut])}>{LIBELLES_STATUT[statut]}</Badge>;
+  const Icone = ICONES_STATUT_COMMANDE[statut];
+  return (
+    <Badge className={cn("h-auto gap-1.5 px-2.5 py-1 text-sm font-semibold [&>svg]:size-3.5!", couleurs[statut])}>
+      <Icone aria-hidden />
+      {LIBELLES_STATUT[statut]}
+    </Badge>
+  );
 }
 
 /** Frise des étapes : où en est la commande. */

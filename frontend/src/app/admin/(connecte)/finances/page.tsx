@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -9,14 +10,20 @@ import { apiAdminJson } from "@/lib/session";
 import type { Comparaison, Kpi } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { FiltrePeriode } from "../filtre-periode";
+import { EnTetePage } from "@/components/en-tete-page";
+import { ICONES } from "@/lib/icones";
+import { EtatVide } from "@/components/etat-vide";
 
 export const metadata: Metadata = { title: "Finances" };
 
 export default function PageFinances({ searchParams }: PageProps<"/admin/finances">) {
   return (
     <>
-      <h1 className="text-2xl font-bold">Finances</h1>
-      <p className="mt-1 text-ink-muted">Indicateurs de gestion calculés en direct depuis les ventes, les paiements, les dépenses et le stock.</p>
+      <EnTetePage
+        rubrique="/admin/finances"
+        titre="Finances"
+        description={<>Indicateurs de gestion calculés en direct depuis les ventes, les paiements, les dépenses et le stock.</>}
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Calcul des indicateurs…</p>}>
         <Contenu searchParams={searchParams} />
       </Suspense>
@@ -50,10 +57,12 @@ async function Contenu({ searchParams }: Pick<PageProps<"/admin/finances">, "sea
         <FiltrePeriode debut={periode.debut} fin={periode.fin} />
         <div className="flex flex-wrap gap-2">
           <a href={`/admin/finances/rapport/xlsx?${requete}`} className={buttonVariants({ variant: "outline" })}>
+            <ICONES.excel data-icon="inline-start" aria-hidden />
             Exporter en Excel
           </a>
           <a href={`/admin/finances/rapport/pdf?${requete}`} target="_blank" rel="noopener" className={buttonVariants()}>
-            Rapport PDF ↗
+            <ICONES.pdf data-icon="inline-start" aria-hidden />
+            Rapport PDF
           </a>
         </div>
       </div>
@@ -92,14 +101,14 @@ async function Contenu({ searchParams }: Pick<PageProps<"/admin/finances">, "sea
       </section>
 
       <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Tuile libelle="Chiffre d'affaires HT" c={kpi.ca_ht} />
-        <Tuile libelle="Marge brute" c={kpi.marge_brute} detail={`Taux de marge : ${Number(kpi.taux_marge.valeur).toLocaleString("fr-FR")} %`} />
-        <Tuile libelle="Commandes" c={kpi.nb_commandes} entier />
-        <Tuile libelle="Panier moyen HT" c={kpi.panier_moyen} />
-        <Tuile libelle="Encaissements" c={kpi.encaissements} detail="Paiements reçus (TTC)" />
-        <Tuile libelle="Charges" c={kpi.charges} hausseMauvaise />
-        <Tuile libelle="Revenus divers" c={kpi.revenus_divers} />
-        <Tuile libelle="Achats de marchandises" c={kpi.achats_marchandises} detail="Suivi à part, hors résultat" neutre />
+        <Tuile libelle="Chiffre d'affaires HT" icone={ICONES.chiffreAffaires} c={kpi.ca_ht} />
+        <Tuile libelle="Marge brute" icone={ICONES.marge} c={kpi.marge_brute} detail={`Taux de marge : ${Number(kpi.taux_marge.valeur).toLocaleString("fr-FR")} %`} />
+        <Tuile libelle="Commandes" icone={ICONES.commandes} c={kpi.nb_commandes} entier />
+        <Tuile libelle="Panier moyen HT" icone={ICONES.panier} c={kpi.panier_moyen} />
+        <Tuile libelle="Encaissements" icone={ICONES.encaissements} c={kpi.encaissements} detail="Paiements reçus (TTC)" />
+        <Tuile libelle="Charges" icone={ICONES.charges} c={kpi.charges} hausseMauvaise />
+        <Tuile libelle="Revenus divers" icone={ICONES.revenus} c={kpi.revenus_divers} />
+        <Tuile libelle="Achats de marchandises" icone={ICONES.achats} c={kpi.achats_marchandises} detail="Suivi à part, hors résultat" neutre />
       </ul>
 
       <section className="mt-6 rounded-xl bg-white p-6">
@@ -150,9 +159,9 @@ async function Contenu({ searchParams }: Pick<PageProps<"/admin/finances">, "sea
             <TableBody>
               {kpi.top_produits.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={4} className="py-6 text-center text-ink-muted">
-                    Aucune vente sur la période.
-                  </TableCell>
+                  <TableCell colSpan={4} className="text-center text-ink-muted">
+                  <EtatVide>Aucune vente sur la période.</EtatVide>
+                </TableCell>
                 </TableRow>
               )}
               {kpi.top_produits.map((p) => (
@@ -201,11 +210,12 @@ function Evolution({ c, hausseMauvaise = false, neutre = false, sombre = false }
     return <p className={cn("text-sm", sombre ? "text-white/70" : "text-ink-muted")}>Pas de comparaison (période précédente à 0)</p>;
   }
   const n = Number(c.evolution_pct);
+  const Fleche = n > 0 ? ICONES.hausse : n < 0 ? ICONES.baisse : ICONES.stable;
   const bon = n === 0 || neutre ? null : (n > 0) !== hausseMauvaise;
   const couleur = bon === null ? (sombre ? "text-white/80" : "text-ink-muted") : bon ? (sombre ? "text-white" : "text-success") : sombre ? "text-orange-clair" : "text-danger";
   return (
     <p className={cn("text-sm font-semibold", couleur)}>
-      <span aria-hidden>{n > 0 ? "▲" : n < 0 ? "▼" : "="} </span>
+      <Fleche aria-hidden className="mr-0.5 inline size-4 align-[-0.2em]" />
       {formatEvolution(c.evolution_pct)} <span className={cn("font-normal", sombre ? "text-white/70" : "text-ink-muted")}>vs période précédente</span>
     </p>
   );
@@ -213,6 +223,7 @@ function Evolution({ c, hausseMauvaise = false, neutre = false, sombre = false }
 
 function Tuile({
   libelle,
+  icone: Icone,
   c,
   detail,
   entier = false,
@@ -220,6 +231,7 @@ function Tuile({
   neutre = false,
 }: {
   libelle: string;
+  icone: LucideIcon;
   c: Comparaison;
   detail?: string;
   entier?: boolean;
@@ -228,7 +240,12 @@ function Tuile({
 }) {
   return (
     <li className="rounded-xl bg-white p-5">
-      <p className="text-sm text-ink-muted">{libelle}</p>
+      <p className="flex items-center justify-between gap-2 text-sm text-ink-muted">
+        {libelle}
+        <span aria-hidden className="grid size-8 place-items-center rounded-lg bg-sable-100 text-orange-700">
+          <Icone className="size-4" />
+        </span>
+      </p>
       <p className="mt-1 text-2xl font-bold">{entier ? Number(c.valeur).toLocaleString("fr-FR") : formatPrix(c.valeur)}</p>
       <Evolution c={c} hausseMauvaise={hausseMauvaise} neutre={neutre} />
       {detail && <p className="mt-1 text-sm text-ink-muted">{detail}</p>}
@@ -256,7 +273,9 @@ function Barres({
           <div className="flex justify-between gap-3 text-sm">
             <span className="font-semibold">
               {l.nom}
-              {l.alerte && l.valeur > 0 && <span className="ml-2 font-semibold text-danger">⚠ à relancer</span>}
+              {l.alerte && l.valeur > 0 && <span className="ml-2 inline-flex items-center gap-1 font-semibold text-danger">
+                  <ICONES.erreur aria-hidden className="size-4" />à relancer
+                </span>}
             </span>
             <span className="text-ink-muted">{l.detail}</span>
           </div>
