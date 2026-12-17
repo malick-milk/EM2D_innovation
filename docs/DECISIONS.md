@@ -34,6 +34,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-022 | Stock bloquant, sortie à la confirmation | 2026-12-15 | Acceptée |
 | D-023 | Passe de design, structure inspirée de LDLC | 2026-12-16 | Acceptée (couleurs : D-024) |
 | D-024 | Palette du fondateur : brun, orange, sable, crème | 2026-12-16 | Acceptée |
+| D-025 | Gestion : devis, dépenses, revenus, indicateurs | 2026-12-17 | Acceptée |
 
 ---
 
@@ -404,3 +405,26 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 - − Le rouge d'erreur et l'orange sont voisins : une erreur porte toujours une icône et un texte (règle 7).
 - − La décision sur l'étape 5 (devis, dépenses, KPI) prend le numéro D-025.
 
+## D-025 — Gestion : devis, dépenses, revenus divers, indicateurs
+
+**Contexte.** L'étape 5 termine l'ERP de la V1 : devis (ECO-09, ERP-11), dépenses avec pièce justificative (ERP-06), revenus divers et vue consolidée (ERP-07), indicateurs et rapports (ERP-08, ANA-01). Il fallait trancher ce qu'est un devis pour le stock, ce qui compte dans le résultat, d'où partent les créances et qui voit les finances.
+
+**Décision.**
+1. **Un devis ne réserve pas de stock.** Accepté, il devient une commande « en attente » **aux prix du devis** (remises comprises) ; le stock sort à la confirmation, comme pour toute commande (D-022). Un devis donne une seule commande (`commandes.devis_id` unique).
+2. **Cycle** : brouillon (modifiable) → envoyé → accepté ou refusé. **« Expiré » se calcule** (brouillon ou envoyé dont la date de validité est passée) au lieu d'être écrit par une tâche planifiée : pas de tâche qui oublie de tourner, et l'état est juste à la seconde. Validité par défaut : 30 jours.
+3. **Lignes de devis = produits seulement en V1** (écart avec le schéma de référence) : une ligne de commande vend toujours un produit. Services et lignes libres arriveront avec la table `services`. Prix vide = prix catalogue ; remise de 0 à 100 % par ligne ; quantité entière ; un produit par devis une seule fois.
+4. **Achats de marchandises hors charges.** La catégorie de dépense porte un drapeau `charge` : régler un fournisseur sort de la trésorerie mais n'est pas une charge du résultat, car le coût de la marchandise y entre déjà par le **coût des ventes** (coût moyen copié sur chaque ligne vendue, D-022). Sinon il serait compté deux fois. **Résultat = marge brute + revenus divers − charges.**
+5. **Pièces justificatives privées** : rangées hors du dossier public, nom aléatoire, type lu dans les premiers octets (PDF, JPEG, PNG, WebP), 5 Mo maximum, servies par l'API au rôle comptable seulement, relayées par Next.js (le navigateur n'a jamais le jeton).
+6. **Créances à partir de la livraison** (`commandes.livree_le`, nouvelle colonne, reconstituée depuis le journal d'audit pour les commandes déjà livrées) : une commande non livrée n'est pas encore due. Tranches 0-30, 31-60, 61-90, plus de 90 jours.
+7. **Période** : du 1er du mois à aujourd'hui par défaut, comparée à la période précédente de même durée ; 3 ans au plus. Le chiffre d'affaires se date à la **confirmation**, les encaissements à la réception du paiement, en heure de Dakar.
+8. **Rotation du stock approchée** : coût des ventes ramené à l'année ÷ valeur du stock **actuel** (on ne garde pas d'historique de la valeur du stock). Couverture = valeur du stock ÷ coût des ventes par jour.
+9. **Finances réservées au comptable et à l'administrateur** ; le gestionnaire fait les devis, le comptable les lit.
+10. **Rapports** : Excel en 9 feuilles (pandas + openpyxl, en-têtes figés, filtres, formats FCFA) et PDF de synthèse (fpdf2), générés à la demande, jamais stockés.
+11. **Graphiques sans bibliothèque** : SVG dessiné par React, deux séries aux couleurs validées par script (`serie-1` `#E4572E`, `serie-2` `#8A4B1C` : écart daltonisme ΔE 11, contraste ≥ 3:1) ; le brun du texte est trop sombre pour une série. Tableau des données sous chaque graphique.
+
+**Conséquences.**
+- + Le résultat affiché est juste sans saisie en double : les ventes viennent des commandes, les encaissements des paiements, le coût des ventes du stock.
+- + Un devis accepté garde ses prix même si le catalogue change entre-temps.
+- − Un paiement remboursé disparaît des encaissements de sa période (on ne date pas encore le remboursement).
+- − La rotation est une approximation tant que la valeur du stock n'est pas historisée.
+- − Un produit très demandé peut manquer au moment de confirmer la commande issue d'un devis : l'équipe rappelle le client, comme pour une commande en ligne.

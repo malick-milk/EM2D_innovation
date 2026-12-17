@@ -64,16 +64,25 @@ L'API vérifie le rôle **à chaque appel** (`exiger_role`, dans `backend/app/mo
 | Mouvement de stock manuel, inventaire initial | ✓ | ✓ | ✗ | ✗ |
 | Saisir une vente (comptoir, téléphone) | ✓ | ✓ | ✗ | ✗ |
 | Contrôle de cohérence du stock | ✓ | ✗ | ✗ | ✗ |
+| Lire les devis, télécharger leur PDF | ✓ | ✓ | ✓ | ✗ |
+| Créer, modifier, envoyer, refuser un devis ; l'accepter (il devient une commande) | ✓ | ✓ | ✗ | ✗ |
+| Dépenses : saisir, corriger, supprimer, joindre et lire la pièce justificative | ✓ | ✗ | ✓ | ✗ |
+| Revenus divers : saisir, corriger, supprimer ; vue consolidée des revenus | ✓ | ✗ | ✓ | ✗ |
+| Indicateurs financiers (KPI), rapports Excel et PDF | ✓ | ✗ | ✓ | ✗ |
 | Créer, désactiver un compte, changer un rôle | ✓ | ✗ | ✗ | ✗ |
 | Modifier son propre compte depuis la gestion des comptes | ✗ (évite de s'enfermer dehors) | ✗ | ✗ | ✗ |
 
-Une facture n'est jamais émise à la main : c'est le passage à « livrée » qui la déclenche (D-015, D-021). Les lignes « finances » seront ajoutées à l'étape 5. Un compte client qui ouvre `/admin` est renvoyé vers `/compte` ; un membre de l'équipe qui se connecte sur `/connexion` est envoyé vers `/admin`.
+Une facture n'est jamais émise à la main : c'est le passage à « livrée » qui la déclenche (D-015, D-021). Les finances (résultat, charges, marges globales) sont réservées à la comptabilité et à l'administrateur (D-025) : le gestionnaire voit les marges produit par produit pour fixer ses prix, pas les comptes de l'entreprise. Un compte client qui ouvre `/admin` est renvoyé vers `/compte` ; un membre de l'équipe qui se connecte sur `/connexion` est envoyé vers `/admin`.
 
 **Code de retour :** `401` = pas connecté (ou session expirée), `403` = connecté mais rôle insuffisant.
 
+Dans le back-office, un `403` affiche une page claire au lieu d'une erreur technique (`admin/(connecte)/error.tsx`) ; ici, un gestionnaire qui ouvre `/admin/finances` :
+
+![Page affichée quand le rôle ne suffit pas](assets/etape-5/acces-refuse.png)
+
 ---
 
-## 3. Protections en place (étapes 1 à 4)
+## 3. Protections en place (étapes 1 à 5)
 
 | Menace | Protection | Où |
 |---|---|---|
@@ -106,6 +115,13 @@ Une facture n'est jamais émise à la main : c'est le passage à « livrée » q
 | Maquiller une perte de stock | Mouvements en **ajout seul** (déclencheur) ; ajustement signé et motivé ; `v_controle_stock` détecte toute écriture directe dans `produits.stock_actuel` | migration `0004`, `/api/admin/stock/controle` |
 | Deviner le stock exact d'un concurrent | La boutique ne dit que « en stock », « plus que N » (N ≤ 3) ou « rupture » ; ni quantité ni seuil d'alerte | `catalogue/service.py` (D-022) |
 | Recevoir plus que commandé pour gonfler le stock | Quantité reçue plafonnée au reste à recevoir (service et `CHECK` en base) | `erp/achats.py` |
+| Lire la facture d'électricité ou la fiche de paie jointe à une dépense | Pièces justificatives rangées **hors** du dossier public (`DOSSIER_PIECES`), servies seulement par l'API après contrôle du rôle comptable ; nom de fichier aléatoire (UUID) ; `Cache-Control: private, no-store` (étape 5) | `erp/finances.py`, `erp/routes_gestion.py` |
+| Faux PDF contenant du HTML ou du JavaScript | Type lu dans les **premiers octets** (`%PDF-` ou image reconnue), 5 Mo maximum ; réponse avec `X-Content-Type-Options: nosniff`, relayée telle quelle par Next.js | `erp/finances.py` (`joindre_piece`), `frontend/src/lib/pdf.ts` |
+| Sortir du dossier des pièces (`../../etc/passwd`) | Le nom stocké est généré par le serveur ; à la lecture, le chemin résolu (`Path.resolve`) doit avoir **exactement** le dossier des pièces pour parent | `erp/finances.py` (`chemin_piece`) |
+| Accepter deux fois un devis (deux commandes) | Transition contrôlée par le service et `commandes.devis_id` **unique** en base | `erp/devis.py`, migration `0005` |
+| Vendre au prix d'un devis périmé | Un devis dont la date est passée est « expiré » (calculé) : il ne peut plus être accepté | `erp/devis.py` (`statut_effectif`) |
+| Effacer une dépense gênante sans trace | Création, correction et suppression écrites au journal d'audit (avant / après) | `erp/finances.py` |
+| Rapport financier envoyé à n'importe qui | Rapports Excel et PDF servis à la demande, au rôle comptable, jamais stockés ni mis en cache | `erp/routes_gestion.py` |
 | Fuite d'informations techniques | Messages d'erreur génériques ; `/api/sante` ne donne jamais le détail d'une panne | `systeme/routes.py` |
 
 ---
@@ -130,6 +146,7 @@ Le mot de passe est saisi sans s'afficher (`getpass`) : il n'apparaît ni à l'�
 | Pas de double authentification | Un mot de passe volé suffit | TOTP (application d'authentification) pour les administrateurs, après la V1 |
 | Pas de réinitialisation de mot de passe par e-mail | Un administrateur doit le faire | Avec l'envoi d'e-mails (service d'envoi à choisir) |
 | E-mail des comptes clients non vérifié | Une commande peut être rattachée à la fiche d'un autre ; l'historique d'avant le compte reste masqué | Vérification d'e-mail avec l'envoi d'e-mails (D-018) |
+| Les pièces justificatives sont sur le disque du serveur, non chiffrées | Une copie du disque les expose ; pas encore de sauvegarde | Volume dédié sauvegardé et chiffré (étape 6) |
 | Les photos sont servies par FastAPI | Moins rapide qu'un serveur web | Le reverse proxy les servira directement en production (étape 6) |
 
 ---

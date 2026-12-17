@@ -135,6 +135,36 @@ UPDATE produits SET stock_actuel = stock_actuel + 2 WHERE reference = 'RES-0001'
 SELECT pg_temp.verifier((SELECT stock_actuel FROM produits) = 15 AND NOT EXISTS (SELECT 1 FROM v_controle_stock),
     'étape 4 : annulation de vente, stock 13 + 2 = 15 et cohérent');
 
+-- Étape 5 (D-025) : un devis accepté devient une commande ; livrée, payée en partie
+-- 2 routeurs à 35 000, remise 10 % : 63 000 HT ; TVA 18 % = 11 340 ; total 74 340
+INSERT INTO devis (numero, client_id, commercial_id, statut, valide_jusqu_au, sous_total_ht, total_tva, total_ttc)
+SELECT 'DEV-2026-000001', c.id, u.id, 'accepte', current_date + 30, 63000, 11340, 74340 FROM clients c, utilisateurs u;
+INSERT INTO lignes_devis (devis_id, produit_id, libelle, quantite, prix_unitaire_ht, remise_pct, taux_tva, total_ht)
+SELECT d.id, p.id, p.nom, 2, 35000, 10, 18, 63000 FROM devis d, produits p;
+INSERT INTO commandes (numero, client_id, canal, statut, sous_total_ht, total_tva, total_ttc, nom_livraison, telephone_livraison, devis_id, livree_le)
+SELECT 'CMD-2026-000002', d.client_id, 'interne', 'livree', 63000, 11340, 74340, 'Awa Diop', '+221771234567', d.id, now() - interval '40 days'
+FROM devis d;
+INSERT INTO paiements (commande_id, moyen, montant, statut, recu_le)
+SELECT id, 'especes_livraison', 30000, 'reussi', now() FROM commandes WHERE numero = 'CMD-2026-000002';
+SELECT pg_temp.verifier((SELECT reste FROM v_creances) = 44340 AND (SELECT count(*) FROM v_creances) = 1,
+    'étape 5 : créance = 74 340 - 30 000 payés = 44 340 (la commande payée n''y est pas)');
+
+-- Dépenses : seules les catégories « charge » entrent dans le résultat
+INSERT INTO categories_depenses (nom, charge) VALUES ('Loyer', true), ('Achats de marchandises', false);
+INSERT INTO depenses (categorie_id, libelle, montant, date_depense, moyen_paiement, auteur_id)
+SELECT k.id, 'Loyer du magasin', 150000, current_date, 'wave', u.id FROM categories_depenses k, utilisateurs u WHERE k.nom = 'Loyer';
+INSERT INTO depenses (categorie_id, libelle, montant, date_depense, bon_commande_id, fournisseur_id, moyen_paiement, auteur_id)
+SELECT k.id, 'Règlement BC-2026-000001', 260000, current_date, b.id, b.fournisseur_id, 'virement', u.id
+FROM categories_depenses k, bons_commande_fournisseur b, utilisateurs u WHERE k.nom = 'Achats de marchandises';
+SELECT pg_temp.verifier(
+    (SELECT sum(d.montant) FROM depenses d JOIN categories_depenses k ON k.id = d.categorie_id WHERE k.charge) = 150000,
+    'étape 5 : charges = 150 000 (le règlement des marchandises n''est pas une charge)');
+
+INSERT INTO revenus_divers (libelle, nature, montant, date_revenu, auteur_id)
+SELECT 'Subvention ADEPME', 'subvention', 50000, current_date, id FROM utilisateurs;
+SELECT pg_temp.verifier((SELECT sum(montant) FROM v_revenus) = 164100,
+    'étape 5 : revenus consolidés = 84 100 + 30 000 + 50 000 = 164 100');
+
 -- -----------------------------------------------------------------------------
 -- 5. Les règles métier protégées par la base
 -- -----------------------------------------------------------------------------
@@ -213,6 +243,36 @@ SELECT pg_temp.doit_echouer(
 SELECT pg_temp.doit_echouer(
     $$INSERT INTO demandes_contact (nom, sujet, message, consentement) VALUES ('Anonyme', 'produit', 'Bonjour, avez-vous des onduleurs ?', true)$$,
     'COR-04 : une demande de contact laisse un e-mail ou un téléphone');
+SELECT pg_temp.doit_echouer(
+    $$INSERT INTO lignes_devis (devis_id, produit_id, libelle, quantite, prix_unitaire_ht, taux_tva, total_ht) SELECT d.id, p.id, 'x', 1, 1, 18, 1 FROM devis d, produits p$$,
+    'étape 5 : un produit n''apparaît qu''une fois dans un devis');
+SELECT pg_temp.doit_echouer(
+    $$INSERT INTO lignes_devis (devis_id, libelle, quantite, prix_unitaire_ht, taux_tva, total_ht) SELECT id, 'Ligne libre', 1, 1, 18, 1 FROM devis$$,
+    'étape 5 : une ligne de devis vend un produit (V1)');
+SELECT pg_temp.doit_echouer(
+    $$UPDATE lignes_devis SET quantite = 1.5$$,
+    'étape 5 : on ne propose pas 1,5 routeur');
+SELECT pg_temp.doit_echouer(
+    $$UPDATE lignes_devis SET remise_pct = 120$$,
+    'une remise ne dépasse pas 100 %');
+SELECT pg_temp.doit_echouer(
+    $$INSERT INTO commandes (numero, client_id, canal, sous_total_ht, total_tva, total_ttc, nom_livraison, telephone_livraison, devis_id) SELECT 'CMD-2026-000003', client_id, 'interne', 1, 0, 1, 'x', '+221771234567', id FROM devis$$,
+    'étape 5 : un devis devient UNE commande, jamais deux');
+SELECT pg_temp.doit_echouer(
+    $$UPDATE commandes SET livree_le = NULL WHERE statut = 'livree'$$,
+    'étape 5 : une commande livrée a une date de livraison');
+SELECT pg_temp.doit_echouer(
+    $$INSERT INTO depenses (categorie_id, libelle, montant, date_depense, auteur_id) SELECT k.id, 'x', 1000, current_date, u.id FROM categories_depenses k, utilisateurs u$$,
+    'étape 5 : une dépense a un vrai libellé (3 caractères au moins)');
+SELECT pg_temp.doit_echouer(
+    $$INSERT INTO depenses (categorie_id, libelle, montant, date_depense, auteur_id) SELECT k.id, 'Remboursement', -500, current_date, u.id FROM categories_depenses k, utilisateurs u$$,
+    'ERP-06 : une dépense a un montant positif');
+SELECT pg_temp.doit_echouer(
+    $$INSERT INTO depenses (categorie_id, libelle, montant, date_depense, moyen_paiement, auteur_id) SELECT k.id, 'Carburant', 5000, current_date, 'crypto', u.id FROM categories_depenses k, utilisateurs u$$,
+    'moyen de paiement d''une dépense inconnu');
+SELECT pg_temp.doit_echouer(
+    $$INSERT INTO revenus_divers (libelle, nature, montant, date_revenu, auteur_id) SELECT 'Vente', 'vente', 1000, current_date, id FROM utilisateurs$$,
+    'ERP-07 : une vente n''est pas un revenu divers (elle passe par les paiements)');
 SELECT pg_temp.doit_echouer(
     $$UPDATE journal_audit SET action = 'x'$$,
     'le journal d''audit ne se modifie pas');

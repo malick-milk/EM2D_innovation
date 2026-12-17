@@ -1,6 +1,6 @@
 """Étape 5 : devis, dépenses, revenus divers, vues financières.
 
-Le SQL suit docs/database/schema_reference.sql. Écarts, expliqués dans D-024 :
+Le SQL suit docs/database/schema_reference.sql. Écarts, expliqués dans D-025 :
 - lignes_devis.produit_id est OBLIGATOIRE en V1 : un devis accepté devient une
   commande, et une ligne de commande vend toujours un produit. Les lignes de service
   (service_id) et les lignes libres arriveront avec la table services (V2).

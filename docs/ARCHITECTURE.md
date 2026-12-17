@@ -170,7 +170,7 @@ Pour écrire dans cette transaction, un abonné reçoit la session dans les donn
 |---|---|---|---|
 | `commande.creee` | commandes | — (notification à l'équipe, plus tard) | V1 ✓ publié (étape 2) |
 | `commande.confirmee` | commandes | erp (sortie de stock, ECO-10 ; refus 409 si stock insuffisant) | V1 ✓ abonné erp (étape 4) |
-| `paiement.recu` | commandes | — (créances, KPI : étape 5) | V1 ✓ publié (étape 3) |
+| `paiement.recu` | commandes | — (les KPI lisent directement les paiements : pas d'abonné, D-025) | V1 ✓ publié (étape 3) |
 | `commande.annulee` | commandes | erp (retour en stock, type `annulation_vente`) | V1 ✓ abonné erp (étape 4) |
 | `achat.receptionne` | erp | — (l'entrée de stock est faite par la réception elle-même) | V1 ✓ publié (étape 4) |
 | `commande.livree` | commandes | erp (**émission de la facture**, ERP-11, D-015) ; crm (historique client) | V1 ✓ abonné erp (étape 3) ; V2 crm (nouvel abonné, sans toucher au module commandes) |
@@ -191,6 +191,8 @@ Les abonnés V2 s'ajoutent au même événement : c'est tout l'intérêt du bus.
 - **Pas de suppression physique des mouvements** (ANA-06) : un mouvement de stock erroné est corrigé par un mouvement d'ajustement, pas effacé.
 - **Agriculture :** deux notions à ne pas mélanger (cahier, section 14.2) : les *produits agricoles vendus* (une catégorie du catalogue) et les *solutions d'agriculture intelligente* (services, données capteurs, V2).
 - **Évolution du schéma :** uniquement par migrations Alembic, appliquées automatiquement au démarrage du backend.
+- **Indicateurs calculés, pas stockés** (étape 5, D-025) : chaque KPI est **une requête SQL** sur les tables de vérité (lignes de commande, paiements, dépenses, mouvements de stock), dans `erp/indicateurs.py`. Pas de table de totaux à tenir à jour, donc pas de total faux. Les rapports Excel (pandas + openpyxl) et PDF (fpdf2) réutilisent exactement le même calcul.
+- **Fichiers privés** (étape 5) : les pièces justificatives des dépenses sont dans `DOSSIER_PIECES` (hors du dossier `media` public), servies par l'API après contrôle du rôle, relayées par un Route Handler de Next.js (`src/lib/pdf.ts`, `relayerFichier`).
 
 Entités principales (cahier, section 7.3 bis) : Utilisateur, Rôle, Client, Lead, Interaction, Relance, Produit, Catégorie, Fournisseur, MouvementStock, BonDeCommandeFournisseur, Commande, LigneDeCommande, Paiement, Livraison, Facture, Dépense, Service, Intervention. Le modèle détaillé (colonnes, relations, contraintes) est dans [DATABASE.md](DATABASE.md), avec un script SQL de référence vérifié.
 
@@ -242,6 +244,7 @@ Le détail (parcours de connexion, matrice des rôles, protections) est dans [SE
 | Authentification JWT avec expiration et renouvellement | Jeton d'accès court (15 min) + jeton de renouvellement (7 jours) en cookies `httpOnly` posés par Next.js (D-016) | 1 ✓ |
 | Contrôle d'accès par rôle | Dépendance FastAPI `exiger_role("gestionnaire")` sur chaque route du back-office (l'administrateur passe toujours). Matrice rôle × action : [SECURITY_GUIDE.md](SECURITY_GUIDE.md) | 1 ✓ |
 | Journal d'audit | Table `journal_audit` (qui, quoi, quand, avant/après), en ajout seul | 1 ✓ |
+| Fichiers privés | Pièces justificatives hors du dossier public, type vérifié par les premiers octets, servies au seul rôle comptable avec `nosniff` et `no-store` | 5 ✓ |
 | Protection anti-abus | Limitation par adresse IP (Redis) : contact et connexion ✓ (étape 1), commande et création de compte ✓ (étape 2). Piège à robots sur le formulaire de contact | 1 ✓ / 2 ✓ |
 | HTTPS en production | Reverse proxy (Caddy ou Nginx) avec certificat Let's Encrypt | 6 |
 | Sauvegardes quotidiennes et restauration testée | `pg_dump` planifié | 6 |

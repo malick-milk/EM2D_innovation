@@ -1236,3 +1236,198 @@ On trouve un orange autour de 47 % de luminosité, juste au seuil (≈ 4,5:1). O
 Un état (« En stock », « Payé ») ne doit pas ressembler à une action ni à une erreur. L'orange est la couleur des boutons, et il est voisin du rouge d'erreur : un « En stock » orange serait ambigu. Le vert garde un sens que tout le monde comprend, et il évoque l'agriculture.
 </details>
 
+
+---
+
+# Leçon 5 — Devis, dépenses et tableau de bord financier
+
+**Ce qui a été construit :** l'équipe fait des **devis** (PDF, remise par ligne) qui deviennent des commandes quand le client accepte ; le comptable saisit les **dépenses** avec leur facture scannée et les **revenus divers** ; la page **Finances** calcule chiffre d'affaires, marge, résultat, créances et rotation du stock, comparés à la période précédente, avec un graphique sur 12 mois et des exports Excel et PDF. Décision D-025.
+
+```bash
+docker compose up --build          # installe pandas et openpyxl, applique la migration 0005
+```
+
+Ouvre <http://localhost:3000/admin/devis/nouveau>, fais un devis de deux produits avec 10 % de remise sur l'un, marque-le envoyé, puis « Transformer en commande ». Saisis ensuite une dépense de loyer avec une photo du reçu, et ouvre <http://localhost:3000/admin/finances>.
+
+![Devis envoyé, prêt à être accepté](assets/etape-5/devis-envoye.png)
+
+---
+
+## 5.1 Un état qu'on calcule ne peut pas être faux
+
+Un devis vaut 30 jours. Le jour 31, il est « expiré ». Deux façons de le savoir :
+
+| Façon | Comment | Risque |
+|---|---|---|
+| Écrire l'état | Une tâche planifiée passe chaque nuit et écrit `statut = 'expire'` | La tâche ne tourne pas (serveur redémarré, erreur) : le devis reste « envoyé » et le client l'accepte au vieux prix |
+| **Calculer l'état** | On garde la date ; à l'affichage, `brouillon` ou `envoye` + date passée = « expiré » | Aucun : la réponse est juste à la seconde près |
+
+```python
+def statut_effectif(self, aujourd_hui: date) -> str:
+    if self.statut in ("brouillon", "envoye") and self.valide_jusqu_au < aujourd_hui:
+        return "expire"
+    return self.statut
+```
+
+Le même raisonnement explique pourquoi les **KPI ne sont stockés nulle part** : un total recalculé à partir des lignes de commande ne peut pas être en désaccord avec elles. Une table « totaux du mois » devrait être mise à jour à chaque vente, chaque annulation, chaque remboursement… et un oubli suffit pour qu'elle mente.
+
+> Règle : **ne stocke une information que si tu ne peux pas la recalculer** (ou si la recalculer coûte vraiment trop cher). Une facture, elle, se stocke : elle doit rester identique même si le catalogue change.
+
+## 5.2 Le résultat : pourquoi l'achat de marchandises n'est pas une charge
+
+Exemple du mois (données de démonstration) :
+
+```
+Chiffre d'affaires HT          417 000   (ventes confirmées)
+− Coût des ventes              265 000   (prix d'achat moyen des articles VENDUS)
+= Marge brute                  152 000
++ Revenus divers                50 000   (subvention)
+− Charges                      150 000   (loyer… mais PAS les achats de marchandises)
+= Résultat                      52 000
+```
+
+Le même mois, EM2D a payé 260 000 FCFA à son grossiste pour remplir le stock. Si on retirait aussi ces 260 000, on compterait la marchandise **deux fois** : une fois à l'achat, une fois dans le coût des ventes. Pire : les routeurs encore en rayon n'ont rien coûté au résultat tant qu'ils ne sont pas vendus, ils sont dans la **valeur du stock**.
+
+D'où le drapeau `charge` sur la catégorie de dépense : « Achats de marchandises » a `charge = false`. La dépense est bien enregistrée (la trésorerie a baissé, la pièce est jointe), mais elle reste hors du résultat.
+
+> **Trésorerie ≠ résultat.** La trésorerie dit « combien d'argent il y a dans la caisse » ; le résultat dit « est-ce que l'activité gagne de l'argent ». Une entreprise peut avoir un bon résultat et une caisse vide (clients qui ne paient pas : ce sont les **créances**).
+
+## 5.3 Les KPI en SQL : `FILTER`, `generate_series`, `AT TIME ZONE`
+
+**Compter plusieurs choses en une seule lecture** avec `FILTER` :
+
+```sql
+SELECT count(*) FILTER (WHERE stock_actuel = 0)                        AS ruptures,
+       count(*) FILTER (WHERE stock_actuel > 0 AND stock_actuel <= seuil_alerte) AS stock_bas
+FROM produits WHERE actif;
+```
+
+Sans `FILTER`, il faudrait deux requêtes, ou `sum(CASE WHEN … THEN 1 ELSE 0 END)`, moins lisible.
+
+**Un mois sans vente doit valoir 0, pas disparaître.** `GROUP BY` ne produit que les mois qui ont des lignes : le graphique sauterait de mars à juin. On fabrique d'abord la liste des 12 mois, puis on y accroche les chiffres :
+
+```sql
+WITH mois AS (
+    SELECT generate_series(:premier, :dernier, interval '1 month')::date AS mois
+)
+SELECT m.mois, coalesce(v.ca_ht, 0) AS ca_ht
+FROM mois m LEFT JOIN v_ventes_mensuelles v ON v.mois = m.mois
+ORDER BY m.mois;
+```
+
+**Le bon jour.** Les dates sont stockées en UTC. Un paiement reçu le 31 décembre à 23 h 30 à Dakar est le 31 en UTC (Dakar est à UTC+0)… mais le serveur de production pourrait être réglé sur Paris, où il serait déjà le 1er janvier. `(recu_le AT TIME ZONE 'Africa/Dakar')::date` donne toujours le jour **à Dakar**, quel que soit le réglage du serveur.
+
+**Comparer à quoi ?** Du 1er au 17 décembre (17 jours) se compare au 14-30 novembre (17 jours), pas au mois de novembre entier : sinon la comparaison est biaisée en défaveur de la période en cours.
+
+## 5.4 pandas : du SQL à un vrai fichier Excel
+
+```python
+import pandas as pd
+from io import BytesIO
+
+ventes = pd.read_sql(text(requete), db.connection(), params={"debut": debut, "fin": fin})
+
+tampon = BytesIO()                                  # un « fichier » en mémoire
+with pd.ExcelWriter(tampon, engine="openpyxl") as classeur:
+    ventes.to_excel(classeur, sheet_name="Ventes", index=False)
+    feuille = classeur.sheets["Ventes"]
+    feuille.freeze_panes = "A2"                     # l'en-tête reste visible
+    feuille.auto_filter.ref = feuille.dimensions    # flèches de filtre
+    for cellule in feuille["D"][1:]:
+        cellule.number_format = '#,##0 "FCFA"'      # format d'affichage, la valeur reste un nombre
+return tampon.getvalue()
+```
+
+Trois idées à retenir :
+- `read_sql` transforme le résultat d'une requête en **DataFrame** (un tableau avec des colonnes nommées et typées).
+- `BytesIO` évite d'écrire un fichier temporaire sur le disque : le rapport part directement dans la réponse HTTP.
+- `number_format` change l'**affichage**, pas la valeur : le comptable peut toujours faire `=SOMME(D2:D40)` dans Excel. Si on écrivait le texte « 65 000 FCFA », la cellule ne serait plus un nombre.
+
+## 5.5 Un fichier privé n'est pas une photo produit
+
+Les photos produits sont publiques : `/media/produits/…`. Une facture d'électricité ou une fiche de paie ne doit **jamais** l'être. Quatre protections :
+
+1. **Rangée ailleurs** (`DOSSIER_PIECES`), en dehors de ce que le serveur publie.
+2. **Type vérifié dans les premiers octets** : un PDF commence par `%PDF-`, un PNG par `\x89PNG`. L'extension du nom (`facture.pdf`) ne prouve rien.
+3. **Nom aléatoire** (`uuid.uuid4().hex`) : impossible de deviner l'adresse d'une autre pièce.
+4. **Lecture contrôlée** : l'API vérifie le rôle, puis que le chemin ne sort pas du dossier.
+
+```python
+racine = Path(dossier).resolve()
+chemin = (racine / nom).resolve()          # « ../../etc/passwd » est résolu en /etc/passwd
+if chemin.parent != racine:                 # … dont le parent n'est pas le dossier des pièces
+    return None
+```
+
+Le navigateur n'a pas le jeton (il est dans un cookie `httpOnly`, D-016) : c'est Next.js qui demande le fichier à l'API et le **relaie** (`relayerFichier`), avec `X-Content-Type-Options: nosniff` pour que le navigateur n'essaie pas d'exécuter un faux PDF comme une page web.
+
+## 5.6 Un graphique qu'on peut croire
+
+Le graphique des 12 mois est dessiné en SVG par React, sans bibliothèque. Quelques règles (DESIGN_SYSTEM.md §10) :
+- **Une seule échelle.** CA et marge sont deux montants en FCFA : même axe. Deux axes verticaux inventent des corrélations.
+- **Les couleurs se calculent.** Un script a vérifié que l'orange et le caramel restent distincts pour un daltonien (écart ΔE 11). Le brun du texte a échoué : trop sombre, il se confond avec les axes.
+- **Rien n'est réservé à la souris** : survol **et** clavier (Tab) affichent l'infobulle, et un tableau des données est sous le graphique.
+
+![Graphique des 12 derniers mois](assets/etape-5/graphique-survol.png)
+
+## Exercices
+
+1. **SQL.** Dans `psql`, écris la requête qui répartit les créances (`v_creances`) en tranches 0-30, 31-60, 61-90, plus de 90 jours, avec le nombre et le montant restant de chaque tranche.
+2. **SQL.** Calcule le panier moyen HT du mois en cours (CA HT ÷ nombre de commandes confirmées). Que renvoie ta requête s'il n'y a aucune commande ? Corrige-la pour renvoyer 0.
+3. **Calcul.** Le stock vaut 7 319 000 FCFA. Sur 17 jours, le coût des ventes est de 265 000 FCFA. Calcule la rotation annuelle et la couverture en jours. Qu'en penses-tu pour une boutique d'informatique ?
+4. **pandas.** À partir d'un DataFrame `ventes` (colonnes `rayon`, `mois`, `ca_ht`), fabrique un tableau croisé : une ligne par rayon, une colonne par mois, total en bas.
+5. **Réflexion.** Pourquoi le chiffre d'affaires est-il daté à la **confirmation** de la commande, et les encaissements à la **réception** du paiement ? Donne un exemple où les deux tombent dans des mois différents.
+
+<details><summary>Correction de l'exercice 1</summary>
+
+```sql
+SELECT CASE
+         WHEN current_date - (livree_le AT TIME ZONE 'Africa/Dakar')::date <= 30 THEN '0-30'
+         WHEN current_date - (livree_le AT TIME ZONE 'Africa/Dakar')::date <= 60 THEN '31-60'
+         WHEN current_date - (livree_le AT TIME ZONE 'Africa/Dakar')::date <= 90 THEN '61-90'
+         ELSE 'plus-90'
+       END AS tranche,
+       count(*)   AS nombre,
+       sum(reste) AS montant
+FROM v_creances
+GROUP BY 1
+ORDER BY 1;
+```
+
+Soustraire deux `date` donne un nombre de **jours** (un entier). Remarque : une tranche vide n'apparaît pas ; l'API la rajoute avec 0 (`erp/indicateurs.py`), pour que les quatre barres soient toujours là.
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+```sql
+SELECT coalesce(sum(l.total_ht) / nullif(count(DISTINCT c.id), 0), 0) AS panier_moyen
+FROM commandes c JOIN lignes_commande l ON l.commande_id = c.id
+WHERE c.statut <> 'annulee'
+  AND (c.confirmee_le AT TIME ZONE 'Africa/Dakar')::date >= date_trunc('month', current_date);
+```
+
+Sans commande, `sum` vaut `NULL` et `count` vaut 0. `nullif(x, 0)` transforme le 0 en `NULL`, ce qui évite l'erreur « division par zéro » ; `coalesce(…, 0)` remplace le `NULL` final par 0.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+Coût des ventes par jour : 265 000 ÷ 17 ≈ 15 588. Sur un an : × 365 ≈ 5 690 000.
+Rotation : 5 690 000 ÷ 7 319 000 ≈ **0,8 fois par an**. Couverture : 7 319 000 ÷ 15 588 ≈ **470 jours**.
+
+Le stock couvre plus d'un an de ventes : beaucoup d'argent immobilisé, et du matériel informatique qui se démode. Une boutique d'informatique vise plutôt 4 à 8 rotations par an (1 à 3 mois de stock). Attention : ce sont des données de démonstration (stock initial généreux, peu de ventes).
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+```python
+croise = ventes.pivot_table(index="rayon", columns="mois", values="ca_ht",
+                            aggfunc="sum", fill_value=0, margins=True, margins_name="Total")
+```
+
+`fill_value=0` : un rayon sans vente un mois donné affiche 0 au lieu de `NaN`. `margins=True` ajoute la ligne **et** la colonne « Total ».
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+Le CA mesure l'**activité** (la vente est décidée et le stock sort à la confirmation, D-022) ; les encaissements mesurent l'**argent reçu**. Exemple : une entreprise commande 10 onduleurs le 28 novembre (CA de novembre), est livrée le 2 décembre et paie par virement le 15 décembre (encaissement de décembre). Entre les deux dates, la somme est une **créance** dès la livraison.
+</details>

@@ -99,7 +99,8 @@ def ventes(db: Session, debut: date, fin: date) -> dict[str, Decimal]:
         text(f"""
             SELECT count(DISTINCT c.id)                                         AS nb_commandes,
                    coalesce(sum(l.total_ht), 0)                                 AS ca_ht,
-                   round(coalesce(sum(l.quantite * coalesce(l.cout_unitaire, 0)), 0), 2) AS cout_des_ventes
+                   round(coalesce(sum(l.quantite * coalesce(l.cout_unitaire, 0)), 0), 2)
+                       AS cout_des_ventes
             FROM commandes c
             JOIN lignes_commande l ON l.commande_id = c.id
             WHERE c.statut <> 'annulee'
@@ -263,7 +264,8 @@ def series_mensuelles(db: Session, fin: date, nombre: int = 12) -> list[Mois]:
             ventes AS (
                 SELECT date_trunc('month', {JOUR_CONFIRMATION})::date AS mois,
                        sum(l.total_ht) AS ca_ht,
-                       round(sum(l.total_ht - l.quantite * coalesce(l.cout_unitaire, 0)), 2) AS marge_brute
+                       round(sum(l.total_ht - l.quantite * coalesce(l.cout_unitaire, 0)), 2)
+                           AS marge_brute
                 FROM commandes c JOIN lignes_commande l ON l.commande_id = c.id
                 WHERE c.statut <> 'annulee' AND c.confirmee_le IS NOT NULL
                 GROUP BY 1
@@ -294,7 +296,8 @@ def top_produits(db: Session, debut: date, fin: date, limite: int = 10) -> list[
             SELECT p.id AS produit_id, p.reference, p.nom,
                    sum(l.quantite)::int AS quantite,
                    sum(l.total_ht) AS ca_ht,
-                   round(sum(l.total_ht - l.quantite * coalesce(l.cout_unitaire, 0)), 2) AS marge_brute
+                   round(sum(l.total_ht - l.quantite * coalesce(l.cout_unitaire, 0)), 2)
+                       AS marge_brute
             FROM commandes c
             JOIN lignes_commande l ON l.commande_id = c.id
             JOIN produits p ON p.id = l.produit_id
@@ -315,7 +318,8 @@ def par_categorie(db: Session, debut: date, fin: date) -> list[ParCategorie]:
         text(f"""
             SELECT coalesce(r.nom, cat.nom) AS categorie,
                    sum(l.total_ht) AS ca_ht,
-                   round(sum(l.total_ht - l.quantite * coalesce(l.cout_unitaire, 0)), 2) AS marge_brute
+                   round(sum(l.total_ht - l.quantite * coalesce(l.cout_unitaire, 0)), 2)
+                       AS marge_brute
             FROM commandes c
             JOIN lignes_commande l ON l.commande_id = c.id
             JOIN produits p ON p.id = l.produit_id
