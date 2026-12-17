@@ -347,6 +347,70 @@ def creer_commande_interne(db: Session, donnees: CommandeInterne, auteur_id: int
     return commande
 
 
+def enregistrer_commande_interne(
+    db: Session,
+    *,
+    client_id: int,
+    lignes: list[LigneCommande],
+    zone_id: int | None,
+    nom: str,
+    telephone: str,
+    adresse: str | None,
+    auteur_id: int,
+    devis_id: int | None = None,
+    notes: str | None = None,
+) -> Commande:
+    """Commande interne à partir de lignes DÉJÀ chiffrées (étape 5 : devis accepté).
+
+    Le prix vient du devis signé par le client, pas du catalogue du jour : c'est ce
+    qui a été promis. Les totaux, eux, sont toujours recalculés ici. N'enregistre pas
+    (flush) : l'appelant valide la transaction avec le reste (statut du devis).
+    """
+    zone = db.get(ZoneLivraison, zone_id) if zone_id else None
+    if zone_id is not None and (zone is None or not zone.actif):
+        raise ErreurCommande("Zone de livraison inconnue ou inactive.")
+    if zone is not None and not adresse:
+        raise ErreurCommande("Indiquez l'adresse de livraison.")
+    if not telephone:
+        raise ErreurCommande("Ajoutez un téléphone à la fiche client (contact de livraison).")
+    sous_total_ht = sum((ligne.total_ht for ligne in lignes), ZERO)
+    total_tva = sum((arrondir(ligne.total_ht * ligne.taux_tva / 100) for ligne in lignes), ZERO)
+    frais = frais_de_livraison(zone, sous_total_ht + total_tva) if zone else ZERO
+    commande = Commande(
+        numero=prochain_numero(db, "commande"),
+        client_id=client_id,
+        canal="interne",
+        sous_total_ht=sous_total_ht,
+        total_tva=total_tva,
+        frais_livraison=frais,
+        total_ttc=sous_total_ht + total_tva + frais,
+        zone_livraison_id=zone.id if zone else None,
+        nom_livraison=nom,
+        telephone_livraison=telephone,
+        adresse_livraison=adresse if zone else "Retrait au magasin",
+        devis_id=devis_id,
+        notes=notes,
+        lignes=lignes,
+    )
+    db.add(commande)
+    db.flush()
+    journaliser(
+        db,
+        action="commande.creee",
+        entite="commandes",
+        entite_id=commande.id,
+        apres={
+            "numero": commande.numero,
+            "canal": "interne",
+            "devis_id": devis_id,
+            "total_ttc": str(commande.total_ttc),
+        },
+        utilisateur_id=auteur_id,
+    )
+    publier("commande.creee", {"commande_id": commande.id})
+    return commande
+
+
 def changer_statut(
     db: Session, commande: Commande, statut: str, auteur_id: int | None, *, valider: bool = True
 ) -> Commande:
@@ -359,6 +423,8 @@ def changer_statut(
     commande.statut = statut
     if statut == "confirmee":
         commande.confirmee_le = datetime.now(UTC)
+    elif statut == "livree":
+        commande.livree_le = datetime.now(UTC)  # départ de l'âge d'une créance (étape 5)
     journaliser(
         db,
         action="commande.statut_modifie",

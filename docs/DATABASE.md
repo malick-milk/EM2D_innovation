@@ -484,3 +484,47 @@ La migration `0004_etape_4_achats_stock.py` crée :
 
 **Vérifié :** `verification.sql` contrôle aussi une annulation de vente (stock cohérent) et refuse un motif trop court, une annulation sans ligne de commande et une réception supérieure à la commande (34 « OK » : 8 vérifiés, 26 refusés) ; aller-retour de la migration (0004 → 0003 → 0004) sur la base de test ; 17 tests automatiques dont deux ventes simultanées du dernier article sur deux connexions réelles.
 
+## 17. Ce qui s'ajoute à l'étape 5
+
+La migration `0005_etape_5_gestion.py` crée :
+
+| Objet | Rôle |
+|---|---|
+| `devis`, `lignes_devis` | Devis `DEV-AAAA-NNNNNN` et leurs lignes (prix, remise, TVA copiés au moment du devis) |
+| `commandes.devis_id` (unique) | La commande née d'un devis accepté : un devis, une commande au plus |
+| `commandes.livree_le` | Date de livraison, point de départ de l'âge d'une créance |
+| `categories_depenses` (11 catégories) | Loyer, électricité et eau, salaires… et **Achats de marchandises** (`charge = false`) |
+| `depenses` | Dépenses (ERP-06), avec fournisseur ou bon de commande facultatif et nom du fichier justificatif |
+| `revenus_divers` | Subvention, apport, produit exceptionnel (les ventes restent dans `paiements`) |
+| Vues `v_revenus`, `v_ventes_mensuelles` | Revenus consolidés (ERP-07) ; CA et marge par mois, datés **à l'heure de Dakar** |
+| Vue `v_creances` | Commandes livrées pas entièrement payées : total, payé, reste, date de livraison |
+
+**Écarts avec le schéma de référence** (reportés dans `schema_reference.sql`, décision D-025) :
+
+| Colonne ou règle | Pourquoi |
+|---|---|
+| `lignes_devis.produit_id NOT NULL`, `UNIQUE (devis_id, produit_id)`, quantité entière | Un devis accepté devient une commande, qui vend toujours des produits entiers ; une ligne par produit évite les doublons à la conversion. Services et lignes libres en V2 |
+| `categories_depenses.charge` | Régler des marchandises sort de la caisse mais n'est pas une charge : leur coût entre déjà par le coût des ventes. Sans ce drapeau, le résultat compterait l'achat deux fois |
+| `depenses.modifie_le` + déclencheur | Une dépense se corrige (pièce arrivée plus tard, faute de frappe) ; la correction est tracée au journal d'audit |
+| `libelle` de 3 caractères au moins (dépenses, revenus) | « x » n'explique rien au contrôle fiscal |
+| `commandes.livree_le` + `CHECK (statut <> 'livree' OR livree_le IS NOT NULL)` | L'âge d'une créance part de la livraison. Les commandes déjà livrées ont reçu la date du journal d'audit, à défaut leur dernière modification, **avant** que la contrainte ne soit validée (`NOT VALID` puis `VALIDATE`) |
+| `AT TIME ZONE 'Africa/Dakar'` dans les vues | Un paiement horodaté en UTC est rangé au bon jour et au bon mois, quel que soit le fuseau du serveur |
+
+**Le statut « expiré » n'est jamais écrit.** Un devis brouillon ou envoyé dont la date est passée est **affiché** « expiré » : l'application compare `valide_jusqu_au` à la date du jour (`Devis.statut_effectif`). Le filtre « Expiré » de la liste traduit cela en SQL (`statut IN ('brouillon','envoye') AND valide_jusqu_au < aujourd'hui`).
+
+**Les KPI se lisent dans les tables de vérité** (`erp/indicateurs.py`), jamais dans une table de totaux :
+
+| Indicateur | Calcul |
+|---|---|
+| CA HT | Somme des `lignes_commande.total_ht` des commandes **confirmées** dans la période, non annulées |
+| Coût des ventes, marge brute | Σ quantité × `cout_unitaire` copié à la vente ; marge = CA − coût |
+| Encaissements | Paiements `reussi` reçus dans la période (TTC) |
+| Charges | Dépenses des catégories `charge = true` |
+| Résultat | Marge brute + revenus divers − charges |
+| Créances | `v_creances`, réparties en tranches d'âge (0-30, 31-60, 61-90, plus de 90 jours depuis `livree_le`) |
+| Rotation du stock | Coût des ventes ramené à l'année ÷ valeur actuelle du stock |
+| 12 derniers mois | `generate_series` sur 12 mois, puis jointure : un mois sans vente vaut 0 au lieu de disparaître |
+
+**Pièces justificatives.** La colonne `piece_justificative` ne contient qu'un nom généré (`3f2a…c9.pdf`). Le fichier est sur le disque, dans `DOSSIER_PIECES`, jamais exposé directement (SECURITY_GUIDE §3).
+
+**Vérifié :** `verification.sql` joue un devis accepté, transformé en commande livrée et payée en partie (créance de 44 340), deux dépenses dont une hors charges, un revenu divers, et refuse dix nouvelles opérations interdites (47 « OK » : 11 vérifiés, 36 refusés) ; aller-retour de la migration (0005 → 0004 → 0005) sur la base de test ; 19 tests automatiques de l'étape 5 (171 au total).

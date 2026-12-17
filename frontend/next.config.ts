@@ -6,8 +6,9 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   experimental: {
     serverActions: {
-      // Photos produits : 2 Mo acceptés par l'API + marge pour l'enveloppe du formulaire
-      bodySizeLimit: "3mb",
+      // Pièces justificatives : 5 Mo acceptés par l'API (photos produits : 2 Mo)
+      // + marge pour l'enveloppe du formulaire (multipart, autres champs)
+      bodySizeLimit: "6mb",
     },
   },
   turbopack: {

@@ -30,3 +30,5 @@ rapport_*.xlsx
 
 # Photos produits envoyées en développement (stockées sur le disque, pas dans Git)
 backend/media/
+# Pièces justificatives des dépenses : privées, jamais dans Git (étape 5)
+backend/pieces/

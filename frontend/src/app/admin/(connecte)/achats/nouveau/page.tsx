@@ -10,15 +10,14 @@ import type { Fournisseur, Page, ProduitStock } from "@/lib/types";
 import { creerBon } from "../../../actions";
 import { FormulaireAction } from "../../formulaire-action";
 import { LignesProduits } from "../../lignes-produits";
+import { LienRetour } from "@/components/lien-retour";
 
 export const metadata: Metadata = { title: "Nouveau bon de commande" };
 
 export default function NouveauBon({ searchParams }: PageProps<"/admin/achats/nouveau">) {
   return (
     <>
-      <Link href="/admin/achats" className="text-sm text-orange-700 underline">
-        ← Achats
-      </Link>
+      <LienRetour href="/admin/achats">Achats</LienRetour>
       <h1 className="mt-2 text-2xl font-bold">Nouveau bon de commande</h1>
       <p className="mt-1 text-ink-muted">
         Le bon reste un brouillon modifiable jusqu&apos;à ce que vous le marquiez « envoyé ». Prix vide : le prix enregistré chez ce

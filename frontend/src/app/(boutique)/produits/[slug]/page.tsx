@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Headset, PackageCheck, Truck, Wallet } from "lucide-react";
+import { ICONES } from "@/lib/icones";
 import { AjouterAuPanier } from "@/components/ajouter-au-panier";
 import { Disponibilite } from "@/components/disponibilite";
 import { VisuelProduit } from "@/components/visuel-produit";
@@ -46,13 +46,15 @@ async function FicheProduit({ params }: { params: Params }) {
             </Link>
           </li>
           {parent && (
-            <li className="before:mr-2 before:content-['›']">
+            <li className="flex items-center gap-2">
+              <ICONES.suivant aria-hidden className="size-3.5" />
               <Link href={`/boutique?categorie=${parent.slug}`} className="hover:text-orange-700 hover:underline">
                 {parent.nom}
               </Link>
             </li>
           )}
-          <li className="before:mr-2 before:content-['›']">
+          <li className="flex items-center gap-2">
+            <ICONES.suivant aria-hidden className="size-3.5" />
             <Link href={`/boutique?categorie=${produit.categorie.slug}`} className="hover:text-orange-700 hover:underline">
               {produit.categorie.nom}
             </Link>
@@ -116,10 +118,10 @@ async function FicheProduit({ params }: { params: Params }) {
 
           <ul aria-label="Nos engagements" className="mt-4 grid gap-3 rounded-2xl bg-white p-5 text-sm sm:grid-cols-2">
             {[
-              { icone: Truck, texte: "Livraison à Dakar et dans les régions" },
-              { icone: Wallet, texte: "Paiement à la livraison, Wave ou Orange Money" },
-              { icone: Headset, texte: "Conseil avant et après l'achat" },
-              { icone: PackageCheck, texte: "Commande suivie dans votre compte" },
+              { icone: ICONES.livraison, texte: "Livraison à Dakar et dans les régions" },
+              { icone: ICONES.paiement, texte: "Paiement à la livraison, Wave ou Orange Money" },
+              { icone: ICONES.conseil, texte: "Conseil avant et après l'achat" },
+              { icone: ICONES.suivi, texte: "Commande suivie dans votre compte" },
             ].map(({ icone: Icone, texte }) => (
               <li key={texte} className="flex items-center gap-3">
                 <Icone aria-hidden className="size-5 shrink-0 text-orange-700" />

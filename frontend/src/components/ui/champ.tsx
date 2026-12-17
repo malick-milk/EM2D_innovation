@@ -1,5 +1,6 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { CLASSES_CHAMP, CLASSES_LIBELLE } from "@/components/ui/classes";
+import { TexteEtat } from "@/components/ui/texte-etat";
 
 /**
  * Champ de formulaire accessible : le libellé est relié au champ (htmlFor/id),
@@ -20,9 +21,9 @@ function Enveloppe({ libelle, erreur, aide, name, children }: Commun & { childre
         </p>
       )}
       {erreur && (
-        <p id={`${name}-erreur`} className="mt-1 text-sm font-semibold text-danger">
-          ⚠ {erreur}
-        </p>
+        <TexteEtat type="erreur" id={`${name}-erreur`} className="mt-1 text-sm">
+          {erreur}
+        </TexteEtat>
       )}
     </div>
   );
@@ -79,11 +80,13 @@ export function Message({ erreur, succes }: { erreur?: string; succes?: string }
   return (
     <div aria-live="polite">
       {erreur && (
-        <p className="rounded-lg bg-danger/10 px-4 py-3 font-semibold text-danger" role="alert">
-          ⚠ {erreur}
-        </p>
+        <TexteEtat type="erreur" role="alert" className="rounded-lg bg-danger/10 px-4 py-3">{erreur}</TexteEtat>
       )}
-      {succes && <p className="rounded-lg bg-success/10 px-4 py-3 font-semibold text-success">✓ {succes}</p>}
+      {succes && (
+        <TexteEtat type="succes" className="rounded-lg bg-success/10 px-4 py-3">
+          {succes}
+        </TexteEtat>
+      )}
     </div>
   );
 }

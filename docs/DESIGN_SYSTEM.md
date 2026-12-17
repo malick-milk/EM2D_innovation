@@ -208,6 +208,14 @@ Les composants viennent de **Shadcn/UI** (cahier, section 7.1), recolorés avec 
 | Badge | `succès` · `alerte` · `danger` · `nouveau` (fond `orange-100`, texte `orange-700`) | Toujours un mot, jamais une pastille seule |
 | Disponibilité (étape 4) | « En stock » (`success`) · « Plus que N en stock » (`warning`, N ≤ 3) · « Rupture de stock » (`danger`) | Texte en gras + pastille décorative (`aria-hidden`) ; composant `disponibilite.tsx`. En rupture, le bouton « Ajouter au panier » est remplacé par un lien vers le contact (D-022) |
 | Tableau (back-office) | — | Lignes alternées `creme`, chiffres alignés à droite, en-têtes figés au défilement |
+| Pastilles de filtre (back-office) | active (fond `orange-700`, texte blanc) · inactive (fond blanc, bordure) | Liens (le filtre reste dans l'URL) avec `aria-current="page"` sur l'actif ; hauteur 44 px |
+| Badge de devis (étape 5) | Brouillon (`sable`) · Envoyé (`orange-100`) · Accepté (`success`) · Refusé (`danger`) · Expiré (`warning`) | Toujours le mot ; composant `badge-devis.tsx` |
+| Tuile d'indicateur (étape 5) | — | Libellé, icône de l'indicateur (carré `sable-100`), valeur (24 px gras), évolution vs période précédente : flèche Lucide (hausse, baisse, stable) + signe + couleur selon que la hausse est bonne ou mauvaise (les charges en hausse sont en rouge) ; jamais la couleur seule (§10) |
+| En-tête de page (D-026) | — | `EnTetePage` : icône de la rubrique dans un carré 44 px `orange-100` / `orange-700`, titre h1, description, actions à droite (en dessous sur téléphone) |
+| Lien retour (D-026) | — | `LienRetour` : flèche + nom de la page parente, `orange-700`, 44 px de haut |
+| État vide (D-026) | — | `EtatVide` : icône « boîte de réception » 32 px, trait 1,5, couleur `trait`, et une phrase |
+| Texte d'état (D-026) | `erreur` · `succes` | `TexteEtat` : icône (cercle alerte / cercle validé) + texte en `danger` ou `success` |
+| Menu du back-office (D-026) | actif · inactif | Groupes titrés ; actif = fond `brun-800`, barre `orange-clair` à gauche, icône `orange-clair`, `aria-current="page"` ; inactif = texte blanc à 80 % |
 
 ---
 
@@ -346,3 +354,106 @@ Chaque sous-catégorie a sa propre icône (Laptop, HardDrive, Router, Wifi, Drop
 Carte blanche, bord `border`, coins 16 px, s'élève au survol. Visuel 16:9 sur petit téléphone, 4:3 dès 420 px ; marque (majuscules, 12 px) ; nom sur deux lignes maximum (hauteur réservée pour aligner les prix) ; disponibilité ; prix 20 px gras ; bouton rond « ajouter » 44 px (cible tactile suffisante). Toute la carte est cliquable (lien étiré), le bouton reste au-dessus (`z-10`).
 
 ![Catalogue sur un téléphone de 360 px](assets/palette-chaude/rayon-mobile-360.png)
+
+---
+
+## 10. Graphiques et indicateurs (D-025)
+
+Les graphiques du back-office suivent une méthode fixe : **la forme d'abord, la couleur en dernier, et la couleur se vérifie par calcul**.
+
+### 10.1 Couleurs des séries
+
+| Jeton | Valeur | Rôle |
+|---|---|---|
+| `serie-1` | `#E4572E` (l'orange de la marque) | Première série (chiffre d'affaires), barres d'une seule série |
+| `serie-2` | `#8A4B1C` (caramel) | Deuxième série (marge brute) |
+
+Validées avec le script du skill dataviz : clarté OKLCH entre 0,43 et 0,78, chroma ≥ 0,10, écart entre les deux pour un daltonien protanope ΔE = 11 (cible ≥ 8), écart en vision normale 18, contraste ≥ 3:1 sur blanc. Le **brun du texte échoue** (trop sombre et trop gris : il se confond avec les axes) : il ne sert jamais de série. Le vert `success` et le rouge `danger` restent réservés aux états.
+
+### 10.2 Règles
+
+- **Une seule échelle** par graphique (deux montants en FCFA sur le même axe), jamais deux axes verticaux.
+- Colonnes de **24 px au plus**, bout arrondi de 4 px, pied carré sur la ligne de base ; **2 px** d'écart (couleur du fond) entre deux colonnes voisines.
+- Quadrillage fin (1 px), couleur `border`, en retrait ; graduations « rondes » (0, 200 k, 400 k).
+- **Légende** dès deux séries ; textes en encre de texte, jamais dans la couleur de la série.
+- **Survol et clavier** : chaque mois est une zone de la largeur du mois (bien plus grande que la barre), focusable ; l'infobulle donne le mois et toutes les valeurs, la valeur en gras d'abord.
+- **Tableau des données** sous chaque graphique (« Voir les données en tableau ») : rien n'est réservé à la souris ni à la vue.
+- Le `viewBox` suit la largeur réelle du graphique (`ResizeObserver`) : le texte reste à 12 px sur téléphone au lieu d'être réduit avec le dessin ; sous 34 px par mois, une initiale (J F M…).
+- **Un seul chiffre de tête** par écran (le résultat, 48 px sur ordinateur, 36 px sur téléphone).
+- Barres horizontales d'une seule série (rayons, créances) : une seule couleur, montant au bout, tranches de créance anciennes signalées par une icône d'alerte et « à relancer ».
+
+![Graphique des 12 derniers mois, survol de décembre](assets/etape-5/graphique-survol.png)
+
+![Tableau de bord Finances](assets/etape-5/finances.png)
+
+---
+
+## 11. Icônes (D-026)
+
+Toutes les icônes viennent de **Lucide**, la bibliothèque d'icônes de shadcn/ui, et passent par le dictionnaire **`src/lib/icones.ts`**.
+
+### 11.1 Règles
+
+| Règle | Détail |
+|---|---|
+| Une notion = une icône | On écrit `ICONES.supprimer`, jamais `Trash2` dans un écran |
+| Tailles | 16 px (`size-4`) dans le texte et les boutons · 20 px (`size-5`) menu et tuiles · 14 px (`size-3.5`) badges |
+| Trait | Celui de Lucide (2 px) ; 1,25 à 1,5 seulement pour les grandes icônes décoratives |
+| Couleur | Héritée du texte (`currentColor`) ; `orange-700` dans les carrés `orange-100`, `orange-clair` sur le brun |
+| Dans un bouton shadcn | `<ICONES.x data-icon="inline-start" aria-hidden />` : le bouton règle taille et espacement |
+| Accessibilité | `aria-hidden` quand un mot accompagne l'icône ; un bouton réduit à une icône a un `aria-label` |
+| États | Toujours icône **et** mot, jamais la couleur seule |
+| Interdit | Les caractères qui imitent une icône (`←`, `⚠`, `✓`, `▲`, `+`, `›`) |
+
+### 11.2 Actions et documents
+
+| Clé | Lucide | | Clé | Lucide |
+|---|---|---|---|---|
+| `retour` | ArrowLeft | | `pdf` | FileText |
+| `ajouter` | Plus | | `excel` | FileSpreadsheet |
+| `modifier` | Pencil | | `piece` | Paperclip |
+| `supprimer` | Trash2 | | `photo` | ImagePlus |
+| `retirer` | X | | `facture` | ReceiptText |
+| `rechercher` | Search | | `archiver` | Archive |
+| `envoyer` | Send | | `externe` | ExternalLink |
+| `convertir` | ArrowRightLeft | | `deconnexion` | LogOut |
+| `annuler` | RotateCcw | | `telecharger` | Download |
+
+États : `succes` CircleCheck · `erreur` CircleAlert · `refuse` CircleX · `attente` Clock · `expire` Hourglass · `vide` Inbox · `hausse` ArrowUpRight · `baisse` ArrowDownRight · `stable` Minus.
+
+Indicateurs : `chiffreAffaires` TrendingUp · `marge` Percent · `commandes` ShoppingBag · `panier` ShoppingBasket · `encaissements` Wallet · `charges` HandCoins · `revenus` PiggyBank · `achats` PackagePlus.
+
+### 11.3 Rubriques du back-office (`ICONES_RUBRIQUES`)
+
+| Rubrique | Lucide | Rubrique | Lucide |
+|---|---|---|---|
+| Tableau de bord | LayoutDashboard | Fournisseurs | Building2 |
+| Commandes | ShoppingBag | Livraison | Truck |
+| Devis | FilePen | Messages | Mail |
+| Factures | ReceiptText | Tableau financier | ChartColumn |
+| Clients | Users | Dépenses | HandCoins |
+| Produits | Package | Revenus divers | Banknote |
+| Stock | Warehouse | Utilisateurs | UserCog |
+| Achats | ClipboardList | | |
+
+Achats a d'abord eu `PackageCheck`, trop proche de `Package` (Produits) dans le menu : deux rubriques voisines ne doivent pas se ressembler.
+
+### 11.4 Statuts
+
+| Commande | Icône | Devis | Icône | Bon d'achat | Icône |
+|---|---|---|---|---|---|
+| En attente | Clock | Brouillon | FilePen | Brouillon | FilePen |
+| Confirmée | BadgeCheck | Envoyé | Send | Envoyé | Send |
+| Préparée | PackageOpen | Accepté | CircleCheck | Partiellement reçu | PackageOpen |
+| Expédiée | Truck | Refusé | CircleX | Reçu | PackageCheck |
+| Livrée | PackageCheck | Expiré | Hourglass | Annulé | CircleX |
+| Annulée | CircleX | | | | |
+
+![Tableau de bord du back-office avec le menu groupé](assets/icones/tableau-de-bord.png)
+
+![Détail d'un devis : lien retour, badge et bouton PDF](assets/icones/devis-detail.png)
+
+![Tuiles d'indicateurs avec leurs icônes](assets/icones/finances.png)
+
+![Menu horizontal sur téléphone, rubrique active à l'écran](assets/icones/mobile-devis.png)
+

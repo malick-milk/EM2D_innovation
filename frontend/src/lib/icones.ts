@@ -1,0 +1,177 @@
+import {
+  ArrowDownRight,
+  ArrowLeft,
+  ArrowRightLeft,
+  ArrowUpRight,
+  Archive,
+  BadgeCheck,
+  Banknote,
+  Building2,
+  Check,
+  Headset,
+  ShoppingCart,
+  ArrowRight,
+  ChartColumn,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  CircleX,
+  ClipboardList,
+  Clock,
+  Download,
+  ExternalLink,
+  FilePen,
+  FileSpreadsheet,
+  FileText,
+  Filter,
+  HandCoins,
+  Hourglass,
+  ImagePlus,
+  Inbox,
+  LayoutDashboard,
+  LogOut,
+  type LucideIcon,
+  Mail,
+  Minus,
+  Package,
+  PackageOpen,
+  PackageCheck,
+  PackagePlus,
+  Paperclip,
+  Pencil,
+  Percent,
+  PiggyBank,
+  Plus,
+  ShoppingBasket,
+  ReceiptText,
+  RotateCcw,
+  Search,
+  Send,
+  ShoppingBag,
+  Trash2,
+  TrendingUp,
+  Truck,
+  UserRound,
+  Users,
+  UserCog,
+  Wallet,
+  Warehouse,
+  X,
+} from "lucide-react";
+import type { StatutBon, StatutCommande, StatutDevis } from "@/lib/types";
+
+/**
+ * Dictionnaire des icônes (DESIGN_SYSTEM §11) : une NOTION = une icône, partout.
+ *
+ * Les écrans importent `ICONES.retour`, jamais `ArrowLeft` directement : si l'on
+ * change d'avis sur une icône, on la change ici et tout le site suit. Toutes
+ * viennent de Lucide, la bibliothèque d'icônes de shadcn/ui (components.json :
+ * "iconLibrary": "lucide"), donc même trait (2 px), même grille (24 px), mêmes
+ * coins arrondis.
+ */
+export const ICONES = {
+  // Navigation et actions
+  retour: ArrowLeft,
+  precedent: ChevronLeft,
+  suivant: ChevronRight,
+  externe: ExternalLink,
+  ajouter: Plus,
+  modifier: Pencil,
+  supprimer: Trash2,
+  retirer: X,
+  rechercher: Search,
+  filtrer: Filter,
+  envoyer: Send,
+  telecharger: Download,
+  convertir: ArrowRightLeft,
+  annuler: RotateCcw,
+  deconnexion: LogOut,
+  utilisateur: UserRound,
+  voirPlus: ArrowRight,
+  // Boutique : services promis au client (bandeau, fiche produit, accueil)
+  livraison: Truck,
+  paiement: Wallet,
+  conseil: Headset,
+  suivi: PackageCheck,
+  entreprise: Building2,
+  panierAchat: ShoppingCart,
+  ajoute: Check,
+  // Documents
+  pdf: FileText,
+  excel: FileSpreadsheet,
+  piece: Paperclip,
+  photo: ImagePlus,
+  facture: ReceiptText,
+  archiver: Archive,
+  // États (toujours avec un mot : jamais l'icône seule pour dire un état)
+  succes: CircleCheck,
+  erreur: CircleAlert,
+  refuse: CircleX,
+  attente: Clock,
+  expire: Hourglass,
+  brouillon: FilePen,
+  vide: Inbox,
+  hausse: ArrowUpRight,
+  baisse: ArrowDownRight,
+  stable: Minus,
+  // Indicateurs
+  chiffreAffaires: TrendingUp,
+  marge: Percent,
+  commandes: ShoppingBag,
+  panier: ShoppingBasket,
+  encaissements: Wallet,
+  charges: HandCoins,
+  revenus: PiggyBank,
+  achats: PackagePlus,
+} as const satisfies Record<string, LucideIcon>;
+
+/** Rubriques du back-office : la même icône dans le menu et en tête de page. */
+export const ICONES_RUBRIQUES = {
+  "/admin": LayoutDashboard,
+  "/admin/commandes": ShoppingBag,
+  "/admin/devis": FilePen,
+  "/admin/factures": ReceiptText,
+  "/admin/clients": Users,
+  "/admin/produits": Package,
+  "/admin/stock": Warehouse,
+  "/admin/achats": ClipboardList,
+  "/admin/fournisseurs": Building2,
+  "/admin/livraison": Truck,
+  "/admin/messages": Mail,
+  "/admin/finances": ChartColumn,
+  "/admin/depenses": HandCoins,
+  "/admin/revenus": Banknote,
+  "/admin/utilisateurs": UserCog,
+} as const satisfies Record<string, LucideIcon>;
+
+export type Rubrique = keyof typeof ICONES_RUBRIQUES;
+
+/**
+ * États (badges) : l'icône double le mot, elle ne le remplace jamais.
+ * Typées par le statut : un statut ajouté sans icône est une erreur de compilation.
+ */
+export const ICONES_STATUT_COMMANDE = {
+  en_attente: Clock,
+  confirmee: BadgeCheck,
+  preparee: PackageOpen,
+  expediee: Truck,
+  livree: PackageCheck,
+  annulee: CircleX,
+} as const satisfies Record<StatutCommande, LucideIcon>;
+
+export const ICONES_STATUT_DEVIS = {
+  brouillon: FilePen,
+  envoye: Send,
+  accepte: CircleCheck,
+  refuse: CircleX,
+  expire: Hourglass,
+} as const satisfies Record<StatutDevis, LucideIcon>;
+
+export const ICONES_STATUT_BON = {
+  brouillon: FilePen,
+  envoye: Send,
+  partiellement_recu: PackageOpen,
+  recu: PackageCheck,
+  annule: CircleX,
+} as const satisfies Record<StatutBon, LucideIcon>;

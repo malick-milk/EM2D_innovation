@@ -1,9 +1,9 @@
-import { ArrowRight, Building2, Headset, PackageCheck, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
 import { CarteProduit } from "@/components/carte-produit";
 import { classesBouton } from "@/components/ui/classes";
 import { lireCategories, rechercherProduits } from "@/lib/api";
 import { RAYONS, visuelCategorie } from "@/lib/rayons";
+import { ICONES } from "@/lib/icones";
 
 /*
  * Page d'accueil, structure inspirée des grands sites marchands (D-023) :
@@ -16,10 +16,10 @@ import { RAYONS, visuelCategorie } from "@/lib/rayons";
  */
 
 const REASSURANCE = [
-  { icone: Truck, titre: "Livraison", texte: "À Dakar et dans les régions, selon la zone" },
-  { icone: Wallet, titre: "Paiement souple", texte: "À la livraison, Wave ou Orange Money" },
-  { icone: Headset, titre: "Conseil", texte: "Un technicien vous aide à choisir" },
-  { icone: PackageCheck, titre: "Suivi", texte: "L'état de votre commande dans votre compte" },
+  { icone: ICONES.livraison, titre: "Livraison", texte: "À Dakar et dans les régions, selon la zone" },
+  { icone: ICONES.paiement, titre: "Paiement souple", texte: "À la livraison, Wave ou Orange Money" },
+  { icone: ICONES.conseil, titre: "Conseil", texte: "Un technicien vous aide à choisir" },
+  { icone: ICONES.suivi, titre: "Suivi", texte: "L'état de votre commande dans votre compte" },
 ];
 
 export default function Accueil() {
@@ -75,7 +75,7 @@ export default function Accueil() {
           <h2 className="text-2xl font-semibold">Nouveautés</h2>
           <Link href="/boutique" className={classesBouton("discret", true)}>
             Voir tout
-            <ArrowRight aria-hidden className="size-4" />
+            <ICONES.voirPlus aria-hidden className="size-4" />
           </Link>
         </div>
         <Nouveautes />
@@ -84,7 +84,7 @@ export default function Accueil() {
       <section className="mx-auto w-full max-w-[1200px] px-4 pb-16 sm:px-6">
         <div className="flex flex-col items-start gap-6 rounded-2xl bg-brun p-8 text-white sm:flex-row sm:items-center">
           <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-brun-800 text-orange-clair">
-            <Building2 aria-hidden className="size-7" />
+            <ICONES.entreprise aria-hidden className="size-7" />
           </span>
           <div className="flex-1">
             <h2 className="text-xl font-semibold">Entreprises, écoles, exploitations agricoles</h2>
@@ -163,7 +163,7 @@ function TuilePromo({
       </span>
       <span className={`relative mt-4 inline-flex items-center gap-1 text-sm font-semibold ${accent}`}>
         Découvrir
-        <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-1" />
+        <ICONES.voirPlus aria-hidden className="size-4 transition-transform group-hover:translate-x-1" />
       </span>
     </Link>
   );

@@ -11,6 +11,15 @@ import { jetonAcces } from "@/lib/session";
  * le fichier tel quel. L'API vérifie le rôle et la propriété de la facture.
  */
 export async function relayerPdf(chemin: string, pageConnexion: string): Promise<Response> {
+  return relayerFichier(chemin, pageConnexion, "application/pdf");
+}
+
+/**
+ * Même relais pour tout document privé (pièce justificative, rapport Excel) :
+ * le type et le nom du fichier viennent de l'API. `nosniff` empêche le navigateur
+ * de « deviner » un autre type (un faux PDF ne sera pas exécuté comme du HTML).
+ */
+export async function relayerFichier(chemin: string, pageConnexion: string, typeParDefaut = "application/octet-stream"): Promise<Response> {
   const jeton = await jetonAcces();
   if (!jeton) redirect(pageConnexion);
   const reponse = await fetch(`${API_URL_SERVEUR}${chemin}`, {
@@ -26,9 +35,10 @@ export async function relayerPdf(chemin: string, pageConnexion: string): Promise
   }
   return new Response(reponse.body, {
     headers: {
-      "Content-Type": "application/pdf",
+      "Content-Type": reponse.headers.get("Content-Type") ?? typeParDefaut,
       "Content-Disposition": reponse.headers.get("Content-Disposition") ?? "inline",
       "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

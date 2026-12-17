@@ -8,13 +8,18 @@ import type { Fournisseur } from "@/lib/types";
 import { enregistrerFournisseur } from "../../actions";
 import { FormulaireAction } from "../formulaire-action";
 import { ChampsFournisseur } from "./champs-fournisseur";
+import { EnTetePage } from "@/components/en-tete-page";
+import { EtatVide } from "@/components/etat-vide";
 
 export const metadata: Metadata = { title: "Fournisseurs" };
 
 export default function PageFournisseurs() {
   return (
     <>
-      <h1 className="text-2xl font-bold">Fournisseurs</h1>
+      <EnTetePage
+        rubrique="/admin/fournisseurs"
+        titre="Fournisseurs"
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Contenu />
       </Suspense>
@@ -29,7 +34,9 @@ async function Contenu() {
     <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_420px]">
       <section className="rounded-xl bg-white p-6">
         {fournisseurs.length === 0 ? (
-          <p className="text-ink-muted">Aucun fournisseur pour l&apos;instant.</p>
+          <p className="text-center">
+            <EtatVide>Aucun fournisseur pour l&apos;instant.</EtatVide>
+          </p>
         ) : (
           <Table>
             <TableCaption className="sr-only">{fournisseurs.length} fournisseurs</TableCaption>

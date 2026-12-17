@@ -11,15 +11,14 @@ import type { CommandeAdmin, Facture } from "@/lib/types";
 import { BoutonsStatut } from "./boutons-statut";
 import { FormulaireAvoir } from "./documents";
 import { FormulairePaiement, ListePaiements } from "./paiements";
+import { LienRetour } from "@/components/lien-retour";
 
 export const metadata: Metadata = { title: "Commande" };
 
 export default function PageCommande({ params }: PageProps<"/admin/commandes/[id]">) {
   return (
     <>
-      <Link href="/admin/commandes" className="text-sm font-semibold text-orange-700 underline underline-offset-4">
-        ← Commandes
-      </Link>
+      <LienRetour href="/admin/commandes">Commandes</LienRetour>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Detail params={params} />
       </Suspense>

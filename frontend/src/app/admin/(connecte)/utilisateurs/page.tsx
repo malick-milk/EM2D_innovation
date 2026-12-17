@@ -6,13 +6,17 @@ import { apiAdmin, utilisateurConnecte } from "@/lib/session";
 import type { Utilisateur } from "@/lib/types";
 import { basculerUtilisateur } from "../../actions";
 import { FormulaireUtilisateur } from "./formulaire-utilisateur";
+import { EnTetePage } from "@/components/en-tete-page";
 
 export const metadata: Metadata = { title: "Utilisateurs" };
 
 export default function Utilisateurs() {
   return (
     <>
-      <h1 className="text-2xl font-bold">Comptes de l&apos;équipe</h1>
+      <EnTetePage
+        rubrique="/admin/utilisateurs"
+        titre="Comptes de l'équipe"
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Contenu />
       </Suspense>

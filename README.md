@@ -2,7 +2,7 @@
 
 Plateforme numérique sénégalaise réunissant la boutique en ligne (informatique, réseaux, bureautique, agriculture), un ERP, un CRM, l'analyse de données et, à terme, des agents IA.
 
-> **État : étape 4 terminée.** Les clients commandent avec ou sans compte et voient la disponibilité de chaque produit (« En stock », « Plus que N », « Rupture de stock » : un produit à zéro ne se commande pas). L'équipe gère les fournisseurs et leurs prix, passe des bons de commande, réceptionne (en partie ou en totalité), ajuste le stock avec un motif et saisit les ventes du magasin ou du téléphone ; le stock sort à la confirmation et revient à l'annulation (D-022). Paiements saisis et factures PDF émises à la livraison dès que le NINEA et le RCCM sont renseignés (D-021). Prochaine étape : ERP gestion (devis, dépenses, KPI). **La V1 réunit la boutique et l'ERP, factures comprises** (D-013, D-015) ; CRM, services et IA viendront en V2.
+> **État : étape 5 terminée.** Les clients commandent avec ou sans compte et voient la disponibilité de chaque produit (un produit à zéro ne se commande pas). L'équipe gère fournisseurs, bons de commande, réceptions et stock (D-022), saisit les ventes du magasin, encaisse les paiements et émet les factures PDF à la livraison (D-021). Elle fait aussi des **devis** (PDF, remises, transformés en commande quand le client accepte), et le comptable saisit les **dépenses** avec leur pièce justificative et les **revenus divers**. Le tableau de bord **Finances** donne le chiffre d'affaires, la marge, le résultat, les créances par ancienneté et la rotation du stock, comparés à la période précédente, avec export **Excel** et **PDF** (D-025). Prochaine étape : mise en production (étape 6). **La V1 réunit la boutique et l'ERP, factures comprises** (D-013, D-015) ; CRM, services et IA viendront en V2.
 
 ## Démarrage rapide
 
@@ -92,7 +92,7 @@ La boutique passe en premier, pour avoir des ventes réelles le plus tôt possib
 | 2 ✓ | Panier, commande avec ou sans compte, fiche client unique, zones et frais de livraison | Les clients peuvent commander |
 | 3 ✓ | Paiements saisis (espèces, Wave, Orange Money, virement, chèque), **factures PDF émises à la livraison**, avoirs (D-015, D-021). Paiement en ligne Wave / Orange Money : dès l'ouverture des comptes marchands | Boutique opérationnelle, factures conformes (dès l'obtention du NINEA et du RCCM) |
 | 4 ✓ | ERP achats et stock : fournisseurs et prix d'achat, bons de commande, réception partielle ou totale, mouvements, alertes, inventaire initial, ventes saisies en interne, stock bloquant en boutique (D-022) | Gestion quotidienne du stock |
-| 5 | ERP gestion : devis, dépenses, revenus, KPI (CA, marge, rotation, créances), rapports PDF et Excel | Pilotage de l'activité |
+| 5 ✓ | ERP gestion : devis transformables en commande, dépenses avec pièce justificative, revenus divers, KPI (CA, marge, résultat, rotation, créances), rapports PDF et Excel (D-025) | Pilotage de l'activité |
 | 6 | Mise en production : nom de domaine, HTTPS, sauvegardes testées | **V1 en ligne** |
 
 ### V2 et suite

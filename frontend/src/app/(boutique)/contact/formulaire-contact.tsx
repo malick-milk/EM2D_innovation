@@ -6,6 +6,7 @@ import { classesBouton } from "@/components/ui/classes";
 import { sansReinitialiser } from "@/components/ui/formulaire";
 import type { EtatFormulaire } from "@/lib/types";
 import { envoyerMessage } from "./actions";
+import { TexteEtat } from "@/components/ui/texte-etat";
 
 export function FormulaireContact({ produit }: { produit?: string }) {
   // useActionState : appelle la Server Action et garde son dernier résultat (erreurs, succès)
@@ -47,9 +48,7 @@ export function FormulaireContact({ produit }: { produit?: string }) {
           <span>J&apos;accepte qu&apos;EM2D Innovation utilise ces informations pour me répondre.</span>
         </label>
         {erreurs.consentement && (
-          <p id="consentement-erreur" className="mt-1 text-sm font-semibold text-danger">
-            ⚠ {erreurs.consentement}
-          </p>
+          <TexteEtat type="erreur" id="consentement-erreur" className="mt-1 text-sm">{erreurs.consentement}</TexteEtat>
         )}
       </div>
       <button type="submit" disabled={enCours} className={classesBouton("primaire")}>

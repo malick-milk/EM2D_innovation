@@ -9,6 +9,9 @@ import { cn } from "@/lib/utils";
 import { formatDate, formatPrix, LIBELLES_STATUT, parametre } from "@/lib/format";
 import { apiAdminJson } from "@/lib/session";
 import type { CommandeResume, Page, StatutCommande } from "@/lib/types";
+import { EnTetePage } from "@/components/en-tete-page";
+import { ICONES } from "@/lib/icones";
+import { EtatVide } from "@/components/etat-vide";
 
 export const metadata: Metadata = { title: "Commandes" };
 
@@ -18,12 +21,16 @@ const FILTRES: (StatutCommande | "")[] = ["", "en_attente", "confirmee", "prepar
 export default function ListeCommandes({ searchParams }: PageProps<"/admin/commandes">) {
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">Commandes</h1>
-        <Link href="/admin/commandes/nouvelle" className={buttonVariants()}>
-          Saisir une vente
-        </Link>
-      </div>
+      <EnTetePage
+        rubrique="/admin/commandes"
+        titre="Commandes"
+        actions={
+          <Link href="/admin/commandes/nouvelle" className={buttonVariants()}>
+            <ICONES.ajouter data-icon="inline-start" aria-hidden />
+            Saisir une vente
+          </Link>
+        }
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Liste searchParams={searchParams} />
       </Suspense>
@@ -111,7 +118,9 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/commandes">, "sear
             ))}
           </TableBody>
         </Table>
-        {resultats.elements.length === 0 && <p className="p-6 text-ink-muted">Aucune commande.</p>}
+        {resultats.elements.length === 0 && <p className="p-6 text-center">
+            <EtatVide>Aucune commande.</EtatVide>
+          </p>}
       </div>
       <Pagination page={page} total={resultats.total} taille={TAILLE} lien={(n) => lien({ page: String(n) })} />
     </>

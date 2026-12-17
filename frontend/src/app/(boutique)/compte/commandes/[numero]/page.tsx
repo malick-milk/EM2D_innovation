@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { FriseStatut, TableauCommande } from "@/components/commande";
@@ -7,15 +6,14 @@ import { ErreurApi } from "@/lib/api";
 import { formatDate, formatJour, formatPrix, LIBELLES_PAIEMENT } from "@/lib/format";
 import { apiCompteJson } from "@/lib/session";
 import type { CommandeDetail, Facture } from "@/lib/types";
+import { LienRetour } from "@/components/lien-retour";
 
 export const metadata: Metadata = { title: "Ma commande", robots: { index: false } };
 
 export default function PageMaCommande({ params }: PageProps<"/compte/commandes/[numero]">) {
   return (
     <div className="mx-auto w-full max-w-[800px] px-6 py-10">
-      <Link href="/compte" className="text-sm font-semibold text-orange-700 underline underline-offset-4">
-        ← Mes commandes
-      </Link>
+      <LienRetour href="/compte">Mes commandes</LienRetour>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Detail params={params} />
       </Suspense>

@@ -11,8 +11,10 @@ const buttonVariants = cva(
         default: "bg-primary text-primary-foreground hover:bg-orange-800",
         // EM2D : appel « Commander » (orange-700, texte blanc 5,68:1, DESIGN_SYSTEM §2.4)
         promo: "bg-orange-700 text-white hover:bg-orange-800",
+        // EM2D : fond blanc et bordure visible (l'ancien fond « background » = crème
+        // rendait le bouton invisible sur les pages crème du back-office)
         outline:
-          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border-[#d8c8b4] bg-white text-brun shadow-xs hover:border-trait hover:bg-sable-100 aria-expanded:bg-sable-100 dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:

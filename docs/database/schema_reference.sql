@@ -356,12 +356,18 @@ CREATE TABLE devis (
     CONSTRAINT devis_total_coherent CHECK (total_ttc = sous_total_ht + total_tva)
 );
 CREATE INDEX devis_client_idx ON devis (client_id);
+CREATE INDEX devis_statut_idx ON devis (statut, valide_jusqu_au);  -- étape 5 : liste par état
+-- « expire » n'est jamais écrit par l'application (étape 5, D-025) : il se CALCULE
+-- (brouillon ou envoyé dont la date est passée). La valeur reste permise pour un
+-- éventuel archivage par lot.
 CREATE TRIGGER devis_modifie_le BEFORE UPDATE ON devis FOR EACH ROW EXECUTE FUNCTION maj_modifie_le();
 
 CREATE TABLE lignes_devis (
     id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     devis_id          bigint NOT NULL REFERENCES devis (id) ON DELETE CASCADE,
-    produit_id        bigint REFERENCES produits (id),
+    -- Étape 5 (D-025) : produit OBLIGATOIRE en V1 (un devis accepté devient une
+    -- commande, qui vend toujours un produit) ; service_id et lignes libres en V2.
+    produit_id        bigint NOT NULL REFERENCES produits (id),
     service_id        bigint REFERENCES services (id),
     libelle           text NOT NULL,
     quantite          numeric(10, 2) NOT NULL CHECK (quantite > 0),
@@ -369,7 +375,9 @@ CREATE TABLE lignes_devis (
     remise_pct        numeric(5, 2) NOT NULL DEFAULT 0 CHECK (remise_pct BETWEEN 0 AND 100),
     taux_tva          numeric(5, 2) NOT NULL CHECK (taux_tva BETWEEN 0 AND 100),
     total_ht          numeric(14, 2) NOT NULL CHECK (total_ht >= 0),
-    CONSTRAINT lignes_devis_un_article CHECK (num_nonnulls(produit_id, service_id) <= 1)  -- 0 = ligne libre
+    CONSTRAINT lignes_devis_un_article CHECK (num_nonnulls(produit_id, service_id) <= 1),  -- 0 = ligne libre
+    CONSTRAINT lignes_devis_quantite_entiere CHECK (quantite = trunc(quantite)),  -- étape 5
+    UNIQUE (devis_id, produit_id)                                                  -- étape 5 : une ligne par produit
 );
 
 CREATE TABLE commandes (
@@ -393,8 +401,10 @@ CREATE TABLE commandes (
     devis_id            bigint UNIQUE REFERENCES devis (id),   -- commande issue d'un devis accepté
     notes               text,
     confirmee_le        timestamptz,                       -- moment où le stock est réservé (ECO-10)
+    livree_le           timestamptz,                       -- étape 5 : départ de l'âge d'une créance
     cree_le             timestamptz NOT NULL DEFAULT now(),
     modifie_le          timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT commandes_livree_datee CHECK (statut <> 'livree' OR livree_le IS NOT NULL),  -- étape 5
     CONSTRAINT commandes_total_coherent CHECK (total_ttc = sous_total_ht + total_tva + frais_livraison),
     CONSTRAINT commandes_livraison_site CHECK (canal = 'interne' OR zone_livraison_id IS NOT NULL)
 );
@@ -551,35 +561,41 @@ CREATE TRIGGER mouvements_ajout_seul BEFORE UPDATE OR DELETE ON mouvements_stock
 
 CREATE TABLE categories_depenses (
     id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nom  text NOT NULL UNIQUE                              -- loyer, transport, électricité, salaires...
+    nom     text NOT NULL UNIQUE,                          -- loyer, transport, électricité, salaires...
+    -- Étape 5 (D-025) : false = sortie de trésorerie qui n'est PAS une charge du
+    -- résultat (achats de marchandises : leur coût entre par le coût des ventes)
+    charge  boolean NOT NULL DEFAULT true
 );
 
 CREATE TABLE depenses (
     id                      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     categorie_id            bigint NOT NULL REFERENCES categories_depenses (id),
-    libelle                 text NOT NULL,
+    libelle                 text NOT NULL CHECK (length(trim(libelle)) >= 3),  -- étape 5
     montant                 numeric(14, 2) NOT NULL CHECK (montant > 0),
     date_depense            date NOT NULL,
     fournisseur_id          bigint REFERENCES fournisseurs (id),
     bon_commande_id         bigint REFERENCES bons_commande_fournisseur (id),  -- règlement d'un achat
     moyen_paiement          text CHECK (moyen_paiement IN ('especes', 'wave', 'orange_money', 'carte', 'virement', 'cheque')),
-    piece_justificative     text,                          -- chemin du fichier (ERP-06)
+    piece_justificative     text,                          -- nom du fichier privé (ERP-06), jamais servi en direct
     auteur_id               bigint NOT NULL REFERENCES utilisateurs (id),
-    cree_le                 timestamptz NOT NULL DEFAULT now()
+    cree_le                 timestamptz NOT NULL DEFAULT now(),
+    modifie_le              timestamptz NOT NULL DEFAULT now()  -- étape 5 : corrigée, tracée au journal
 );
 CREATE INDEX depenses_date_idx ON depenses (date_depense);
+CREATE TRIGGER depenses_modifie_le BEFORE UPDATE ON depenses FOR EACH ROW EXECUTE FUNCTION maj_modifie_le();
 
 -- Revenus hors ventes (subvention, apport, revenu exceptionnel). Les ventes et
 -- services sont déjà dans paiements : pas de double saisie.
 CREATE TABLE revenus_divers (
     id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    libelle       text NOT NULL,
+    libelle       text NOT NULL CHECK (length(trim(libelle)) >= 3),  -- étape 5
     nature        text NOT NULL CHECK (nature IN ('subvention', 'apport', 'exceptionnel', 'autre')),
     montant       numeric(14, 2) NOT NULL CHECK (montant > 0),
     date_revenu   date NOT NULL,
     auteur_id     bigint NOT NULL REFERENCES utilisateurs (id),
     cree_le       timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX revenus_divers_date_idx ON revenus_divers (date_revenu);  -- étape 5
 
 -- =============================================================================
 -- 8. Vues pour l'ERP et l'analytics
@@ -587,7 +603,9 @@ CREATE TABLE revenus_divers (
 
 -- ERP-07 : tous les revenus consolidés
 CREATE VIEW v_revenus AS
-    SELECT p.recu_le::date AS date_revenu, 'vente' AS origine, c.numero AS reference, p.montant
+    -- Étape 5 : la date est prise à l'heure de Dakar (un paiement reçu à 23 h 30
+    -- UTC appartient au lendemain… ou pas, selon le fuseau du serveur)
+    SELECT (p.recu_le AT TIME ZONE 'Africa/Dakar')::date AS date_revenu, 'vente' AS origine, c.numero AS reference, p.montant
     FROM paiements p JOIN commandes c ON c.id = p.commande_id
     WHERE p.statut = 'reussi'
     UNION ALL
@@ -603,13 +621,24 @@ CREATE VIEW v_alertes_stock AS
 
 -- ANA-01 / ERP-08 : chiffre d'affaires et marge par mois (commandes confirmées, non annulées)
 CREATE VIEW v_ventes_mensuelles AS
-    SELECT date_trunc('month', c.confirmee_le)::date AS mois,
+    SELECT date_trunc('month', c.confirmee_le AT TIME ZONE 'Africa/Dakar')::date AS mois,  -- étape 5
            count(DISTINCT c.id)                         AS nb_commandes,
            sum(l.total_ht)                              AS ca_ht,
            sum(l.total_ht - l.quantite * coalesce(l.cout_unitaire, 0)) AS marge_brute
     FROM commandes c JOIN lignes_commande l ON l.commande_id = c.id
     WHERE c.confirmee_le IS NOT NULL AND c.statut <> 'annulee'
     GROUP BY 1;
+
+-- ERP-08 (étape 5) : créances = commandes livrées pas entièrement payées
+CREATE VIEW v_creances AS
+    SELECT c.id AS commande_id, c.numero, c.client_id, c.total_ttc,
+           coalesce(sum(p.montant) FILTER (WHERE p.statut = 'reussi'), 0) AS paye,
+           c.total_ttc - coalesce(sum(p.montant) FILTER (WHERE p.statut = 'reussi'), 0) AS reste,
+           c.livree_le
+    FROM commandes c LEFT JOIN paiements p ON p.commande_id = c.id
+    WHERE c.statut = 'livree'
+    GROUP BY c.id
+    HAVING c.total_ttc - coalesce(sum(p.montant) FILTER (WHERE p.statut = 'reussi'), 0) > 0;
 
 -- Contrôle d'intégrité : doit toujours renvoyer zéro ligne
 CREATE VIEW v_controle_stock AS

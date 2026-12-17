@@ -4,21 +4,23 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BadgeStatut } from "@/components/commande";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ErreurApi } from "@/lib/api";
 import { formatDate, formatPrix } from "@/lib/format";
 import { apiAdminJson } from "@/lib/session";
 import type { Client, CommandeResume, Page } from "@/lib/types";
+import { LienRetour } from "@/components/lien-retour";
+import { ICONES } from "@/lib/icones";
+import { EtatVide } from "@/components/etat-vide";
 
 export const metadata: Metadata = { title: "Fiche client" };
 
 export default function FicheClient({ params }: PageProps<"/admin/clients/[id]">) {
   return (
     <>
-      <Link href="/admin/clients" className="text-sm font-semibold text-orange-700 underline underline-offset-4">
-        ← Clients
-      </Link>
+      <LienRetour href="/admin/clients">Clients</LienRetour>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Fiche params={params} />
       </Suspense>
@@ -47,6 +49,10 @@ async function Fiche({ params }: Pick<PageProps<"/admin/clients/[id]">, "params"
         <h1 className="text-2xl font-bold">{client.raison_sociale ?? client.nom}</h1>
         {client.type_client === "entreprise" && <Badge variant="secondary">Entreprise</Badge>}
         {client.a_un_compte && <Badge variant="outline">A un compte</Badge>}
+        <Link href={`/admin/devis/nouveau?client=${client.id}`} className={`${buttonVariants({ variant: "outline" })} ml-auto`}>
+          <ICONES.ajouter data-icon="inline-start" aria-hidden />
+          Faire un devis
+        </Link>
       </div>
       <Card>
         <CardHeader>
@@ -85,7 +91,9 @@ async function Fiche({ params }: Pick<PageProps<"/admin/clients/[id]">, "params"
         </CardHeader>
         <CardContent>
           {commandes.total === 0 ? (
-            <p className="text-ink-muted">Aucune commande.</p>
+            <p className="text-center">
+              <EtatVide>Aucune commande.</EtatVide>
+            </p>
           ) : (
             <Table>
               <TableHeader>

@@ -17,7 +17,7 @@ export function FormulaireUtilisateur() {
       <Champ libelle="Mot de passe provisoire" name="mot_de_passe" type="password" required minLength={12} autoComplete="new-password" aide="12 caractères minimum. Une phrase est plus sûre qu'un mot compliqué." />
       <Liste libelle="Rôle" name="role" defaultValue="gestionnaire">
         <option value="gestionnaire">Gestionnaire : catalogue et messages</option>
-        <option value="comptable">Comptable : lecture du catalogue (finances à l&apos;étape 5)</option>
+        <option value="comptable">Comptable : paiements, factures, dépenses et finances</option>
         <option value="administrateur">Administrateur : tous les droits</option>
       </Liste>
       <button type="submit" disabled={enCours} className={classesBouton("primaire")}>

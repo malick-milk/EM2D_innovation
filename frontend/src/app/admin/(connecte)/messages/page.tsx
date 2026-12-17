@@ -6,6 +6,8 @@ import { formatDate, parametre } from "@/lib/format";
 import { apiAdmin } from "@/lib/session";
 import type { DemandeContact } from "@/lib/types";
 import { changerStatutDemande } from "../../actions";
+import { EnTetePage } from "@/components/en-tete-page";
+import { EtatVide } from "@/components/etat-vide";
 
 export const metadata: Metadata = { title: "Messages" };
 
@@ -25,7 +27,10 @@ const SUJETS: Record<DemandeContact["sujet"], string> = {
 export default function Messages({ searchParams }: PageProps<"/admin/messages">) {
   return (
     <>
-      <h1 className="text-2xl font-bold">Messages du formulaire de contact</h1>
+      <EnTetePage
+        rubrique="/admin/messages"
+        titre="Messages du formulaire de contact"
+      />
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Liste searchParams={searchParams} />
       </Suspense>
@@ -53,7 +58,9 @@ async function Liste({ searchParams }: { searchParams: PageProps<"/admin/message
           </Link>
         ))}
       </nav>
-      {demandes.length === 0 && <p className="mt-6 text-ink-muted">Aucun message.</p>}
+      {demandes.length === 0 && <p className="mt-6 rounded-xl bg-white text-center">
+          <EtatVide>Aucun message.</EtatVide>
+        </p>}
       <ul className="mt-6 space-y-4">
         {demandes.map((d) => (
           <li key={d.id} className="rounded-xl bg-white p-6">

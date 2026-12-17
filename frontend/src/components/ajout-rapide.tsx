@@ -1,9 +1,9 @@
 "use client";
 
-import { Check, ShoppingCart } from "lucide-react";
 import { useActionState } from "react";
 import { ajouterAuPanier } from "@/app/(boutique)/panier/actions";
 import type { EtatFormulaire } from "@/lib/types";
+import { ICONES } from "@/lib/icones";
 
 /** Bouton « panier » d'une carte produit : ajoute 1 article sans quitter la liste. */
 export function AjoutRapide({ produitId, nom }: { produitId: number; nom: string }) {
@@ -20,7 +20,7 @@ export function AjoutRapide({ produitId, nom }: { produitId: number; nom: string
         aria-label={`Ajouter ${nom} au panier`}
         className="flex size-11 items-center justify-center rounded-full bg-orange-700 text-white transition-colors hover:bg-orange-800 disabled:opacity-60"
       >
-        {ajoute ? <Check aria-hidden className="size-5" /> : <ShoppingCart aria-hidden className="size-5" />}
+        {ajoute ? <ICONES.ajoute aria-hidden className="size-5" /> : <ICONES.panierAchat aria-hidden className="size-5" />}
       </button>
       <span aria-live="polite" className="sr-only">
         {etat.succes ?? etat.erreur ?? ""}

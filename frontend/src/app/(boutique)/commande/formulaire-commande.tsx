@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { descriptionZone, formatPrix } from "@/lib/format";
 import type { EtatFormulaire, Zone } from "@/lib/types";
 import { passerCommande } from "./actions";
+import { TexteEtat } from "@/components/ui/texte-etat";
 
 export type OptionZone = { zone: Zone; frais: string; total: string };
 
@@ -166,9 +167,7 @@ export function FormulaireCommande({
               </label>
             ))}
             {erreurs.zone_id && (
-              <p id="zone-erreur" className="text-sm font-semibold text-danger">
-                ⚠ {erreurs.zone_id}
-              </p>
+              <TexteEtat type="erreur" id="zone-erreur" className="text-sm">{erreurs.zone_id}</TexteEtat>
             )}
           </div>
           <div className="space-y-1">

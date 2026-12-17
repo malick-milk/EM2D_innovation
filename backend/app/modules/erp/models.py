@@ -21,6 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.modules.catalogue.models import Produit
+from app.modules.clients.models import Client
 from app.modules.commandes.models import Commande
 
 
@@ -149,4 +150,108 @@ class MouvementStock(Base):
     auteur_id: Mapped[int | None] = mapped_column(ForeignKey("utilisateurs.id"))
     ligne_commande_id: Mapped[int | None] = mapped_column(ForeignKey("lignes_commande.id"))
     ligne_bon_commande_id: Mapped[int | None] = mapped_column(ForeignKey("lignes_bon_commande.id"))
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# --- Étape 5 : devis, dépenses, revenus divers (DATABASE.md §17) ---------------------
+
+
+class Devis(Base):
+    """Proposition chiffrée (ECO-09). brouillon -> envoyé -> accepté / refusé.
+
+    « Expiré » n'est pas écrit par une tâche planifiée : un devis envoyé dont la date
+    de validité est passée EST expiré (propriété `statut_effectif`). Personne n'a à
+    se souvenir de lancer un script chaque nuit.
+    """
+
+    __tablename__ = "devis"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    numero: Mapped[str] = mapped_column(Text, unique=True)  # DEV-2026-000001
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"))
+    commercial_id: Mapped[int | None] = mapped_column(ForeignKey("utilisateurs.id"))
+    statut: Mapped[str] = mapped_column(Text, default="brouillon")
+    valide_jusqu_au: Mapped[date] = mapped_column(Date)
+    sous_total_ht: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    total_tva: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    total_ttc: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    notes: Mapped[str | None] = mapped_column(Text)
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    modifie_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    client: Mapped[Client] = relationship(lazy="joined")
+    lignes: Mapped[list["LigneDevis"]] = relationship(
+        lazy="selectin", order_by="LigneDevis.id", cascade="all, delete-orphan"
+    )
+
+    def statut_effectif(self, aujourd_hui: date) -> str:
+        if self.statut in ("brouillon", "envoye") and self.valide_jusqu_au < aujourd_hui:
+            return "expire"
+        return self.statut
+
+
+class LigneDevis(Base):
+    __tablename__ = "lignes_devis"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    devis_id: Mapped[int] = mapped_column(ForeignKey("devis.id", ondelete="CASCADE"))
+    produit_id: Mapped[int] = mapped_column(ForeignKey("produits.id"))
+    libelle: Mapped[str] = mapped_column(Text)
+    quantite: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    prix_unitaire_ht: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    remise_pct: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0"))
+    taux_tva: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    total_ht: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+
+    produit: Mapped[Produit] = relationship(lazy="joined")
+
+
+class CategorieDepense(Base):
+    """`charge = False` : achat de marchandises. Il sort de la caisse, mais il n'entre
+    pas dans le résultat : son coût y est déjà, par le coût des produits vendus."""
+
+    __tablename__ = "categories_depenses"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    nom: Mapped[str] = mapped_column(Text, unique=True)
+    charge: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Depense(Base):
+    """Une sortie d'argent (ERP-06), avec sa pièce justificative (fichier privé)."""
+
+    __tablename__ = "depenses"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    categorie_id: Mapped[int] = mapped_column(ForeignKey("categories_depenses.id"))
+    libelle: Mapped[str] = mapped_column(Text)
+    montant: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    date_depense: Mapped[date] = mapped_column(Date)
+    fournisseur_id: Mapped[int | None] = mapped_column(ForeignKey("fournisseurs.id"))
+    bon_commande_id: Mapped[int | None] = mapped_column(ForeignKey("bons_commande_fournisseur.id"))
+    moyen_paiement: Mapped[str | None] = mapped_column(Text)
+    # Nom du fichier dans le dossier PRIVÉ des pièces (jamais un chemin fourni par
+    # l'utilisateur, jamais servi sous /media)
+    piece_justificative: Mapped[str | None] = mapped_column(Text)
+    auteur_id: Mapped[int] = mapped_column(ForeignKey("utilisateurs.id"))
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    modifie_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    categorie: Mapped[CategorieDepense] = relationship(lazy="joined")
+    fournisseur: Mapped[Fournisseur | None] = relationship(lazy="joined")
+    bon_commande: Mapped[BonCommande | None] = relationship(lazy="joined")
+
+
+class RevenuDivers(Base):
+    """Revenu hors ventes (ERP-07) : subvention, apport, revenu exceptionnel.
+    Les ventes sont déjà dans `paiements` : jamais saisies deux fois."""
+
+    __tablename__ = "revenus_divers"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    libelle: Mapped[str] = mapped_column(Text)
+    nature: Mapped[str] = mapped_column(Text)
+    montant: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    date_revenu: Mapped[date] = mapped_column(Date)
+    auteur_id: Mapped[int] = mapped_column(ForeignKey("utilisateurs.id"))
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
