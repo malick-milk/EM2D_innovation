@@ -528,3 +528,19 @@ La migration `0005_etape_5_gestion.py` crée :
 **Pièces justificatives.** La colonne `piece_justificative` ne contient qu'un nom généré (`3f2a…c9.pdf`). Le fichier est sur le disque, dans `DOSSIER_PIECES`, jamais exposé directement (SECURITY_GUIDE §3).
 
 **Vérifié :** `verification.sql` joue un devis accepté, transformé en commande livrée et payée en partie (créance de 44 340), deux dépenses dont une hors charges, un revenu divers, et refuse dix nouvelles opérations interdites (47 « OK » : 11 vérifiés, 36 refusés) ; aller-retour de la migration (0005 → 0004 → 0005) sur la base de test ; 19 tests automatiques de l'étape 5 (171 au total).
+
+## 18. Étape 6 : sauvegarde et restauration
+
+L'étape 6 ne change pas le schéma (toujours `0005`). Elle ajoute la protection des données (D-027, [DEPLOIEMENT.md](DEPLOIEMENT.md) §6 et §7) :
+
+| Quoi | Comment |
+|---|---|
+| Sauvegarde | Chaque nuit, `pg_dump --format=custom --no-owner` (toute la base) + photos + pièces, chiffrés avec age ; 14 quotidiennes, 12 mensuelles, copie hors du serveur |
+| Témoin | `manifeste.txt` : version du schéma (`alembic_version`), nombre de lignes de **chaque** table, nombre de fichiers |
+| Test | `tester_restauration.sh` restaure dans une base temporaire `em2d_test_restauration` avec `pg_restore --exit-on-error`, compare au manifeste, puis la supprime |
+| Restauration | `restaurer.sh` : refuse de démarrer si une connexion est ouverte sur la base, `dropdb --force` + `createdb` + `pg_restore`, puis l'API applique les migrations manquantes au démarrage |
+
+Pourquoi le format « custom » plutôt qu'un fichier SQL : il est compressé, et `pg_restore` peut restaurer une seule table (par exemple `depenses` effacées par erreur) sans toucher au reste.
+
+**Vérifié :** sauvegarde d'une base de production réelle (25 tables, 39 lignes, 2 fichiers), test de restauration identique au manifeste ; échec net avec une mauvaise clé et avec une archive modifiée d'un octet ; destruction complète des volumes puis restauration : produit, photo et pièce revenus.
+

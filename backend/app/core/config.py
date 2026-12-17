@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_nom: str = "EM2D Innovation API"
-    app_version: str = "0.5.0"
+    app_version: str = "0.6.0"
     environnement: str = "developpement"  # developpement | production
 
     database_url: str = "postgresql+psycopg://em2d:em2d_dev@localhost:5432/em2d"

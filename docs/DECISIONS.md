@@ -36,6 +36,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-024 | Palette du fondateur : brun, orange, sable, crème | 2026-12-16 | Acceptée |
 | D-025 | Gestion : devis, dépenses, revenus, indicateurs | 2026-12-17 | Acceptée |
 | D-026 | Icônes Lucide via un dictionnaire sémantique | 2026-12-17 | Acceptée |
+| D-027 | Mise en production : un serveur, Caddy, sauvegardes chiffrées testées | 2026-12-17 | Acceptée |
 
 ---
 
@@ -449,4 +450,29 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 - + Les icônes sont des SVG : nettes à toutes les tailles, sans police à charger.
 - − Ajouter une icône demande de passer par `icones.ts` : une ligne de plus, voulue.
 - − Lucide renomme parfois ses icônes d'une version majeure à l'autre : le dictionnaire limite la correction à un seul fichier.
+
+## D-027 — Mise en production : un serveur, Caddy, sauvegardes chiffrées testées
+
+**Contexte.** L'étape 6 met la V1 en ligne : nom de domaine, HTTPS, sauvegardes quotidiennes avec restauration testée (cahier 6.2 et 6.3, ARCHITECTURE §6). Il fallait choisir où et comment héberger, comment protéger le serveur, comment sauvegarder sans que les sauvegardes deviennent elles-mêmes une fuite, et comment prouver qu'elles se restaurent. Contrainte : une petite équipe, sans administrateur système à plein temps.
+
+**Décision.**
+1. **Un seul serveur (VPS) avec Docker Compose**, fichier `docker-compose.prod.yml` à part : mêmes images que le développement (Dockerfiles à deux cibles `dev` / `prod`), mais code copié dans l'image, sans rechargement à chaud, Next.js en mode `standalone`, API à 2 processus. Pas de Kubernetes ni de plateforme managée : la charge de la V1 tient largement sur une machine, et Compose est déjà connu de l'équipe.
+2. **Caddy comme reverse proxy** plutôt que Nginx : certificat Let's Encrypt obtenu et renouvelé tout seul, redirection HTTP → HTTPS, HTTP/2 et HTTP/3, configuration de 50 lignes. Il ajoute les en-têtes de sécurité (HSTS un an, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`) et sert les photos directement depuis le volume, en lecture seule.
+3. **Seul Caddy est exposé.** L'API n'est pas publiée : le navigateur ne lui parle que par Next.js (Server Actions, Route Handlers). Deux réseaux Docker : `public` (Caddy ↔ Next.js) et `interne` (Next.js ↔ API ↔ base ↔ Redis, `internal: true`, sans accès à Internet). Les photos sont demandées au même domaine (`NEXT_PUBLIC_API_URL` vide).
+4. **Aucun secret par défaut en production** : `${VAR:?message}` fait refuser le démarrage si `POSTGRES_PASSWORD`, `JWT_CLE`, `DOMAINE`… manquent, en disant quoi faire. L'API refuse toujours la clé de développement et les NINEA / RCCM d'exemple ; les données de démonstration sont refusées.
+5. **Sauvegarde quotidienne, complète et chiffrée** (service `sauvegarde`) : `pg_dump` + photos + pièces justificatives + manifeste (version du schéma, lignes par table, nombre de fichiers) + empreintes SHA-256, chiffrés avec **age** et une clé **publique**. La clé privée ne va jamais sur le serveur : une archive volée, ou sa copie chez un fournisseur, est illisible. Rotation 14 jours / 12 mois. Fichiers en `600` (umask 077).
+6. **Copie hors du serveur avec rclone `copy`** (jamais `sync`) vers un stockage compatible S3 d'un autre fournisseur : effacer les archives du serveur n'efface pas la copie. Facultative techniquement, mais signalée chaque nuit tant qu'elle manque.
+7. **La restauration est testée, pas supposée** : `tester_restauration.sh` restaure dans une base temporaire et compare au manifeste ; un test **chaque trimestre**, noté dans DEPLOIEMENT.md §10. Une mauvaise clé ou une archive abîmée font échouer le test. La restauration réelle (`restaurer.sh`) refuse de démarrer si la base est encore utilisée et demande de taper `RESTAURER`.
+8. **Build sans API** : avec `cacheComponents`, Next.js pré-calculait le catalogue pendant `next build`, impossible dans une image Docker. Les lectures du catalogue attendent une vraie visite pendant la build (`connection()`), et le cadre du site (menu, pied de page, accueil) survit à une API lente ou en panne au lieu de planter.
+9. **Intégration continue** (GitHub Actions) : ruff + pytest sur un vrai PostgreSQL, lint + types + build du frontend, construction des trois images, validation du Caddyfile et du compose, shellcheck. On ne déploie que ce qui est vert.
+10. **Surveillance simple** : contrôles de santé Docker (la sauvegarde passe au rouge sans réussite depuis 26 h), journaux plafonnés à 3 × 10 Mo par service, sonde de disponibilité extérieure.
+
+**Conséquences.**
+- + Mise en ligne reproductible en une demi-journée, guide pas à pas (DEPLOIEMENT.md), vérifiée de bout en bout sur une copie locale, destruction complète et restauration comprises.
+- + Surface d'attaque réduite à deux ports ; base, Redis et API inaccessibles depuis Internet.
+- + Les sauvegardes ne créent pas de nouvelle fuite (chiffrées, clé privée hors ligne).
+- − Un seul serveur : s'il tombe, le site est indisponible le temps de restaurer sur un autre (quelques heures au pire). Acceptable pour la V1.
+- − Perte possible de la journée en cours (sauvegarde nocturne). Une sauvegarde continue (archivage des journaux PostgreSQL) viendra si le volume le justifie.
+- − La clé privée age est un point unique : perdue, les sauvegardes sont perdues. D'où deux exemplaires hors ligne et le test trimestriel, qui prouve qu'on l'a toujours.
+- − Le déploiement reste manuel (`git pull` + `up -d --build`) : le déploiement automatique viendra quand l'équipe le voudra.
 

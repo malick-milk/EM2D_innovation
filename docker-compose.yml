@@ -1,4 +1,5 @@
 # EM2D Innovation : environnement de développement complet.
+# (Production : docker-compose.prod.yml et docs/DEPLOIEMENT.md)
 #
 #   docker compose up --build     démarre tout (la première fois : --build)
 #   docker compose down           arrête tout (les données de la base sont conservées)
@@ -44,7 +45,9 @@ services:
 
   # --- API FastAPI -----------------------------------------------------------
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      target: dev             # Dockerfile à deux cibles : dev ici, prod dans docker-compose.prod.yml
     restart: unless-stopped
     environment:
       ENVIRONNEMENT: developpement
@@ -80,7 +83,9 @@ services:
 
   # --- Site Next.js ----------------------------------------------------------
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: dev
     restart: unless-stopped
     environment:
       API_URL_INTERNE: http://backend:8000          # appels faits par le serveur Next.js
@@ -96,7 +101,7 @@ services:
       backend:
         condition: service_started
 
-  # --- Agents IA (étape 6, désactivés) ----------------------------------------
+  # --- Agents IA (V2, désactivés) ----------------------------------------------
   # Démarrés seulement avec : docker compose --profile ia up
   # agents:
   #   build: ./agents

@@ -53,10 +53,15 @@ La V1 est **un seul backend** découpé en **modules internes indépendants** (d
 
 ```
 em2d_innovation/
-├── docker-compose.yml          # assemble les 4 services
+├── docker-compose.yml          # développement : assemble les 4 services
+├── docker-compose.prod.yml     # production : + caddy et sauvegarde (étape 6, D-027)
 ├── .env.example                # modèle de configuration (copier en .env)
+├── .env.sauvegarde.example     # réglages rclone de la copie hors du serveur
+├── .github/workflows/ci.yml    # intégration continue (tests, lint, images)
+├── caddy/Caddyfile             # HTTPS, en-têtes de sécurité, photos (production)
+├── sauvegarde/                 # image et scripts : sauvegarder, tester, restaurer
 ├── backend/
-│   ├── Dockerfile
+│   ├── Dockerfile              # deux cibles : dev et prod
 │   ├── requirements.txt        # dépendances de production
 │   ├── requirements-dev.txt    # + outils de test et de qualité
 │   ├── pyproject.toml          # configuration pytest et ruff
@@ -236,7 +241,7 @@ Le détail (parcours de connexion, matrice des rôles, protections) est dans [SE
 | Exigence (cahier 6.3) | Mise en œuvre | Étape |
 |---|---|---|
 | Secrets hors du dépôt | Variables d'environnement, `.env` ignoré par Git, `.env.example` sans vrai secret | 0 ✓ |
-| Utilisateur non-root dans les conteneurs | `USER em2d` dans le Dockerfile du backend | 0 ✓ |
+| Utilisateur non-root dans les conteneurs | `USER em2d` (backend), `USER node` (frontend de production) ; en production le code de l'API appartient à root, l'API n'écrit que dans `media/` et `pieces/` | 0 ✓ / 6 ✓ |
 | Erreurs sans fuite d'informations | `/api/sante` ne renvoie jamais le détail technique d'une panne | 0 ✓ |
 | Validation des entrées | Schémas Pydantic sur chaque route | 1 ✓ |
 | Protection contre les injections SQL | Requêtes SQLAlchemy paramétrées, jamais de SQL construit avec des f-strings | 1 ✓ |
@@ -246,19 +251,37 @@ Le détail (parcours de connexion, matrice des rôles, protections) est dans [SE
 | Journal d'audit | Table `journal_audit` (qui, quoi, quand, avant/après), en ajout seul | 1 ✓ |
 | Fichiers privés | Pièces justificatives hors du dossier public, type vérifié par les premiers octets, servies au seul rôle comptable avec `nosniff` et `no-store` | 5 ✓ |
 | Protection anti-abus | Limitation par adresse IP (Redis) : contact et connexion ✓ (étape 1), commande et création de compte ✓ (étape 2). Piège à robots sur le formulaire de contact | 1 ✓ / 2 ✓ |
-| HTTPS en production | Reverse proxy (Caddy ou Nginx) avec certificat Let's Encrypt | 6 |
-| Sauvegardes quotidiennes et restauration testée | `pg_dump` planifié | 6 |
+| HTTPS en production | Caddy, certificat Let's Encrypt automatique, HSTS et en-têtes de sécurité ; seul service exposé (D-027) | 6 ✓ |
+| Sauvegardes quotidiennes et restauration testée | Service `sauvegarde` : base + fichiers chiffrés avec age chaque nuit, copie hors du serveur, test de restauration trimestriel ([DEPLOIEMENT.md](DEPLOIEMENT.md)) | 6 ✓ |
 
 ---
 
 ## 7. Environnements
 
-| | Développement (actuel) | Production (à venir) |
+| | Développement | Production (D-027) |
 |---|---|---|
-| Lancement | `docker compose up` | `docker-compose.prod.yml` (images figées, sans `--reload`, sans montage du code) |
-| Frontend | `next dev` (rechargement à chaud) | `next build` + `next start` |
-| Base | Mot de passe par défaut `em2d_dev` | Mot de passe fort, port non exposé |
-| Sauvegardes | — | `pg_dump` quotidien + test de restauration trimestriel (cahier 6.2) |
+| Lancement | `docker compose up` | `docker compose -f docker-compose.prod.yml up -d --build` ([DEPLOIEMENT.md](DEPLOIEMENT.md)) |
+| Images | cible `dev` des Dockerfiles, code monté depuis ton PC | cible `prod` : code copié dans l'image, dépendances de production seules |
+| Frontend | `next dev` (rechargement à chaud) | `next build` puis serveur `standalone` (`node server.js`), utilisateur `node` |
+| API | `uvicorn --reload` | `uvicorn --workers 2`, non publiée (réseau interne) |
+| Entrée | ports 3000 (site) et 8000 (API) | Caddy seul, ports 80 et 443 (HTTPS automatique) |
+| Photos | servies par FastAPI (`/media`) | servies par Caddy depuis le volume, en lecture seule |
+| Base et Redis | mot de passe par défaut, port 5432 ouvert | mot de passe obligatoire, aucun port, réseau sans accès Internet |
+| Sauvegardes | — | chaque nuit, chiffrées (age), copie hors du serveur, test de restauration trimestriel |
+
+```mermaid
+flowchart LR
+    V[Visiteur] -->|443| C[caddy]
+    C -->|/media| M[(volume media<br/>lecture seule)]
+    C --> F[frontend]
+    subgraph interne [réseau interne, sans Internet]
+      F --> B[backend]
+      B --> DB[(db)]
+      B --> R[(redis)]
+      S[sauvegarde] --> DB
+    end
+    S -.->|rclone copy| X[(stockage distant)]
+```
 
 ---
 
@@ -270,5 +293,7 @@ Le détail (parcours de connexion, matrice des rôles, protections) est dans [SE
 | ruff | `docker compose exec backend ruff check .` | Erreurs et style Python |
 | ESLint | `docker compose exec frontend npm run lint` | Erreurs JavaScript/TypeScript |
 | TypeScript | `docker compose exec frontend npx tsc --noEmit` | Vérification des types |
+| shellcheck | `shellcheck -s sh -x -P sauvegarde/scripts sauvegarde/scripts/*.sh` | Erreurs des scripts de sauvegarde |
+| GitHub Actions | automatique à chaque envoi (`.github/workflows/ci.yml`) | Tout ce qui précède, plus la build du frontend et des images de production (D-027) |
 
 Règle de livraison (cahier 9.2) : une fonctionnalité est terminée quand ses tests passent **et** que sa documentation est à jour.

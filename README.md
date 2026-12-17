@@ -2,7 +2,7 @@
 
 Plateforme numérique sénégalaise réunissant la boutique en ligne (informatique, réseaux, bureautique, agriculture), un ERP, un CRM, l'analyse de données et, à terme, des agents IA.
 
-> **État : étape 5 terminée.** Les clients commandent avec ou sans compte et voient la disponibilité de chaque produit (un produit à zéro ne se commande pas). L'équipe gère fournisseurs, bons de commande, réceptions et stock (D-022), saisit les ventes du magasin, encaisse les paiements et émet les factures PDF à la livraison (D-021). Elle fait aussi des **devis** (PDF, remises, transformés en commande quand le client accepte), et le comptable saisit les **dépenses** avec leur pièce justificative et les **revenus divers**. Le tableau de bord **Finances** donne le chiffre d'affaires, la marge, le résultat, les créances par ancienneté et la rotation du stock, comparés à la période précédente, avec export **Excel** et **PDF** (D-025). Prochaine étape : mise en production (étape 6). **La V1 réunit la boutique et l'ERP, factures comprises** (D-013, D-015) ; CRM, services et IA viendront en V2.
+> **État : étape 6 terminée, V1 prête à mettre en ligne.** Les clients commandent avec ou sans compte et voient la disponibilité de chaque produit (un produit à zéro ne se commande pas). L'équipe gère fournisseurs, bons de commande, réceptions et stock (D-022), saisit les ventes du magasin, encaisse les paiements et émet les factures PDF à la livraison (D-021). Elle fait aussi des **devis** (PDF, remises, transformés en commande quand le client accepte), et le comptable saisit les **dépenses** avec leur pièce justificative et les **revenus divers**. Le tableau de bord **Finances** donne le chiffre d'affaires, la marge, le résultat, les créances par ancienneté et la rotation du stock, comparés à la période précédente, avec export **Excel** et **PDF** (D-025). La **mise en production** est prête (D-027) : HTTPS automatique avec Caddy, seul service exposé, sauvegardes quotidiennes chiffrées avec restauration testée, intégration continue. Il reste à louer le serveur et le nom de domaine, puis à suivre [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md). **La V1 réunit la boutique et l'ERP, factures comprises** (D-013, D-015) ; CRM, services et IA viendront en V2.
 
 ## Démarrage rapide
 
@@ -33,7 +33,9 @@ Factures : en développement, `docker-compose.yml` fournit un NINEA et un RCCM �
 | <http://localhost:8000/docs> | Documentation interactive de l'API |
 | <http://localhost:8000/api/sante> | État de santé (API, base, cache) |
 
-Tests : `docker compose exec backend pytest` (152 tests, sur une base PostgreSQL de test créée automatiquement).
+Tests : `docker compose exec backend pytest` (171 tests, sur une base PostgreSQL de test créée automatiquement). Ils tournent aussi sur GitHub à chaque envoi (onglet « Actions »).
+
+**Mise en production** : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) (serveur, nom de domaine, HTTPS, sauvegardes, restauration).
 
 ## Stack technique
 
@@ -43,7 +45,7 @@ Tests : `docker compose exec backend pytest` (152 tests, sur une base PostgreSQL
 | Backend | Python, FastAPI, Pydantic, SQLAlchemy, Alembic |
 | Base de données | PostgreSQL |
 | Cache / files | Redis |
-| Infrastructure | Docker, Docker Compose |
+| Infrastructure | Docker, Docker Compose, Caddy (HTTPS), age + rclone (sauvegardes), GitHub Actions |
 
 ## Par où commencer
 
@@ -58,19 +60,24 @@ Tests : `docker compose exec backend pytest` (152 tests, sur une base PostgreSQL
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Services, organisation du code, modules, événements, conventions d'API |
 | [DATABASE.md](docs/DATABASE.md) | Modèle de données : 31 tables, règles protégées par la base, script de vérification |
-| [SECURITY_GUIDE.md](docs/SECURITY_GUIDE.md) | Connexion, rôles, protections en place (commande et panier compris), liste avant la mise en production |
+| [SECURITY_GUIDE.md](docs/SECURITY_GUIDE.md) | Connexion, rôles, protections en place (production comprise), liste de contrôle de mise en ligne |
 | [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Analyse des palettes, couleurs, typographie, composants shadcn/ui adaptés |
 | [DECISIONS.md](docs/DECISIONS.md) | Les choix importants et leurs raisons |
 | [EM2D_ACADEMY.md](docs/EM2D_ACADEMY.md) | Leçons pédagogiques, étape par étape |
 | [ROADMAP_PYTHON.md](docs/ROADMAP_PYTHON.md) | Apprentissage du langage Python |
 | [PREREQUIS_INSTALLATION.md](docs/PREREQUIS_INSTALLATION.md) | Installation du poste de travail |
+| [DEPLOIEMENT.md](docs/DEPLOIEMENT.md) | Mise en production pas à pas : serveur, DNS, HTTPS, sauvegardes, restauration, mises à jour |
 
 ## Organisation du dépôt
 
 ```
 em2d_innovation/
-├── docker-compose.yml   # les 4 services : frontend, backend, db, redis
-├── .env.example         # modèle de configuration
+├── docker-compose.yml       # développement : frontend, backend, db, redis
+├── docker-compose.prod.yml  # production : + caddy, sauvegarde (D-027)
+├── .env.example             # modèle de configuration (développement et production)
+├── caddy/                   # Caddyfile : HTTPS, en-têtes de sécurité, photos
+├── sauvegarde/              # image et scripts de sauvegarde / restauration
+├── .github/workflows/       # intégration continue
 ├── backend/             # API FastAPI (monolithe modulaire)
 ├── frontend/            # site Next.js
 ├── docs/                # documentation et leçons
@@ -93,7 +100,7 @@ La boutique passe en premier, pour avoir des ventes réelles le plus tôt possib
 | 3 ✓ | Paiements saisis (espèces, Wave, Orange Money, virement, chèque), **factures PDF émises à la livraison**, avoirs (D-015, D-021). Paiement en ligne Wave / Orange Money : dès l'ouverture des comptes marchands | Boutique opérationnelle, factures conformes (dès l'obtention du NINEA et du RCCM) |
 | 4 ✓ | ERP achats et stock : fournisseurs et prix d'achat, bons de commande, réception partielle ou totale, mouvements, alertes, inventaire initial, ventes saisies en interne, stock bloquant en boutique (D-022) | Gestion quotidienne du stock |
 | 5 ✓ | ERP gestion : devis transformables en commande, dépenses avec pièce justificative, revenus divers, KPI (CA, marge, résultat, rotation, créances), rapports PDF et Excel (D-025) | Pilotage de l'activité |
-| 6 | Mise en production : nom de domaine, HTTPS, sauvegardes testées | **V1 en ligne** |
+| 6 ✓ | Mise en production : HTTPS (Caddy), images de production, réseau interne, sauvegardes chiffrées et restauration testée, intégration continue, guide de déploiement (D-027) | **V1 prête à mettre en ligne** (serveur et domaine à louer) |
 
 ### V2 et suite
 

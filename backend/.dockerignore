@@ -3,3 +3,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 *.pyc
+# Les fichiers envoyés en développement ne doivent jamais partir dans une image
+media/
+pieces/
+tests/
+.env

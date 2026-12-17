@@ -15,6 +15,7 @@ out/
 .env
 .env.*
 !.env.example
+!.env.sauvegarde.example
 
 # Éditeurs / OS
 .vscode/*
@@ -32,3 +33,8 @@ rapport_*.xlsx
 backend/media/
 # Pièces justificatives des dépenses : privées, jamais dans Git (étape 5)
 backend/pieces/
+
+# Production (étape 6) : archives de sauvegarde et clés age, jamais dans Git
+sauvegardes/
+*.age
+cle-em2d*.txt

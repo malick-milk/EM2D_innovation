@@ -1,0 +1,48 @@
+# Caddy : reverse proxy de production (D-027).
+# Il obtient et renouvelle tout seul le certificat HTTPS (Let's Encrypt) du domaine,
+# redirige HTTP vers HTTPS, sert les photos et transmet le reste à Next.js.
+# DOMAINE et EMAIL_ACME viennent de .env (docker-compose.prod.yml).
+{
+	email {$EMAIL_ACME}
+}
+
+{$DOMAINE} {
+	# Compression : pages plus légères sur une connexion mobile lente
+	encode zstd gzip
+
+	header {
+		# Le navigateur ne tentera plus jamais le site en HTTP pendant un an
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Pas de devinette du type de fichier (une « image » qui serait du HTML)
+		X-Content-Type-Options "nosniff"
+		# Le site ne peut pas être affiché dans un cadre d'un autre site (clickjacking)
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# On ne dit pas quel serveur on utilise
+		-Server
+	}
+
+	# Photos produits : fichiers publics, servis directement depuis le volume (lecture seule).
+	# Les pièces justificatives ne sont PAS dans ce volume : elles ne passent que par l'API.
+	handle_path /media/* {
+		root * /srv/media
+		header Cache-Control "public, max-age=604800"
+		file_server
+	}
+
+	# Tout le reste va à Next.js. L'API n'est pas publiée : Next.js l'appelle en interne.
+	handle {
+		reverse_proxy frontend:3000
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
+
+# www.domaine renvoie vers le domaine principal (un seul site, une seule adresse)
+www.{$DOMAINE} {
+	redir https://{$DOMAINE}{uri} permanent
+}
