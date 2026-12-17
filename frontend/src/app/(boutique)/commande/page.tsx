@@ -32,7 +32,7 @@ async function Commande() {
     return (
       <p className="mt-6 rounded-xl bg-white p-6">
         La commande en ligne est momentanément indisponible.{" "}
-        <Link href="/contact?sujet=commande" className="font-semibold text-bleu underline underline-offset-4">
+        <Link href="/contact?sujet=commande" className="font-semibold text-orange-700 underline underline-offset-4">
           Contactez-nous
         </Link>{" "}
         : nous prenons votre commande directement.
@@ -53,9 +53,9 @@ async function Commande() {
     <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_340px]">
       <div>
         {!client && (
-          <p className="mb-6 rounded-xl bg-ciel-100 p-4">
+          <p className="mb-6 rounded-xl bg-orange-100 p-4">
             Pas besoin de compte pour commander.{" "}
-            <Link href="/connexion?suite=/commande" className="font-semibold text-bleu underline underline-offset-4">
+            <Link href="/connexion?suite=/commande" className="font-semibold text-orange-700 underline underline-offset-4">
               Se connecter
             </Link>{" "}
             pour retrouver vos commandes dans votre espace.
@@ -85,7 +85,7 @@ async function Commande() {
             <span className="tabular-nums">{formatPrix(calcul.sous_total_ttc)}</span>
           </p>
           <p className="text-sm text-ink-muted">+ livraison selon la zone choisie.</p>
-          <Link href="/panier" className="block text-sm font-semibold text-bleu underline underline-offset-4">
+          <Link href="/panier" className="block text-sm font-semibold text-orange-700 underline underline-offset-4">
             Modifier le panier
           </Link>
         </CardContent>

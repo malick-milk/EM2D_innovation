@@ -59,7 +59,7 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/commandes">, "sear
             aria-current={f === statut ? "page" : undefined}
             className={cn(
               "flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold",
-              f === statut ? "border-bleu bg-bleu text-white" : "border-border bg-white hover:bg-ciel-100",
+              f === statut ? "border-orange-700 bg-orange-700 text-white" : "border-border bg-white hover:bg-orange-100",
             )}
           >
             {f ? LIBELLES_STATUT[f] : "Toutes"}
@@ -92,7 +92,7 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/commandes">, "sear
             {resultats.elements.map((c) => (
               <TableRow key={c.id}>
                 <TableCell>
-                  <Link href={`/admin/commandes/${c.id}`} className="font-mono font-semibold text-bleu underline-offset-4 hover:underline">
+                  <Link href={`/admin/commandes/${c.id}`} className="font-mono font-semibold text-orange-700 underline-offset-4 hover:underline">
                     {c.numero}
                   </Link>
                 </TableCell>

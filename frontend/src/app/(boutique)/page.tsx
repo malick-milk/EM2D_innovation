@@ -25,14 +25,14 @@ const REASSURANCE = [
 export default function Accueil() {
   return (
     <>
-      <section className="bg-surface">
+      <section className="bg-creme">
         <div className="mx-auto grid max-w-[1200px] gap-4 px-4 py-6 sm:px-6 lg:grid-cols-3">
           <BannierePrincipale />
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
             <TuilePromo
               href="/boutique?categorie=reseaux"
-              fond="bg-lavande"
-              accent="text-lavande-700"
+              fond="bg-orange-100"
+              accent="text-orange-700"
               surtitre="Réseaux"
               titre="Équipez votre bureau en Wi-Fi"
               rayon="reseaux"
@@ -53,7 +53,7 @@ export default function Accueil() {
         <ul className="mx-auto grid max-w-[1200px] grid-cols-2 gap-4 px-4 py-5 sm:px-6 lg:grid-cols-4">
           {REASSURANCE.map(({ icone: Icone, titre, texte }) => (
             <li key={titre} className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ciel-100 text-bleu">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-orange-100 text-orange-700">
                 <Icone aria-hidden className="size-5" />
               </span>
               <span>
@@ -82,8 +82,8 @@ export default function Accueil() {
       </section>
 
       <section className="mx-auto w-full max-w-[1200px] px-4 pb-16 sm:px-6">
-        <div className="flex flex-col items-start gap-6 rounded-2xl bg-navy p-8 text-white sm:flex-row sm:items-center">
-          <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-navy-800 text-ciel-clair">
+        <div className="flex flex-col items-start gap-6 rounded-2xl bg-brun p-8 text-white sm:flex-row sm:items-center">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-brun-800 text-orange-clair">
             <Building2 aria-hidden className="size-7" />
           </span>
           <div className="flex-1">
@@ -104,13 +104,13 @@ export default function Accueil() {
 function BannierePrincipale() {
   const Icone = RAYONS.informatique.icone;
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-navy p-8 text-white sm:p-10 lg:col-span-2">
+    <div className="relative overflow-hidden rounded-2xl bg-brun p-8 text-white sm:p-10 lg:col-span-2">
       {/* Décor : cercles et grande icône en filigrane, masqués aux lecteurs d'écran */}
-      <div aria-hidden className="absolute -top-16 -right-16 size-72 rounded-full bg-navy-800" />
-      <div aria-hidden className="absolute -right-6 bottom-[-4rem] size-56 rounded-full border-[24px] border-bleu/40" />
-      <Icone aria-hidden strokeWidth={1} className="absolute right-8 bottom-8 hidden size-44 text-ciel-clair/80 sm:block" />
+      <div aria-hidden className="absolute -top-16 -right-16 size-72 rounded-full bg-brun-800" />
+      <div aria-hidden className="absolute -right-6 bottom-[-4rem] size-56 rounded-full border-[24px] border-orange-700/40" />
+      <Icone aria-hidden strokeWidth={1} className="absolute right-8 bottom-8 hidden size-44 text-orange-clair/80 sm:block" />
       <div className="relative max-w-md">
-        <p className="inline-flex rounded-full bg-sand px-3 py-1 text-xs font-semibold tracking-wide text-navy uppercase">
+        <p className="inline-flex rounded-full bg-sable px-3 py-1 text-xs font-semibold tracking-wide text-brun uppercase">
           Boutique en ligne · Sénégal
         </p>
         <h1 className="mt-4 text-3xl leading-tight font-bold sm:text-4xl">
@@ -125,7 +125,7 @@ function BannierePrincipale() {
           </Link>
           <Link
             href="/contact"
-            className="inline-flex min-h-11 items-center rounded-full bg-white px-6 font-semibold text-navy hover:bg-ciel-100"
+            className="inline-flex min-h-11 items-center rounded-full bg-white px-6 font-semibold text-brun hover:bg-orange-100"
           >
             Demander un conseil
           </Link>
@@ -154,7 +154,7 @@ function TuilePromo({
   return (
     <Link
       href={href}
-      className={`group relative flex min-h-40 flex-col justify-between overflow-hidden rounded-2xl p-6 transition-shadow hover:shadow-[0_4px_16px_rgba(11,31,58,0.12)] ${fond}`}
+      className={`group relative flex min-h-40 flex-col justify-between overflow-hidden rounded-2xl p-6 transition-shadow hover:shadow-[0_4px_16px_rgba(43,30,23,0.12)] ${fond}`}
     >
       <Icone aria-hidden strokeWidth={1.25} className={`absolute -right-3 -bottom-3 size-28 opacity-30 ${accent}`} />
       <span className="relative">
@@ -184,7 +184,7 @@ async function Rayons() {
                 <Icone aria-hidden className="size-6" />
               </span>
               <span>
-                <span className="block font-semibold group-hover:text-bleu group-hover:underline">{r.nom}</span>
+                <span className="block font-semibold group-hover:text-orange-700 group-hover:underline">{r.nom}</span>
                 <span className="block text-sm text-ink-muted">{accroche}</span>
               </span>
             </Link>
@@ -194,7 +194,7 @@ async function Rayons() {
                   <li key={s.id}>
                     <Link
                       href={`/boutique?categorie=${s.slug}`}
-                      className="inline-flex min-h-9 items-center rounded-full bg-surface px-3 text-sm hover:bg-ciel-100 hover:text-bleu"
+                      className="inline-flex min-h-9 items-center rounded-full bg-creme px-3 text-sm hover:bg-orange-100 hover:text-orange-700"
                     >
                       {s.nom}
                     </Link>

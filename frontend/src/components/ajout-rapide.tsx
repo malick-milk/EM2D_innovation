@@ -18,7 +18,7 @@ export function AjoutRapide({ produitId, nom }: { produitId: number; nom: string
         type="submit"
         disabled={enCours}
         aria-label={`Ajouter ${nom} au panier`}
-        className="flex size-11 items-center justify-center rounded-full bg-bleu text-white transition-colors hover:bg-bleu-700 disabled:opacity-60"
+        className="flex size-11 items-center justify-center rounded-full bg-orange-700 text-white transition-colors hover:bg-orange-800 disabled:opacity-60"
       >
         {ajoute ? <Check aria-hidden className="size-5" /> : <ShoppingCart aria-hidden className="size-5" />}
       </button>

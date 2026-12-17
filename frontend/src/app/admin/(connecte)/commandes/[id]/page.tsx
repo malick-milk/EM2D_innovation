@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Commande" };
 export default function PageCommande({ params }: PageProps<"/admin/commandes/[id]">) {
   return (
     <>
-      <Link href="/admin/commandes" className="text-sm font-semibold text-bleu underline underline-offset-4">
+      <Link href="/admin/commandes" className="text-sm font-semibold text-orange-700 underline underline-offset-4">
         ← Commandes
       </Link>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
@@ -78,7 +78,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/commandes/[id]">, "para
           <CardContent className="space-y-1">
             <p className="font-semibold">{commande.nom_livraison}</p>
             <p>
-              <a href={`tel:${commande.telephone_livraison}`} className="text-bleu underline underline-offset-4">
+              <a href={`tel:${commande.telephone_livraison}`} className="text-orange-700 underline underline-offset-4">
                 {commande.telephone_livraison}
               </a>
             </p>
@@ -87,7 +87,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/commandes/[id]">, "para
               Zone : {commande.zone_livraison ?? "—"}
               {commande.delai_jours !== null && ` · ${commande.delai_jours} j`}
             </p>
-            {commande.notes && <p className="mt-3 rounded-lg bg-surface p-3 text-sm whitespace-pre-line">{commande.notes}</p>}
+            {commande.notes && <p className="mt-3 rounded-lg bg-creme p-3 text-sm whitespace-pre-line">{commande.notes}</p>}
           </CardContent>
         </Card>
         <Card>
@@ -95,7 +95,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/commandes/[id]">, "para
             <CardTitle>Fiche client</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1">
-            <Link href={`/admin/clients/${commande.client_id}`} className="font-semibold text-bleu underline-offset-4 hover:underline">
+            <Link href={`/admin/clients/${commande.client_id}`} className="font-semibold text-orange-700 underline-offset-4 hover:underline">
               {commande.client_nom}
             </Link>
             <p>{commande.client_email ?? "Pas d'e-mail"}</p>
@@ -153,7 +153,7 @@ async function Detail({ params }: Pick<PageProps<"/admin/commandes/[id]">, "para
                       <span className="text-ink-muted"> · {formatJour(d.date_emission)}</span>
                     </span>
                     {/* Route Next.js qui relaie le PDF de l'API avec le jeton de session */}
-                    <a href={`/admin/factures/${d.id}/pdf`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-semibold text-bleu underline underline-offset-4">
+                    <a href={`/admin/factures/${d.id}/pdf`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-semibold text-orange-700 underline underline-offset-4">
                       Ouvrir le PDF
                     </a>
                   </li>

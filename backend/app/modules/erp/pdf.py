@@ -22,13 +22,13 @@ from fpdf.fonts import FontFace
 from app.core.montant_lettres import montant_en_lettres
 from app.modules.erp.models import Facture
 
-# Couleurs de la marque (DESIGN_SYSTEM §1 et §8), en RVB
-NAVY = (11, 31, 58)
-BLEU = (10, 77, 156)
-TERRACOTTA = (181, 64, 29)
-GRIS = (91, 107, 128)
-FILET = (226, 232, 240)
-FOND = (244, 245, 247)
+# Couleurs de la marque (D-024, DESIGN_SYSTEM §2), en RVB
+BRUN = (43, 30, 23)  # #2b1e17 : texte et bandeaux
+ORANGE_700 = (185, 59, 21)  # #b93b15 : sous-titre du logo, titre d'un avoir (lisible)
+ORANGE = (228, 87, 46)  # #e4572e : carré du logo (décor)
+GRIS = (107, 90, 78)  # #6b5a4e : texte secondaire
+FILET = (230, 220, 205)  # #e6dccd
+FOND = (251, 246, 238)  # #fbf6ee : crème, une ligne sur deux
 
 REMPLACEMENTS = str.maketrans(
     {
@@ -99,27 +99,27 @@ class _Document(FPDF):
 
 
 def _logo(pdf: FPDF, x: float, y: float) -> None:
-    """Le logo EM²D (D-020) redessiné avec les formes de base du PDF."""
+    """Le logo EM²D (D-020, couleurs D-024) redessiné avec les formes de base du PDF."""
     pdf.set_xy(x, y)
     pdf.set_font("Helvetica", "B", 24)
-    pdf.set_text_color(*NAVY)
+    pdf.set_text_color(*BRUN)
     largeur_em = pdf.get_string_width("EM")
     pdf.cell(largeur_em, 10, "EM")
     cote = 4.4  # 0,42 x la taille du mot (24 pt ~ 10,5 mm de corps)
     carre_x = x + largeur_em + 0.9
-    pdf.set_fill_color(*TERRACOTTA)
+    pdf.set_fill_color(*ORANGE)
     pdf.rect(carre_x, y + 1.3, cote, cote, style="F", round_corners=True, corner_radius=1)
     pdf.set_font("Helvetica", "B", 9)
     pdf.set_text_color(255, 255, 255)
     pdf.set_xy(carre_x, y + 1.3)
     pdf.cell(cote, cote, "2", align="C")
     pdf.set_font("Helvetica", "B", 24)
-    pdf.set_text_color(*NAVY)
+    pdf.set_text_color(*BRUN)
     pdf.set_xy(carre_x + cote + 0.7, y)
     pdf.cell(pdf.get_string_width("D"), 10, "D")
     pdf.set_xy(x, y + 9.5)
     pdf.set_font("Helvetica", "B", 6.5)
-    pdf.set_text_color(*BLEU)
+    pdf.set_text_color(*ORANGE_700)
     pdf.set_char_spacing(2.2)
     pdf.cell(40, 3, "INNOVATION")
     pdf.set_char_spacing(0)
@@ -130,7 +130,7 @@ def _bloc(pdf: FPDF, x: float, y: float, titre: str, lignes: list[str]) -> float
     pdf.set_font("Helvetica", "B", 8)
     pdf.set_text_color(*GRIS)
     pdf.cell(85, 5, _t(titre.upper()), new_x=XPos.LEFT, new_y=YPos.NEXT)
-    pdf.set_text_color(*NAVY)
+    pdf.set_text_color(*BRUN)
     for i, ligne in enumerate(texte for texte in lignes if texte):
         pdf.set_font("Helvetica", "B" if i == 0 else "", 10 if i == 0 else 9)
         pdf.set_x(x)
@@ -147,10 +147,10 @@ def generer(facture: Facture) -> bytes:
     _logo(pdf, 15, 15)
     pdf.set_xy(110, 14)
     pdf.set_font("Helvetica", "B", 20)
-    pdf.set_text_color(*(TERRACOTTA if facture.type_facture == "avoir" else NAVY))
+    pdf.set_text_color(*(ORANGE_700 if facture.type_facture == "avoir" else BRUN))
     pdf.cell(85, 9, pdf.titre().upper(), align="R", new_x=XPos.LEFT, new_y=YPos.NEXT)
     pdf.set_font("Helvetica", size=9.5)
-    pdf.set_text_color(*NAVY)
+    pdf.set_text_color(*BRUN)
     infos = [
         f"N° {facture.numero}",
         f"Date : {facture.date_emission:%d/%m/%Y}",
@@ -198,8 +198,8 @@ def generer(facture: Facture) -> bytes:
 
     if facture.type_facture == "avoir":
         origine = facture.facture_origine
-        pdf.set_fill_color(247, 228, 219)  # terracotta-100
-        pdf.set_text_color(*NAVY)
+        pdf.set_fill_color(252, 232, 223)  # orange-100
+        pdf.set_text_color(*BRUN)
         pdf.set_font("Helvetica", size=9.5)
         pdf.multi_cell(
             180,
@@ -218,8 +218,8 @@ def generer(facture: Facture) -> bytes:
     # --- Lignes ---------------------------------------------------------------------
     pdf.set_font("Helvetica", size=9)
     pdf.set_draw_color(*FILET)
-    pdf.set_text_color(*NAVY)
-    # Le remplissage est un état du document : on le fixe ici, sinon le terracotta
+    pdf.set_text_color(*BRUN)
+    # Le remplissage est un état du document : on le fixe ici, sinon l'orange
     # du logo déborderait sur les lignes.
     pdf.set_fill_color(*FOND)
     with pdf.table(
@@ -227,7 +227,7 @@ def generer(facture: Facture) -> bytes:
         cell_fill_mode="ROWS",  # une ligne sur deux en gris clair : lecture plus facile
         col_widths=(88, 14, 30, 14, 34),
         text_align=("LEFT", "RIGHT", "RIGHT", "RIGHT", "RIGHT"),
-        headings_style=FontFace(emphasis="BOLD", color=(255, 255, 255), fill_color=NAVY),
+        headings_style=FontFace(emphasis="BOLD", color=(255, 255, 255), fill_color=BRUN),
         line_height=6.5,
         borders_layout="HORIZONTAL_LINES",
         padding=1.5,
@@ -257,7 +257,7 @@ def generer(facture: Facture) -> bytes:
         pdf.cell(45, 6, libelle)
         pdf.cell(35, 6, fcfa(montant), align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
     pdf.set_x(115)
-    pdf.set_fill_color(*NAVY)
+    pdf.set_fill_color(*BRUN)
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "B", 11)
     pdf.cell(45, 9, "  Total TTC", fill=True)
@@ -273,7 +273,7 @@ def generer(facture: Facture) -> bytes:
 
     # --- Montant en lettres et mentions -----------------------------------------
     pdf.ln(6)
-    pdf.set_text_color(*NAVY)
+    pdf.set_text_color(*BRUN)
     pdf.set_font("Helvetica", size=9.5)
     verbe = (
         "Arrêté le présent avoir"

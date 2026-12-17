@@ -73,7 +73,7 @@ async function Contenu({ searchParams }: Pick<PageProps<"/admin/stock">, "search
               {alertes.map((a) => (
                 <TableRow key={a.id}>
                   <TableCell>
-                    <Link href={`/admin/produits/${a.id}`} className="font-semibold hover:text-bleu">
+                    <Link href={`/admin/produits/${a.id}`} className="font-semibold hover:text-orange-700">
                       {a.nom}
                     </Link>
                     <span className="block font-mono text-sm text-ink-muted">{a.reference}</span>
@@ -91,7 +91,7 @@ async function Contenu({ searchParams }: Pick<PageProps<"/admin/stock">, "search
                   <TableCell className="text-right tabular-nums">{a.en_commande || "—"}</TableCell>
                   <TableCell className="text-right">
                     {peutSaisir && (
-                      <Link href={`/admin/achats/nouveau?produit=${a.id}`} className="font-semibold text-bleu underline underline-offset-4">
+                      <Link href={`/admin/achats/nouveau?produit=${a.id}`} className="font-semibold text-orange-700 underline underline-offset-4">
                         Commander
                       </Link>
                     )}
@@ -170,7 +170,7 @@ async function Contenu({ searchParams }: Pick<PageProps<"/admin/stock">, "search
             {produits.elements.map((p) => (
               <TableRow key={p.id}>
                 <TableCell>
-                  <Link href={`/admin/produits/${p.id}`} className="font-semibold hover:text-bleu">
+                  <Link href={`/admin/produits/${p.id}`} className="font-semibold hover:text-orange-700">
                     {p.nom}
                   </Link>
                   <span className="block font-mono text-sm text-ink-muted">{p.reference}</span>
@@ -198,7 +198,7 @@ function Chiffre({ titre, valeur, alerte = false, lien }: { titre: string; valeu
       <dt className="text-sm text-ink-muted">{titre}</dt>
       <dd className={`mt-2 text-2xl font-bold tabular-nums ${alerte ? "text-danger" : ""}`}>
         {lien ? (
-          <Link href={lien} className="hover:text-bleu hover:underline">
+          <Link href={lien} className="hover:text-orange-700 hover:underline">
             {valeur}
           </Link>
         ) : (

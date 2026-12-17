@@ -31,7 +31,7 @@ export function ChampsFournisseur({ fournisseur }: { fournisseur?: Fournisseur }
       </div>
       {f && (
         <label className="flex min-h-11 items-center gap-3">
-          <input type="checkbox" name="actif" defaultChecked={f.actif} className="size-5 accent-bleu" />
+          <input type="checkbox" name="actif" defaultChecked={f.actif} className="size-5 accent-orange-700" />
           Fournisseur actif (proposé dans les bons de commande)
         </label>
       )}

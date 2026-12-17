@@ -12,36 +12,31 @@
 /*
  * Jetons de design EM2D Innovation : source unique des couleurs du site.
  * Voir docs/DESIGN_SYSTEM.md. Chaque --color-xxx devient une classe Tailwind :
- * --color-navy -> bg-navy, text-navy, border-navy...
+ * --color-brun -> bg-brun, text-brun, border-brun...
  * Règle : aucune couleur en dur dans les composants.
  */
 @theme {
-  /* Marque : structure inspirée de LDLC (en-tête Navy, actions bleues, fond gris clair,
-     cartes pastel) + identité EM2D (tons de terre pour les promotions).
-     Décision D-014, contrastes dans DESIGN_SYSTEM.md §1.6 et §2 */
-  --color-navy: #0b1f3a;
-  --color-navy-800: #13294b;
-  --color-bleu: #0a4d9c;
-  --color-bleu-700: #083d7d;
-  --color-ciel: #0096c8;
-  --color-ciel-700: #00729a;
-  --color-ciel-100: #dff1f7;
-  /* Sous-titre du logo sur fond Navy (D-020) */
-  --color-ciel-clair: #5cc8ec;
-  --color-lavande: #ece8f6;
-  /* Accent du rayon Réseaux, sur fond lavande (contraste 7,25:1) */
-  --color-lavande-700: #4b3f8f;
-  /* Fond du rayon Agriculture : vert très pâle, accent `success` (contraste 4,56:1) */
-  --color-vert-100: #e3f1e8;
-  --color-surface: #f4f5f7;
-  --color-cream: #fbf6ee;
-  --color-sand: #e8d8c3;
-  --color-terracotta: #b5401d;
-  --color-terracotta-700: #9a3517;
-  --color-terracotta-100: #f7e4db;
+  /* Marque : palette chaude du fondateur (D-024), structure de grand site marchand
+     conservée (D-023). Les 4 couleurs de base, puis les nuances calculées pour que
+     chaque texte atteigne 4,5:1 (contrastes dans DESIGN_SYSTEM.md §2). */
+  --color-brun: #2b1e17; /* texte, en-tête, pied de page (15:1 sur crème) */
+  --color-orange: #e4572e; /* accent DÉCORATIF : icônes, formes, carré du logo. Jamais en petit texte (3,4:1) */
+  --color-sable: #e8d8c3; /* surfaces secondaires, pastilles */
+  --color-creme: #fbf6ee; /* fond des pages */
 
-  /* Neutres et sémantiques (contrastes vérifiés, voir DESIGN_SYSTEM.md §2.2) */
-  --color-ink-muted: #5b6b80;
+  /* Nuances dérivées */
+  --color-brun-800: #3d2c22; /* survol et bandeau sur fond brun */
+  --color-orange-700: #b93b15; /* boutons et liens : 5,3:1 sur crème, 5,7:1 avec texte blanc */
+  --color-orange-800: #9e3212; /* survol des boutons */
+  --color-orange-clair: #f28a63; /* accent SUR fond brun : 6,6:1 */
+  --color-orange-100: #fce8df; /* fond léger (orange-700 dessus : 4,8:1) */
+  --color-sable-100: #f3eadb; /* fond de pastille, plus doux que le sable */
+  /* Fond du rayon Agriculture : vert très pâle, accent `success` (4,54:1) */
+  --color-vert-100: #e6f0e4;
+
+  /* Neutres et sémantiques */
+  --color-ink-muted: #6b5a4e; /* texte secondaire : 6,1:1 sur crème, 4,7:1 sur sable */
+  --color-trait: #9a8472; /* bordure des champs : 3,6:1 sur blanc (WCAG 1.4.11) */
   --color-success: #1f7a4d;
   --color-warning: #b45309;
   --color-danger: #b91c1c;
@@ -59,39 +54,39 @@
  * changer la marque = changer ces lignes, sans toucher aux composants.
  */
 :root {
-  --background: var(--color-surface);
-  --foreground: var(--color-navy);
+  --background: var(--color-creme);
+  --foreground: var(--color-brun);
   --card: #ffffff;
-  --card-foreground: var(--color-navy);
+  --card-foreground: var(--color-brun);
   --popover: #ffffff;
-  --popover-foreground: var(--color-navy);
-  --primary: var(--color-bleu);
+  --popover-foreground: var(--color-brun);
+  --primary: var(--color-orange-700);
   --primary-foreground: #ffffff;
-  --secondary: var(--color-ciel-100);
-  --secondary-foreground: var(--color-navy);
-  --muted: var(--color-surface);
+  --secondary: var(--color-sable-100);
+  --secondary-foreground: var(--color-brun);
+  --muted: var(--color-sable-100);
   --muted-foreground: var(--color-ink-muted);
-  --accent: var(--color-ciel-100);
-  --accent-foreground: var(--color-navy);
+  --accent: var(--color-orange-100);
+  --accent-foreground: var(--color-brun);
   --destructive: var(--color-danger);
-  --border: #e2e8f0;
-  --input: #cbd5e1;
-  --ring: var(--color-bleu);
-  /* Graphiques des tableaux de bord ERP (étape 6) */
-  --chart-1: var(--color-bleu);
-  --chart-2: var(--color-ciel);
-  --chart-3: var(--color-terracotta);
+  --border: #e6dccd;
+  --input: var(--color-trait);
+  --ring: var(--color-orange-700);
+  /* Graphiques des tableaux de bord ERP (étape 5) */
+  --chart-1: var(--color-orange-700);
+  --chart-2: var(--color-brun);
+  --chart-3: var(--color-sable);
   --chart-4: var(--color-success);
   --chart-5: var(--color-warning);
   --radius: 0.5rem;
   --sidebar: #ffffff;
-  --sidebar-foreground: var(--color-navy);
-  --sidebar-primary: var(--color-bleu);
+  --sidebar-foreground: var(--color-brun);
+  --sidebar-primary: var(--color-orange-700);
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: var(--color-ciel-100);
-  --sidebar-accent-foreground: var(--color-navy);
-  --sidebar-border: #e2e8f0;
-  --sidebar-ring: var(--color-bleu);
+  --sidebar-accent: var(--color-orange-100);
+  --sidebar-accent-foreground: var(--color-brun);
+  --sidebar-border: #e6dccd;
+  --sidebar-ring: var(--color-orange-700);
 }
 
 /* « inline » : la classe utilise var(--primary) directement, donc suit :root */

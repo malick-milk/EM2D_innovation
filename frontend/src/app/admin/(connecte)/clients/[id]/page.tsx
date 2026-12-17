@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Fiche client" };
 export default function FicheClient({ params }: PageProps<"/admin/clients/[id]">) {
   return (
     <>
-      <Link href="/admin/clients" className="text-sm font-semibold text-bleu underline underline-offset-4">
+      <Link href="/admin/clients" className="text-sm font-semibold text-orange-700 underline underline-offset-4">
         ← Clients
       </Link>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
@@ -100,7 +100,7 @@ async function Fiche({ params }: Pick<PageProps<"/admin/clients/[id]">, "params"
                 {commandes.elements.map((c) => (
                   <TableRow key={c.id}>
                     <TableCell>
-                      <Link href={`/admin/commandes/${c.id}`} className="font-mono font-semibold text-bleu underline-offset-4 hover:underline">
+                      <Link href={`/admin/commandes/${c.id}`} className="font-mono font-semibold text-orange-700 underline-offset-4 hover:underline">
                         {c.numero}
                       </Link>
                     </TableCell>

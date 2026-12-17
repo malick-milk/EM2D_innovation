@@ -58,7 +58,7 @@ async function Compte({ searchParams }: Pick<PageProps<"/compte">, "searchParams
             <li key={c.id}>
               <Link
                 href={`/compte/commandes/${c.numero}`}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 hover:ring-2 hover:ring-bleu"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 hover:ring-2 hover:ring-orange-700"
               >
                 <span>
                   <span className="font-semibold">{c.numero}</span>

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 /**
  * Logo EM²D Innovation (piste 2 « l'exposant », décision D-020, DESIGN_SYSTEM §8).
  *
- * Construction : « EM » + un carré terracotta portant un « 2 » blanc + « D », en
+ * Construction : « EM » + un carré orange portant un « 2 » blanc + « D », en
  * Space Grotesk 700. Le carré est calé en haut, comme un exposant : EM²D se lit
  * « EM au carré, D » et évoque la croissance.
  *
@@ -31,11 +31,11 @@ export function Logo({ variante = "clair", sousTitre = "Innovation", className }
     >
       <span
         aria-hidden
-        className={cn("flex items-start font-marque font-bold tracking-[-0.03em]", sombre ? "text-white" : "text-navy")}
+        className={cn("flex items-start font-marque font-bold tracking-[-0.03em]", sombre ? "text-white" : "text-brun")}
       >
         <span>EM</span>
         {/* Le carré : 0,42 em de côté. Son texte fait 0,3 em, donc le côté vaut 1,4 de SON em. */}
-        <span className="mx-[0.13em] mt-[0.09em] flex size-[1.4em] items-center justify-center rounded-[0.31em] bg-terracotta text-[0.3em] tracking-normal text-white">
+        <span className="mx-[0.13em] mt-[0.09em] flex size-[1.4em] items-center justify-center rounded-[0.31em] bg-orange text-[0.3em] tracking-normal text-white">
           2
         </span>
         <span>D</span>
@@ -46,7 +46,7 @@ export function Logo({ variante = "clair", sousTitre = "Innovation", className }
           // max() : en petite taille, le sous-titre ne descend jamais sous 10 px (lisibilité)
           className={cn(
             "text-[max(0.22em,10px)] font-semibold tracking-[0.42em] uppercase",
-            sombre ? "text-ciel-clair" : "text-bleu",
+            sombre ? "text-orange-clair" : "text-orange-700",
           )}
         >
           {sousTitre}

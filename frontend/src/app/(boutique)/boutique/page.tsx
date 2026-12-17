@@ -56,7 +56,7 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
       <nav aria-label="Rayons" className="-mx-4 overflow-x-auto px-4 lg:hidden">
         <ul className="flex gap-2 whitespace-nowrap">
           <li>
-            <Link href={lien({ categorie: undefined, page: undefined })} className={cn("inline-flex min-h-10 items-center rounded-full border border-border bg-white px-4 text-sm", !categorie && "border-navy bg-navy text-white")}>
+            <Link href={lien({ categorie: undefined, page: undefined })} className={cn("inline-flex min-h-10 items-center rounded-full border border-border bg-white px-4 text-sm", !categorie && "border-brun bg-brun text-white")}>
               Tout
             </Link>
           </li>
@@ -65,7 +65,7 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
               <Link
                 href={lien({ categorie: c.slug, page: undefined })}
                 aria-current={c.slug === categorie ? "page" : undefined}
-                className={cn("inline-flex min-h-10 items-center rounded-full border border-border bg-white px-4 text-sm", c.slug === categorie && "border-navy bg-navy text-white")}
+                className={cn("inline-flex min-h-10 items-center rounded-full border border-border bg-white px-4 text-sm", c.slug === categorie && "border-brun bg-brun text-white")}
               >
                 {c.nom}
               </Link>
@@ -78,7 +78,7 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
         <h2 className="font-semibold">Catégories</h2>
         <ul className="mt-3 space-y-1">
           <li>
-            <Link href={lien({ categorie: undefined, page: undefined })} className={cn("block rounded-lg px-3 py-2 hover:bg-ciel-100", !categorie && "bg-ciel-100 font-semibold text-bleu")}>
+            <Link href={lien({ categorie: undefined, page: undefined })} className={cn("block rounded-lg px-3 py-2 hover:bg-orange-100", !categorie && "bg-orange-100 font-semibold text-orange-700")}>
               Toutes
             </Link>
           </li>
@@ -87,7 +87,7 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
               <Link
                 href={lien({ categorie: r.slug, page: undefined })}
                 aria-current={r.slug === categorie ? "page" : undefined}
-                className={cn("flex items-center gap-2 rounded-lg px-3 py-2 font-medium hover:bg-ciel-100", r.slug === categorie && "bg-ciel-100 font-semibold text-bleu")}
+                className={cn("flex items-center gap-2 rounded-lg px-3 py-2 font-medium hover:bg-orange-100", r.slug === categorie && "bg-orange-100 font-semibold text-orange-700")}
               >
                 <IconeRayon slug={r.slug} />
                 {r.nom}
@@ -100,7 +100,7 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
                       <Link
                         href={lien({ categorie: c.slug, page: undefined })}
                         aria-current={c.slug === categorie ? "page" : undefined}
-                        className={cn("block rounded-lg px-3 py-1 text-sm hover:bg-ciel-100", c.slug === categorie && "bg-ciel-100 font-semibold text-bleu")}
+                        className={cn("block rounded-lg px-3 py-1 text-sm hover:bg-orange-100", c.slug === categorie && "bg-orange-100 font-semibold text-orange-700")}
                       >
                         {c.nom}
                       </Link>
@@ -123,7 +123,7 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
           <div className="mt-8 rounded-2xl border border-border bg-white p-8">
             <p className="font-semibold">Aucun produit ne correspond.</p>
             <p className="mt-2 text-ink-muted">
-              Essayez un autre mot, ou <Link href="/contact" className="text-bleu underline">demandez-nous</Link> : nous pouvons commander le matériel.
+              Essayez un autre mot, ou <Link href="/contact" className="text-orange-700 underline">demandez-nous</Link> : nous pouvons commander le matériel.
             </p>
           </div>
         ) : (

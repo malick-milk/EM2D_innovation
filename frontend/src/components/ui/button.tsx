@@ -8,9 +8,9 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-bleu-700",
-        // EM2D : promotions et appel « Commander » (terracotta, DESIGN_SYSTEM §1.6)
-        promo: "bg-terracotta text-white hover:bg-terracotta-700",
+        default: "bg-primary text-primary-foreground hover:bg-orange-800",
+        // EM2D : appel « Commander » (orange-700, texte blanc 5,68:1, DESIGN_SYSTEM §2.4)
+        promo: "bg-orange-700 text-white hover:bg-orange-800",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:

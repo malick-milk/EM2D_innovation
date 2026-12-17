@@ -10,7 +10,7 @@ export default async function NouveauProduit() {
   const categories = await lireCategories();
   return (
     <>
-      <Link href="/admin/produits" className="text-sm text-bleu underline">
+      <Link href="/admin/produits" className="text-sm text-orange-700 underline">
         ← Produits
       </Link>
       <h1 className="mt-2 text-2xl font-bold">Nouveau produit</h1>
