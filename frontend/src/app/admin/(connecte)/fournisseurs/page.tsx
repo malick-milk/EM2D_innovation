@@ -44,7 +44,7 @@ async function Contenu() {
               {fournisseurs.map((f) => (
                 <TableRow key={f.id}>
                   <TableCell>
-                    <Link href={`/admin/fournisseurs/${f.id}`} className="font-semibold hover:text-bleu">
+                    <Link href={`/admin/fournisseurs/${f.id}`} className="font-semibold hover:text-orange-700">
                       {f.nom}
                     </Link>
                     {!f.actif && (

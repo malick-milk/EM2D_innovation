@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Saisir une vente" };
 export default function NouvelleVente() {
   return (
     <>
-      <Link href="/admin/commandes" className="text-sm text-bleu underline">
+      <Link href="/admin/commandes" className="text-sm text-orange-700 underline">
         ← Commandes
       </Link>
       <h1 className="mt-2 text-2xl font-bold">Saisir une vente</h1>
@@ -70,7 +70,7 @@ async function Formulaire() {
             <ChampTexte nom="ville" libelle="Ville" />
           </div>
           <label className="flex min-h-11 items-start gap-3">
-            <input type="checkbox" name="remise_immediate" defaultChecked className="mt-1 size-5 accent-bleu" />
+            <input type="checkbox" name="remise_immediate" defaultChecked className="mt-1 size-5 accent-orange-700" />
             <span>
               Vente au comptoir : le client repart avec ses articles.
               <span className="block text-sm text-ink-muted">

@@ -29,7 +29,7 @@ export function AjouterAuPanier({ produitId, max = 99 }: { produitId: number; ma
         {etat.succes && (
           <p className="flex flex-wrap items-center gap-x-3 font-semibold text-success">
             ✓ {etat.succes}
-            <Link href="/panier" className="text-bleu underline underline-offset-4">
+            <Link href="/panier" className="text-orange-700 underline underline-offset-4">
               Voir le panier
             </Link>
           </p>

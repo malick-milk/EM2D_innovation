@@ -58,7 +58,7 @@ export function FormulaireCommande({
                   value={type}
                   defaultChecked={type === "particulier"}
                   onChange={() => setEntreprise(type === "entreprise")}
-                  className="size-5 accent-bleu"
+                  className="size-5 accent-orange-700"
                 />
                 {type === "particulier" ? "Particulier" : "Entreprise"}
               </label>
@@ -141,7 +141,7 @@ export function FormulaireCommande({
             {options.map(({ zone, frais, total }) => (
               <label
                 key={zone.id}
-                className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border p-3 has-checked:border-bleu has-checked:bg-ciel-100"
+                className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border p-3 has-checked:border-orange-700 has-checked:bg-orange-100"
               >
                 <input
                   type="radio"
@@ -149,7 +149,7 @@ export function FormulaireCommande({
                   value={zone.id}
                   checked={zoneChoisie === zone.id}
                   onChange={() => setZoneChoisie(zone.id)}
-                  className="size-5 accent-bleu"
+                  className="size-5 accent-orange-700"
                 />
                 <span className="min-w-40 flex-1">
                   <span className="font-semibold">{zone.nom}</span>
@@ -191,7 +191,7 @@ export function FormulaireCommande({
           <input
             type="checkbox"
             name="consentement_marketing"
-            className="mt-0.5 size-5 shrink-0 accent-bleu"
+            className="mt-0.5 size-5 shrink-0 accent-orange-700"
           />
           <span className="text-sm">
             J&apos;accepte de recevoir les offres d&apos;EM2D Innovation

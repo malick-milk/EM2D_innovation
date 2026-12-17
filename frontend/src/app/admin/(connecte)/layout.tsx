@@ -25,7 +25,7 @@ const LIENS = [
 export default function GabaritAdmin({ children }: LayoutProps<"/admin">) {
   return (
     <div className="flex flex-1 flex-col lg:flex-row">
-      <aside className="bg-navy text-white lg:w-60 lg:shrink-0">
+      <aside className="bg-brun text-white lg:w-60 lg:shrink-0">
         <div className="px-5 py-5">
           <Link href="/admin" title="Tableau de bord" className="inline-flex min-h-11 items-center text-[1.75rem]">
             <Logo variante="sombre" sousTitre="Back-office" />
@@ -35,13 +35,13 @@ export default function GabaritAdmin({ children }: LayoutProps<"/admin">) {
           <ul className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col">
             {LIENS.map((l) => (
               <li key={l.href}>
-                <Link href={l.href} className="block rounded-lg px-3 py-2 whitespace-nowrap hover:bg-navy-800">
+                <Link href={l.href} className="block rounded-lg px-3 py-2 whitespace-nowrap hover:bg-brun-800">
                   {l.libelle}
                 </Link>
               </li>
             ))}
             <li>
-              <Link href="/" className="block rounded-lg px-3 py-2 whitespace-nowrap text-white/70 hover:bg-navy-800">
+              <Link href="/" className="block rounded-lg px-3 py-2 whitespace-nowrap text-white/70 hover:bg-brun-800">
                 Voir le site ↗
               </Link>
             </li>
@@ -55,12 +55,12 @@ export default function GabaritAdmin({ children }: LayoutProps<"/admin">) {
             <Utilisateur />
           </Suspense>
           <form action={seDeconnecter}>
-            <button type="submit" className="text-sm font-semibold text-bleu underline underline-offset-4">
+            <button type="submit" className="text-sm font-semibold text-orange-700 underline underline-offset-4">
               Se déconnecter
             </button>
           </form>
         </header>
-        <main className="flex-1 bg-surface px-6 py-8">{children}</main>
+        <main className="flex-1 bg-creme px-6 py-8">{children}</main>
       </div>
     </div>
   );

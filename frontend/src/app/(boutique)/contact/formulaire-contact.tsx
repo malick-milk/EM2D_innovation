@@ -43,7 +43,7 @@ export function FormulaireContact({ produit }: { produit?: string }) {
       </div>
       <div>
         <label className="flex items-start gap-3">
-          <input type="checkbox" name="consentement" className="mt-1 size-5 accent-bleu" aria-describedby={erreurs.consentement ? "consentement-erreur" : undefined} />
+          <input type="checkbox" name="consentement" className="mt-1 size-5 accent-orange-700" aria-describedby={erreurs.consentement ? "consentement-erreur" : undefined} />
           <span>J&apos;accepte qu&apos;EM2D Innovation utilise ces informations pour me répondre.</span>
         </label>
         {erreurs.consentement && (

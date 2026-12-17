@@ -62,7 +62,7 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/achats">, "searchP
             aria-current={f === filtre ? "page" : undefined}
             className={cn(
               "flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold",
-              f === filtre ? "border-bleu bg-bleu text-white" : "border-border bg-white hover:bg-ciel-100",
+              f === filtre ? "border-orange-700 bg-orange-700 text-white" : "border-border bg-white hover:bg-orange-100",
             )}
           >
             {LIBELLES_FILTRE[f]}
@@ -92,7 +92,7 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/achats">, "searchP
             {bons.elements.map((b) => (
               <TableRow key={b.id}>
                 <TableCell>
-                  <Link href={`/admin/achats/${b.id}`} className="font-mono font-semibold hover:text-bleu">
+                  <Link href={`/admin/achats/${b.id}`} className="font-mono font-semibold hover:text-orange-700">
                     {b.numero}
                   </Link>
                 </TableCell>

@@ -2,9 +2,7 @@
 
 Ce document répond au livrable de la section 8 du cahier des charges : **analyse comparative des trois palettes, recommandation**, puis les règles visuelles (couleurs, typographie, espacements, composants) que tout le site et le back-office appliquent.
 
-**Décision actuelle : structure inspirée de LDLC, identité EM2D** (D-014, qui remplace D-011). L'en-tête est Navy, les actions sont bleues, le fond de page est gris clair avec des cartes blanches, et les catégories sont sur des fonds pastel : c'est l'organisation d'un grand site de matériel informatique (§1.6). Les tons de terre du fondateur (sable, terracotta) signent les promotions : ils gardent l'ancrage sénégalais et évitent de copier LDLC. Voir [DECISIONS.md](DECISIONS.md).
-
-![Palette retenue](assets/palette_retenue.png)
+**Décision actuelle : les quatre couleurs du fondateur** (brun, orange, sable, crème, D-024) **sur la structure d'un grand site marchand** (D-023). Le texte et l'en-tête sont bruns, le fond de page crème avec des cartes blanches, les actions orange foncé ; l'orange vif signe le décor et le logo. Voir [DECISIONS.md](DECISIONS.md).
 
 ---
 
@@ -66,147 +64,100 @@ Les ratios ci-dessous ont été **calculés** (formule de luminance relative WCA
 
 On emprunte à la palette 3 le **vert foncé #1F7A4D comme couleur sémantique « succès »** (stock disponible, paiement reçu) : il apporte un rappel discret de l'agriculture là où il a un sens.
 
-### 1.5 Proposition du fondateur et palette retenue
+### 1.5 Historique : de la palette Navy à la palette du fondateur
 
-Le fondateur a proposé une palette chaude : brun `#2B1E17`, orange `#E4572E`, sable `#E8D8C3`, crème `#FBF6EE`.
+1. **D-003** : palette 1 du cahier (Navy, Cream, Coral), non validée.
+2. **D-011** : le fondateur propose une palette chaude (brun `#2B1E17`, orange `#E4572E`, sable `#E8D8C3`, crème `#FBF6EE`). Elle est mélangée au Navy, par crainte qu'une palette tout en tons de terre fasse moins « technologie ».
+3. **D-014** : couleurs adaptées de LDLC (en-tête Navy, actions bleues, fond gris).
+4. **D-024 (actuelle)** : après avoir vu la boutique, le fondateur trouve le contraste Navy/bleu peu à son goût et demande **ses quatre couleurs**. La structure de grand site marchand (D-023) reste ; seules les couleurs changent.
+
+Ce que l'analyse de D-011 avait montré reste vrai, et on en tient compte :
 
 | Combinaison | Ratio | Verdict |
 |---|---|---|
 | Brun sur crème | 15,01 | ✓ excellent |
 | Brun sur sable | 11,56 | ✓ excellent |
-| Texte blanc sur orange `#E4572E` | 3,68 | ✗ |
-| Orange sur crème | 3,42 | ✗ |
+| Texte blanc sur orange `#E4572E` | 3,68 | ✗ pour du texte courant |
+| Orange sur crème | 3,42 | ✗ pour du texte courant |
 | Brun sur orange | 4,38 | ✗ de justesse |
 | Sable sur crème | 1,30 | se distinguent à peine |
 
-**Lecture.** Les fonds et le texte sont excellents ; l'orange, comme le Coral, est trop clair pour porter du texte. Surtout, une palette entièrement terreuse évoque l'artisanat, le café ou la cosmétique plus que la technologie : risqué pour une boutique de routeurs et de SSD dont le cahier demande un style « Stripe, Vercel, Microsoft, Linear ».
+**La solution n'est pas de changer l'orange du fondateur, mais de lui donner une famille.** L'orange `#E4572E` reste la couleur d'accent, là où il n'a pas à porter de texte : icônes, formes de décor, carré du logo. Pour les boutons et les liens, on prend **la même teinte assombrie**, `orange-700` `#B93B15` (texte blanc dessus : 5,68:1). C'est la méthode des grands systèmes de design (Tailwind, Material) : une couleur, plusieurs nuances, chacune avec un rôle.
 
-**Palette retenue : un mélange.**
-- **Navy `#0B1F3A`** reste la couleur principale (texte, en-tête, bouton principal) : le sérieux technologique.
-- **Crème `#FBF6EE`** (fondateur) remplace le Cream de la palette 1 : même contraste (15,35:1 avec le Navy), plus chaleureux.
-- **Sable `#E8D8C3`** (fondateur) pour les touches : bordures de cartes, sections, texte d'accent sur fond Navy. Il évoque la terre et l'agriculture.
-- **Terracotta `#B5401D`** : l'orange du fondateur assombri pour passer le contraste. Texte blanc dessus = 5,65:1 ✓, contre 3,68:1 pour l'orange d'origine et 2,78:1 pour le Coral.
+### 1.6 Palette actuelle (D-024)
 
-Le brun `#2B1E17` n'est pas retenu : à côté du Navy, deux couleurs très foncées se font concurrence.
+![Palette EM2D Innovation](assets/palette-chaude/palette.png)
 
-> §1.## 2. Couleurs
+---
+
+## 2. Couleurs
 
 ### 2.1 Couleurs de marque
 
 | Jeton (token) | Valeur | Rôle |
 |---|---|---|
-| `navy` | `#0B1F3A` | Texte principal, titres, en-tête, pied de page |
-| `navy-800` | `#13294B` | Survol sur fond Navy (menus) |
-| `bleu` | `#0A4D9C` | **Action principale** (« Ajouter au panier », « Commander »), liens |
-| `bleu-700` | `#083D7D` | Survol des boutons Bleus (texte blanc : 10,64:1) |
-| `ciel` | `#0096C8` | Bleu « tech » : texte ou icône **sur fond Navy uniquement**, décor (filets, graphiques) |
-| `ciel-700` | `#00729A` | Texte bleu clair sur fond blanc (prix barré, info) |
-| `ciel-100` | `#DFF1F7` | Fond pastel : carte catégorie, encadré d'information, survol d'un bouton blanc |
-| `lavande` | `#ECE8F6` | Fond pastel : carte catégorie |
-| `surface` | `#F4F5F7` | **Fond de page** (les cartes blanches ressortent dessus) |
-| `white` | `#FFFFFF` | Cartes, texte sur Navy, Bleu et Terracotta |
-| `cream` | `#FBF6EE` | Fond des photos produits, carte catégorie |
-| `sand` | `#E8D8C3` | **Pastille promotion sur fond Navy** (texte Navy), bordures chaudes |
-| `terracotta` | `#B5401D` | **Promotion** : badge « Promo », « Nouveau », prix promotionnel |
-| `terracotta-700` | `#9A3517` | Survol d'un bouton Terracotta (rare) |
-| `terracotta-100` | `#F7E4DB` | Fond d'un badge Terracotta (texte Terracotta : 4,60:1), carte catégorie |
-
-### 2.2 Couleurs neutres et sémantiques
-
-| Jeton | Valeur | Rôle | Sur blanc | Sur surface |
-|---|---|---|---|---|
-| `ink-muted` | `#5B6B80` | Texte secondaire (catégorie, date, aide) | 5,44 ✓ | 4,99 ✓ |
-| `border` | `#E2E8F0` | Séparateurs neutres | — | — |
-| `success` | `#1F7A4D` | En stock, payé, livré | 5,32 ✓ | 4,87 ✓ |
-| `warning` | `#B45309` | Stock bas, paiement en attente | 5,02 ✓ | 4,60 ✓ |
-| `danger` | `#B91C1C` | Rupture, erreur, annulation | 6,47 ✓ | 5,93 ✓ |
-
-### 2.3 Tableau des combinaisons
-
-Ratios calculés avec la formule WCAG (luminance relative), seuil 4,5:1 pour le texte courant.
-
-| Texte ↓ / Fond → | Blanc | Surface | Crème | Sable | Navy | Bleu | Ciel-100 | Lavande | Terracotta-100 |
-|---|---|---|---|---|---|---|---|---|---|
-| **Navy** | 16,52 ✓ | 15,14 ✓ | 15,35 ✓ | 11,83 ✓ | — | 2,01 ✗ | 14,21 ✓ | 13,72 ✓ | 13,43 ✓ |
-| **Blanc** | — | — | — | — | 16,52 ✓ | 8,22 ✓ | — | — | — |
-| **Bleu** | 8,22 ✓ | 7,54 ✓ | 7,64 ✓ | 5,89 ✓ | 2,01 ✗ | — | 7,07 ✓ | 6,83 ✓ | 6,68 ✓ |
-| **Ciel** | 3,39 ✗ | 3,11 ✗ | 3,15 ✗ | 2,43 ✗ | 4,87 ✓ | ✗ | ✗ | ✗ | ✗ |
-| **Ciel-700** | 5,42 ✓ | 4,97 ✓ | 5,04 ✓ | 3,88 ✗ | 3,05 ✗ | ✗ | 4,66 ✓ | 4,50 ✓ | 4,41 ✗ |
-| **Terracotta** | 5,65 ✓ | 5,18 ✓ | 5,25 ✓ | 4,05 ✗ | 2,92 ✗ | ✗ | 4,86 ✓ | 4,69 ✓ | 4,60 ✓ |
-| **Gris `ink-muted`** | 5,44 ✓ | 4,99 ✓ | 5,06 ✓ | 3,90 ✗ | 3,04 ✗ | ✗ | 4,68 ✓ | 4,52 ✓ | 4,42 ✗ |
-| **Sable** | — | — | — | — | 11,83 ✓ | 5,89 ✓ | — | — | — |
-
-### 2.4 Règles d'usage (obligatoires)
-
-1. **Bouton principal = Bleu, texte blanc**, survol `bleu-700`. Une seule action principale par zone.
-2. **Sur fond Navy** : bouton Bleu, ou bouton **blanc à texte Navy** ; texte d'accent en **Sable** ou **Ciel**. Jamais de texte Bleu ni Terracotta sur Navy (2,01 et 2,92:1).
-3. **Le Ciel `#0096C8` ne porte jamais de texte blanc** (3,39:1) et ne s'écrit pas sur fond clair : sur blanc, utiliser `ciel-700`.
-4. **Les liens sont Bleus et soulignés.**
-5. **Terracotta = promotion uniquement** (badge « Promo », « Nouveau », prix promotionnel). Ce n'est plus la couleur du bouton principal, et ce n'est **jamais** un état.
-6. **Cartes pastel** (ciel-100, lavande, crème, terracotta-100) : texte **Navy** uniquement ; le gris `ink-muted` y est trop juste.
-7. **Un état n'est jamais signalé par la couleur seule** : toujours un mot (« En stock », « Rupture »). Environ 8 % des hommes ont une forme de daltonisme.
-8. **Erreur = `danger` + icône + texte**, pour la distinguer du Terracotta.
-9. **Sur fond Sable, tout le texte est Navy.**
-
-### 2.5 Répartition : la règle 60 / 30 / 10
-
-| Part de l'écran | Couleurs | Où |
-|---|---|---|
-| ~60 % | Surface, blanc, pastels | Fond de page, cartes, catégories |
-| ~30 % | Navy | Texte, titres, en-tête, pied de page |
-| ~10 % | Bleu (actions), Terracotta et Sable (promotions) | Boutons, liens, badges |
-
-La retenue fait l'effet « premium ». Le caractère vient aussi de **photos produits homogènes** (fond Crème uni, même cadrage) et d'**espaces généreux** (96 px entre sections), pas de couleurs supplémentaires.
-
-![Palette retenue](assets/palette_retenue.png)
-
----
-
-nder un devis »), badge « Nouveau » |
-| `terracotta-700` | `#9A3517` | Survol des boutons Terracotta (texte blanc : 7,25:1) |
-| `terracotta-100` | `#F7E4DB` | Fond léger d'un badge Terracotta (texte Terracotta dessus : 4,60:1) |
+| `brun` | `#2B1E17` | **Texte principal**, titres, en-tête, pied de page, menu du back-office |
+| `brun-800` | `#3D2C22` | Bandeau du haut, survol sur fond brun, décor de la bannière |
+| `orange` | `#E4572E` | **Accent décoratif** : icônes, formes, carré du logo. Jamais en petit texte |
+| `orange-700` | `#B93B15` | **Action principale** (boutons, texte blanc) et **liens** |
+| `orange-800` | `#9E3212` | Survol des boutons ; accent du rayon Bureautique |
+| `orange-clair` | `#F28A63` | Accent **sur fond brun** : icônes du menu, sous-titre du logo, survol des liens du pied |
+| `orange-100` | `#FCE8DF` | Fond léger : rayon Réseaux, pastille d'icône, survol d'un lien de catégorie |
+| `sable` | `#E8D8C3` | Surfaces secondaires : rayon Informatique, badge de la bannière |
+| `sable-100` | `#F3EADB` | Pastilles (sous-catégories), rayon Bureautique, visuel par défaut |
+| `creme` | `#FBF6EE` | **Fond des pages** (les cartes blanches ressortent dessus) |
+| `white` | `#FFFFFF` | Cartes, champs de formulaire, texte sur brun et sur orange-700 |
+| `vert-100` | `#E6F0E4` | Rayon Agriculture (accent `success`) |
 
 ### 2.2 Couleurs neutres et sémantiques
 
 | Jeton | Valeur | Rôle | Sur blanc | Sur crème |
 |---|---|---|---|---|
-| `ink-muted` | `#5B6B80` | Texte secondaire (catégorie, date, aide) | 5,44 ✓ | 5,06 ✓ |
-| `border` | `#E2E8F0` | Séparateurs neutres (back-office) | — | — |
+| `ink-muted` | `#6B5A4E` | Texte secondaire (catégorie, date, aide) | 6,57 ✓ | 6,10 ✓ |
+| `trait` | `#9A8472` | Bordure des champs de formulaire (≥ 3:1 exigé pour un élément d'interface) | 3,55 ✓ | 3,30 ✓ |
+| `border` | `#E6DCCD` | Séparateurs et contours de cartes (décoratifs) | — | — |
 | `success` | `#1F7A4D` | En stock, payé, livré | 5,32 ✓ | 4,94 ✓ |
 | `warning` | `#B45309` | Stock bas, paiement en attente | 5,02 ✓ | 4,67 ✓ |
 | `danger` | `#B91C1C` | Rupture, erreur, annulation | 6,47 ✓ | 6,01 ✓ |
 
 ### 2.3 Tableau des combinaisons
 
-| Texte ↓ / Fond → | Blanc | Crème | Sable | Navy | Terracotta |
-|---|---|---|---|---|---|
-| **Navy** | 16,52 ✓ | 15,35 ✓ | 11,83 ✓ | — | 2,92 ✗ |
-| **Blanc** | — | — | — | 16,52 ✓ | 5,65 ✓ |
-| **Sable** | — | — | — | 11,83 ✓ | — |
-| **Terracotta** | 5,65 ✓ | 5,25 ✓ | 4,05 ✗ | 2,92 ✗ | — |
-| **Gris `ink-muted`** | 5,44 ✓ | 5,06 ✓ | 3,90 ✗ | — | — |
+Ratios calculés avec la formule WCAG (luminance relative). ✓ = texte courant (≥ 4,5) ; (≥3) = seulement grand texte, icône ou bordure utile ; ✗ = interdit.
+
+| Texte ↓ / Fond → | Blanc | Crème | Sable | Sable-100 | Orange-100 | Brun | Orange-700 | Orange |
+|---|---|---|---|---|---|---|---|---|
+| **Brun** | 16,14 ✓ | 15,01 ✓ | 11,56 ✓ | 13,53 ✓ | 13,64 ✓ | — | 2,84 ✗ | 4,38 (≥3) |
+| **Blanc** | — | 1,08 ✗ | 1,40 ✗ | 1,19 ✗ | 1,18 ✗ | 16,14 ✓ | 5,68 ✓ | 3,68 (≥3) |
+| **Orange-700** | 5,68 ✓ | 5,28 ✓ | 4,07 (≥3) | 4,76 ✓ | 4,80 ✓ | 2,84 ✗ | — | 1,54 ✗ |
+| **Orange** | 3,68 (≥3) | 3,42 (≥3) | 2,64 ✗ | 3,09 (≥3) | 3,11 (≥3) | 4,38 (≥3) | 1,54 ✗ | — |
+| **Orange-clair** | 2,44 ✗ | 2,27 ✗ | 1,75 ✗ | 2,05 ✗ | 2,07 ✗ | 6,60 ✓ | 2,32 ✗ | 1,51 ✗ |
+| **Sable** | 1,40 ✗ | 1,30 ✗ | — | 1,17 ✗ | 1,18 ✗ | 11,56 ✓ | 4,07 (≥3) | 2,64 ✗ |
+| **ink-muted** | 6,57 ✓ | 6,10 ✓ | 4,70 ✓ | 5,50 ✓ | 5,55 ✓ | 2,46 ✗ | 1,16 ✗ | 1,78 ✗ |
+| **success** | 5,32 ✓ | 4,94 ✓ | 3,81 (≥3) | 4,46 (≥3) | 4,49 (≥3) | 3,04 (≥3) | 1,07 ✗ | 1,44 ✗ |
+| **warning** | 5,02 ✓ | 4,67 ✓ | 3,60 (≥3) | 4,21 (≥3) | 4,24 (≥3) | 3,21 (≥3) | 1,13 ✗ | 1,36 ✗ |
+| **danger** | 6,47 ✓ | 6,01 ✓ | 4,63 ✓ | 5,42 ✓ | 5,47 ✓ | 2,50 ✗ | 1,14 ✗ | 1,76 ✗ |
 
 ### 2.4 Règles d'usage (obligatoires)
 
-1. **Bouton Terracotta = texte blanc.** Survol en `terracotta-700`.
-2. **Jamais de Terracotta sur fond Navy** (2,92:1), ni en texte ni en bouton isolé : sur fond Navy, l'accent est le **Sable** (texte) ou un bouton **blanc à texte Navy**. Exception tolérée : un bouton Terracotta à texte blanc dans un bandeau Navy, car c'est le texte du bouton (5,65:1) qui doit être lisible.
-3. **Sur fond Sable, tout le texte est Navy** : ni gris secondaire, ni Terracotta.
-4. **Les liens sont Navy et soulignés**, jamais Terracotta (on les confondrait avec un bouton).
-5. **Une seule action Terracotta par écran** : c'est l'accent, il perd sa force s'il est partout.
-6. **Terracotta et rouge d'erreur sont proches** : le Terracotta n'est **jamais** utilisé pour un état. Une erreur est toujours en `danger` **avec une icône et un texte**.
-7. **Un état n'est jamais signalé par la couleur seule** : toujours un mot (« En stock », « Rupture »). Environ 8 % des hommes ont une forme de daltonisme.
-8. **Sable et Crème côte à côte se distinguent mal** (1,30:1) : séparer par une bordure ou par du blanc.
-9. Le back-office utilise surtout Navy, blanc et neutres ; le Terracotta y est réservé à l'action principale d'un écran.
+1. **Bouton principal = `orange-700`, texte blanc**, survol `orange-800`. Une seule action principale par zone.
+2. **L'orange vif `#E4572E` ne porte jamais de petit texte**, ni écrit sur fond clair (3,42:1), ni avec du blanc dessus (3,68:1). Il sert aux icônes (≥ 3:1 suffit), aux formes et au logo.
+3. **Les liens sont `orange-700` et soulignés** (5,28:1 sur crème). Le soulignement les distingue des boutons et ne repose pas sur la couleur seule.
+4. **Sur fond brun** : texte blanc ou crème ; accent en `orange-clair` (6,60:1) ou en sable (11,56:1). Jamais de texte `orange-700` sur brun (2,84:1). Un bouton `orange-700` à texte blanc y est permis : c'est le texte du bouton (5,68:1) qui doit être lisible.
+5. **Sur fond sable, le texte est brun ou gris** (`ink-muted` 4,70:1), jamais orange-700 en petit (4,07:1).
+6. **Un état n'est jamais signalé par la couleur seule** : toujours un mot (« En stock », « Rupture »). Environ 8 % des hommes ont une forme de daltonisme.
+7. **Erreur = `danger` + icône + texte** : le rouge et l'orange sont voisins, le texte lève le doute.
+8. **Sable et crème côte à côte se distinguent mal** (1,30:1) : séparer par du blanc ou une bordure.
+9. **Champs de formulaire : bordure `trait`**, pas `border` : la limite d'un champ doit se voir (WCAG 1.4.11).
 
 ### 2.5 Répartition : la règle 60 / 30 / 10
 
 | Part de l'écran | Couleurs | Où |
 |---|---|---|
-| ~60 % | Blanc et Crème | Fonds |
-| ~30 % | Navy (et Sable en touche) | Texte, titres, en-tête, pied de page, bordures |
-| ~10 % | Terracotta | L'action principale, un badge |
+| ~60 % | Crème, blanc, sable clair | Fond de page, cartes, rayons |
+| ~30 % | Brun | Texte, titres, en-tête, pied de page |
+| ~10 % | Orange (orange-700 pour agir, orange vif pour décorer) | Boutons, liens, icônes |
 
-La retenue fait l'effet « premium ». Le caractère vient aussi de **photos produits homogènes** (fond Crème uni, même cadrage) et d'**espaces généreux** (96 px entre sections), pas de couleurs supplémentaires.
+La retenue fait l'effet « premium ». Le caractère vient aussi de **photos produits homogènes** (fond uni, même cadrage) et d'**espaces généreux**, pas de couleurs supplémentaires.
 
 ---
 
@@ -250,13 +201,13 @@ Les composants viennent de **Shadcn/UI** (cahier, section 7.1), recolorés avec 
 
 | Composant | Variantes | Règle |
 |---|---|---|
-| Bouton | `primaire` (fond Bleu, texte blanc) · `secondaire` (fond blanc, texte Navy, bordure `border`) · `promo` (fond Terracotta, texte blanc, rare) · `danger` (fond `danger`, texte blanc, icône) | Forme pilule (`rounded-full`) comme LDLC ; hauteur minimale 44 px (cible tactile mobile) |
+| Bouton | `primaire` (fond `orange-700`, texte blanc) · `secondaire` (fond blanc, texte brun, bordure `border`) · `promo` (identique au primaire, pour l'appel « Commander ») · `danger` (fond `danger`, texte blanc, icône) | Forme pilule (`rounded-full`) comme LDLC ; hauteur minimale 44 px (cible tactile mobile) |
 | Champ de saisie | normal · erreur | Libellé toujours visible au-dessus du champ ; message d'erreur sous le champ en `danger` avec icône |
-| Carte produit | — | Fond blanc sur fond `surface`, photo sur fond Crème, nom, catégorie (`ink-muted`), prix Navy (promotion en Terracotta), badge de disponibilité, bouton Bleu |
-| Carte catégorie | — | Fond pastel (ciel-100, lavande, crème, terracotta-100), texte Navy, sans bordure |
-| Badge | `succès` · `alerte` · `danger` · `nouveau` (fond `terracotta-100`, texte Terracotta) | Toujours un mot, jamais une pastille seule |
+| Carte produit | — | Fond blanc sur fond `creme`, photo ou visuel du rayon, marque (`ink-muted`), nom et prix bruns, disponibilité, bouton rond `orange-700` (§9.4) |
+| Carte catégorie | — | Carte blanche, icône sur le fond du rayon (§9.2), texte brun |
+| Badge | `succès` · `alerte` · `danger` · `nouveau` (fond `orange-100`, texte `orange-700`) | Toujours un mot, jamais une pastille seule |
 | Disponibilité (étape 4) | « En stock » (`success`) · « Plus que N en stock » (`warning`, N ≤ 3) · « Rupture de stock » (`danger`) | Texte en gras + pastille décorative (`aria-hidden`) ; composant `disponibilite.tsx`. En rupture, le bouton « Ajouter au panier » est remplacé par un lien vers le contact (D-022) |
-| Tableau (back-office) | — | Lignes alternées `surface`, chiffres alignés à droite, en-têtes figés au défilement |
+| Tableau (back-office) | — | Lignes alternées `creme`, chiffres alignés à droite, en-têtes figés au défilement |
 
 ---
 
@@ -273,25 +224,25 @@ Le cahier (section 14.2) note que le ton de la marque n'est pas défini. Proposi
 
 ## 7. Mise en œuvre dans le code
 
-Les jetons sont déclarés une seule fois dans `frontend/src/app/globals.css` (bloc `@theme` de Tailwind CSS v4). Ils deviennent des classes utilisables partout : `bg-navy`, `bg-bleu`, `text-ink-muted`, `bg-ciel-100`, `bg-terracotta`…
+Les jetons sont déclarés une seule fois dans `frontend/src/app/globals.css` (bloc `@theme` de Tailwind CSS v4). Ils deviennent des classes utilisables partout : `bg-brun`, `bg-orange-700`, `text-ink-muted`, `bg-orange-100`, `bg-sable`…
 
-**Règle :** aucune couleur en dur (`#0B1F3A`, `bg-[#...]`) dans les composants. Si une couleur manque, on l'ajoute d'abord ici, puis dans `globals.css`.
+**Règle :** aucune couleur en dur (`#2B1E17`, `bg-[#...]`) dans les composants. Si une couleur manque, on l'ajoute d'abord ici, puis dans `globals.css`.
 
 **Composants : shadcn/ui (étape 2, D-019).** Les composants sont copiés dans `frontend/src/components/ui/` par `npx shadcn@latest add <nom>` : ils appartiennent au projet et sont adaptés à la charte.
 
 | Rôle shadcn (`globals.css`, `:root`) | Jeton EM2D |
 |---|---|
 | `--primary` / `--primary-foreground` | `bleu` / blanc |
-| `--background`, `--muted` | `surface` |
-| `--foreground` | `navy` |
-| `--secondary`, `--accent` | `ciel-100` |
+| `--background` | `creme` ; `--muted` : `sable-100` |
+| `--foreground` | `brun` |
+| `--secondary`, `--accent` | `sable-100`, `orange-100` |
 | `--muted-foreground` | `ink-muted` |
 | `--destructive` | `danger` |
 | `--border` / `--input` / `--ring` | `#e2e8f0` / `#cbd5e1` / `bleu` |
-| `--chart-1` à `--chart-5` | bleu, ciel, terracotta, success, warning (tableaux de bord) |
+| `--chart-1` à `--chart-5` | orange-700, brun, sable, success, warning (tableaux de bord) |
 
 Adaptations faites dans les composants :
-- `Button` : pilule (`rounded-full`), **44 px** minimum (`min-h-11`), variante `promo` (terracotta) pour l'appel « Commander » ;
+- `Button` : pilule (`rounded-full`), **44 px** minimum (`min-h-11`), variante `promo` (orange-700) pour l'appel « Commander » ;
 - `Input`, `NativeSelect`, `Textarea` : 44 px, fond blanc (le fond de page est gris) ;
 - `Checkbox`, `RadioGroup` : 20 px ; dans les formulaires, toute la ligne (44 px) est cliquable ;
 - pas de thème sombre en V1 ; police Inter.
@@ -310,20 +261,20 @@ Composants maison de l'étape 1, toujours utilisés par l'ancien code : `classes
 
 ### 8.1 Construction
 
-Le logo est du **texte mis en forme** : « EM » + carré terracotta « 2 » + « D », puis le sous-titre. Toutes les mesures sont relatives à la taille du mot (1 em) :
+Le logo est du **texte mis en forme** : « EM » + carré orange « 2 » + « D », puis le sous-titre. Toutes les mesures sont relatives à la taille du mot (1 em) :
 
 | Élément | Règle |
 |---|---|
 | Mot « EM²D » | Space Grotesk 700, approche (espacement des lettres) −0,03 em |
-| Carré « 2 » | côté 0,42 em, coins arrondis à 22 % du côté, calé en haut, terracotta `#b5401d`, chiffre blanc à 72 % du côté |
+| Carré « 2 » | côté 0,42 em, coins arrondis à 22 % du côté, calé en haut, orange `#e4572e` (D-024), chiffre blanc à 72 % du côté |
 | Sous-titre | Inter 600, majuscules, 0,22 em (jamais moins de 10 px), espacement 0,42 em, à 0,14 em sous le mot |
 
 ### 8.2 Variantes
 
 | Variante | Fond | Mot | Sous-titre | Où |
 |---|---|---|---|---|
-| `clair` | blanc, surface | Navy `#0b1f3a` | Bleu `#0a4d9c` | connexion au back-office, documents |
-| `sombre` | Navy | blanc | `ciel-clair` `#5cc8ec` | en-tête et pied de la boutique, menu du back-office |
+| `clair` | blanc, crème | brun `#2b1e17` | `orange-700` `#b93b15` | connexion au back-office, documents |
+| `sombre` | brun | blanc | `orange-clair` `#f28a63` | en-tête et pied de la boutique, menu du back-office |
 
 Le sous-titre change selon l'espace : « Innovation » (boutique), « Back-office » (administration).
 
@@ -335,13 +286,13 @@ Le sous-titre change selon l'espace : « Innovation » (boutique), « Back-offic
 
 ### 8.4 Icône « E² »
 
-Tuile Navy (coins à 22 %), « E » blanc, carré terracotta « 2 » en haut à droite. Lettres dessinées en formes SVG (pas de police) : rendu identique partout. Fichiers dans `src/app/` : `icon.svg`, `favicon.ico` (16, 32, 48 px) et `apple-icon.png` (180 px, fond plein, car iOS arrondit lui-même les coins).
+Tuile brune `#2b1e17` (coins à 22 %), « E » blanc, carré orange `#e4572e` « 2 » en haut à droite. Lettres dessinées en formes SVG (pas de police) : rendu identique partout. Fichiers dans `src/app/` : `icon.svg`, `favicon.ico` (16, 32, 48 px) et `apple-icon.png` (180 px, fond plein, car iOS arrondit lui-même les coins).
 
 ### 8.5 À ne pas faire
 
 - Changer les couleurs du carré ou du mot en dehors des deux variantes.
 - Déformer (étirer), ajouter une ombre ou un contour.
-- Poser la variante `clair` sur fond Navy, ou `sombre` sur fond clair.
+- Poser la variante `clair` sur fond brun, ou `sombre` sur fond clair.
 - Écrire « EM2D » en Space Grotesk ailleurs que dans le logo : dans le texte courant, la marque s'écrit « EM2D Innovation » en Inter.
 
 ### 8.6 Dans le code
@@ -360,15 +311,15 @@ Le composant porte `role="img"` et `aria-label="EM2D Innovation"` : un lecteur d
 
 ## 9. Boutique : structure, rayons et visuels (D-023)
 
-![Accueil de la boutique après la passe de design](assets/design-boutique/accueil-bureau.png)
+![Accueil de la boutique après la passe de design](assets/palette-chaude/accueil-bureau.png)
 
 ### 9.1 Structure des pages
 
 | Zone | Contenu |
 |---|---|
-| Bandeau haut (`navy-800`, 12 px) | livraison, paiement, conseil ; seul le premier reste sur mobile |
-| En-tête (`navy`) | logo, recherche, Boutique, Contact, Compte, Panier |
-| Barre de rayons | « Tous les produits » + chaque rayon avec son icône (`ciel-clair`) ; défile horizontalement sur mobile |
+| Bandeau haut (`brun-800`, 12 px) | livraison, paiement, conseil ; seul le premier reste sur mobile |
+| En-tête (`brun`) | logo, recherche, Boutique, Contact, Compte, Panier |
+| Barre de rayons | « Tous les produits » + chaque rayon avec son icône (`orange-clair`) ; défile horizontalement sur mobile |
 | Accueil | bannière (2/3) + deux tuiles (1/3) → barre de réassurance → rayons → nouveautés → bandeau entreprises |
 | Catalogue | colonne de catégories (ordinateur) ou pastilles qui défilent (mobile) ; grille 1 / 2 / 3 colonnes |
 | Fiche produit | fil d'Ariane Accueil › Rayon › Catégorie ; visuel carré ; bloc prix + disponibilité + panier ; engagements |
@@ -378,12 +329,12 @@ Le composant porte `role="img"` et `aria-label="EM2D Innovation"` : un lecteur d
 
 | Rayon | Icône | Fond | Accent | Contraste accent/fond |
 |---|---|---|---|---|
-| Informatique | `Monitor` | `ciel-100` | `bleu` | 7,07:1 |
-| Réseaux | `Network` | `lavande` | `lavande-700` `#4b3f8f` | 7,25:1 |
-| Bureautique | `Printer` | `cream` | `terracotta` | 5,25:1 |
-| Agriculture | `Sprout` | `vert-100` `#e3f1e8` | `success` | 4,56:1 |
+| Informatique | `Monitor` | `sable` | `brun` | 11,56:1 |
+| Réseaux | `Network` | `orange-100` | `orange-700` | 4,80:1 |
+| Bureautique | `Printer` | `sable-100` | `orange-800` | 6,03:1 |
+| Agriculture | `Sprout` | `vert-100` `#e6f0e4` | `success` | 4,54:1 |
 
-Chaque sous-catégorie a sa propre icône (Laptop, HardDrive, Router, Wifi, Droplets…) et hérite des couleurs de son rayon. Une catégorie inconnue reçoit `Package` sur fond `surface`.
+Chaque sous-catégorie a sa propre icône (Laptop, HardDrive, Router, Wifi, Droplets…) et hérite des couleurs de son rayon. Une catégorie inconnue reçoit `Package` sur fond `sable-100`.
 
 ### 9.3 Visuel produit (`VisuelProduit`)
 
@@ -394,4 +345,4 @@ Chaque sous-catégorie a sa propre icône (Laptop, HardDrive, Router, Wifi, Drop
 
 Carte blanche, bord `border`, coins 16 px, s'élève au survol. Visuel 16:9 sur petit téléphone, 4:3 dès 420 px ; marque (majuscules, 12 px) ; nom sur deux lignes maximum (hauteur réservée pour aligner les prix) ; disponibilité ; prix 20 px gras ; bouton rond « ajouter » 44 px (cible tactile suffisante). Toute la carte est cliquable (lien étiré), le bouton reste au-dessus (`z-10`).
 
-![Catalogue sur un téléphone de 360 px](assets/design-boutique/rayon-mobile-360.png)
+![Catalogue sur un téléphone de 360 px](assets/palette-chaude/rayon-mobile-360.png)

@@ -7,9 +7,9 @@ import type { LigneCommande, StatutCommande } from "@/lib/types";
 export function BadgeStatut({ statut }: { statut: StatutCommande }) {
   const couleurs: Record<StatutCommande, string> = {
     en_attente: "bg-warning/15 text-warning",
-    confirmee: "bg-ciel-100 text-bleu",
-    preparee: "bg-ciel-100 text-bleu",
-    expediee: "bg-lavande text-navy",
+    confirmee: "bg-orange-100 text-orange-700",
+    preparee: "bg-orange-100 text-orange-700",
+    expediee: "bg-sable text-brun",
     livree: "bg-success/15 text-success",
     annulee: "bg-danger/10 text-danger",
   };
@@ -24,9 +24,9 @@ export function FriseStatut({ statut }: { statut: StatutCommande }) {
     <ol className="grid grid-cols-5 gap-2 text-center text-xs sm:text-sm">
       {ETAPES_COMMANDE.map((etape, i) => (
         <li key={etape} aria-current={i === position ? "step" : undefined} className="space-y-2">
-          <span className={cn("block h-2 rounded-full", i <= position ? "bg-bleu" : "bg-border")} />
+          <span className={cn("block h-2 rounded-full", i <= position ? "bg-orange-700" : "bg-border")} />
           {/* hyphens-auto : « pré-paration » se coupe proprement sur 360 px (lang="fr" sur <html>) */}
-          <span className={cn("block hyphens-auto break-words", i === position ? "font-semibold text-navy" : "text-ink-muted")}>{LIBELLES_STATUT[etape]}</span>
+          <span className={cn("block hyphens-auto break-words", i === position ? "font-semibold text-brun" : "text-ink-muted")}>{LIBELLES_STATUT[etape]}</span>
         </li>
       ))}
     </ol>

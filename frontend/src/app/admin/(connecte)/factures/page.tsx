@@ -76,7 +76,7 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/factures">, "searc
             <ul className="flex flex-wrap gap-2">
               {attente.commandes.map((c) => (
                 <li key={c.id}>
-                  <Link href={`/admin/commandes/${c.id}`} className="inline-flex min-h-11 items-center rounded-full border border-border bg-white px-4 font-mono text-sm hover:bg-ciel-100">
+                  <Link href={`/admin/commandes/${c.id}`} className="inline-flex min-h-11 items-center rounded-full border border-border bg-white px-4 font-mono text-sm hover:bg-orange-100">
                     {c.numero} · {formatPrix(c.total_ttc)}
                   </Link>
                 </li>
@@ -95,7 +95,7 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/factures">, "searc
             aria-current={f.valeur === type ? "page" : undefined}
             className={cn(
               "flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold",
-              f.valeur === type ? "border-bleu bg-bleu text-white" : "border-border bg-white hover:bg-ciel-100",
+              f.valeur === type ? "border-orange-700 bg-orange-700 text-white" : "border-border bg-white hover:bg-orange-100",
             )}
           >
             {f.libelle}
@@ -129,7 +129,7 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/factures">, "searc
                 <TableCell>
                   <span className="font-mono font-semibold">{f.numero}</span>
                   {f.type_facture === "avoir" && (
-                    <Badge className="ml-2 bg-terracotta-100 text-terracotta-700">Avoir de {f.facture_origine_numero}</Badge>
+                    <Badge className="ml-2 bg-orange-100 text-orange-800">Avoir de {f.facture_origine_numero}</Badge>
                   )}
                   {f.avoir_numero && (
                     <Badge variant="outline" className="ml-2">
@@ -140,7 +140,7 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/factures">, "searc
                 <TableCell>{formatJour(f.date_emission)}</TableCell>
                 <TableCell>{f.client_nom}</TableCell>
                 <TableCell>
-                  <Link href={`/admin/commandes/${f.commande_id}`} className="font-mono text-bleu underline-offset-4 hover:underline">
+                  <Link href={`/admin/commandes/${f.commande_id}`} className="font-mono text-orange-700 underline-offset-4 hover:underline">
                     {f.commande_numero}
                   </Link>
                 </TableCell>
@@ -149,7 +149,7 @@ async function Liste({ searchParams }: Pick<PageProps<"/admin/factures">, "searc
                   {formatPrix(f.total_ttc)}
                 </TableCell>
                 <TableCell>
-                  <a href={`/admin/factures/${f.id}/pdf`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-semibold text-bleu underline underline-offset-4">
+                  <a href={`/admin/factures/${f.id}/pdf`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-semibold text-orange-700 underline underline-offset-4">
                     Ouvrir<span className="sr-only"> le PDF {f.numero}</span>
                   </a>
                 </TableCell>

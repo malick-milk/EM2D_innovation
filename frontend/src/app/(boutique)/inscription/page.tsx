@@ -14,7 +14,7 @@ export default function PageInscription() {
       </div>
       <p className="mt-6 text-center">
         Déjà un compte ?{" "}
-        <Link href="/connexion" className="font-semibold text-bleu underline underline-offset-4">
+        <Link href="/connexion" className="font-semibold text-orange-700 underline underline-offset-4">
           Se connecter
         </Link>
       </p>

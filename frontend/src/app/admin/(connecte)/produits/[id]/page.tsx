@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Modifier un produit" };
 export default function ModifierProduit({ params }: PageProps<"/admin/produits/[id]">) {
   return (
     <>
-      <Link href="/admin/produits" className="text-sm text-bleu underline">
+      <Link href="/admin/produits" className="text-sm text-orange-700 underline">
         ← Produits
       </Link>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
@@ -53,7 +53,7 @@ async function Contenu({ params }: { params: PageProps<"/admin/produits/[id]">["
         {produit.publie && produit.actif && (
           <>
             {" · "}
-            <Link href={`/produits/${produit.slug}`} className="text-bleu underline">
+            <Link href={`/produits/${produit.slug}`} className="text-orange-700 underline">
               Voir sur la boutique ↗
             </Link>
           </>
@@ -77,7 +77,7 @@ async function Contenu({ params }: { params: PageProps<"/admin/produits/[id]">["
               <ul className="mt-4 grid grid-cols-3 gap-3">
                 {produit.images.map((image) => (
                   <li key={image.id}>
-                    <div className="relative aspect-square overflow-hidden rounded-lg bg-cream">
+                    <div className="relative aspect-square overflow-hidden rounded-lg bg-sable-100">
                       <Image src={urlMedia(image.url)} alt={image.texte_alternatif} fill unoptimized className="object-contain p-1" />
                     </div>
                     <form action={supprimerImage}>

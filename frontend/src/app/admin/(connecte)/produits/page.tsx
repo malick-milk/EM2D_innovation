@@ -63,10 +63,10 @@ async function Tableau({ searchParams }: { searchParams: PageProps<"/admin/produ
           </thead>
           <tbody>
             {resultats.elements.map((p, i) => (
-              <tr key={p.id} className={cn("border-b border-border last:border-0", i % 2 === 1 && "bg-surface")}>
+              <tr key={p.id} className={cn("border-b border-border last:border-0", i % 2 === 1 && "bg-creme")}>
                 <td className="px-4 py-3 font-mono">{p.reference}</td>
                 <td className="px-4 py-3">
-                  <Link href={`/admin/produits/${p.id}`} className="font-semibold text-bleu underline-offset-4 hover:underline">
+                  <Link href={`/admin/produits/${p.id}`} className="font-semibold text-orange-700 underline-offset-4 hover:underline">
                     {p.nom}
                   </Link>
                 </td>

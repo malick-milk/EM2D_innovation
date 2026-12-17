@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Ma commande", robots: { index: false
 export default function PageMaCommande({ params }: PageProps<"/compte/commandes/[numero]">) {
   return (
     <div className="mx-auto w-full max-w-[800px] px-6 py-10">
-      <Link href="/compte" className="text-sm font-semibold text-bleu underline underline-offset-4">
+      <Link href="/compte" className="text-sm font-semibold text-orange-700 underline underline-offset-4">
         ← Mes commandes
       </Link>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
@@ -75,7 +75,7 @@ async function Detail({ params }: Pick<PageProps<"/compte/commandes/[numero]">, 
                   href={`/compte/commandes/${encodeURIComponent(commande.numero)}/documents/${d.id}`}
                   target="_blank"
                   rel="noopener"
-                  className="inline-flex min-h-11 items-center font-semibold text-bleu underline underline-offset-4"
+                  className="inline-flex min-h-11 items-center font-semibold text-orange-700 underline underline-offset-4"
                 >
                   {d.type_facture === "avoir" ? "Avoir" : "Facture"} {d.numero} du {formatJour(d.date_emission)} (PDF)
                 </a>

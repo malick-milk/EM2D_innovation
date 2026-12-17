@@ -44,7 +44,7 @@ export function FormulaireInscription({ suite }: { suite?: string }) {
         aide="12 caractères minimum. Astuce : une courte phrase, facile à retenir."
       />
       <label className="flex items-start gap-3">
-        <input type="checkbox" name="consentement_marketing" className="mt-0.5 size-5 shrink-0 accent-bleu" />
+        <input type="checkbox" name="consentement_marketing" className="mt-0.5 size-5 shrink-0 accent-orange-700" />
         <span className="text-sm">J&apos;accepte de recevoir les offres d&apos;EM2D Innovation (facultatif).</span>
       </label>
       <Button type="submit" disabled={enCours} className="w-full">

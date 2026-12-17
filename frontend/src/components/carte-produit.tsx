@@ -13,7 +13,7 @@ import type { ProduitResume } from "@/lib/types";
 export function CarteProduit({ produit }: { produit: ProduitResume }) {
   const disponible = produit.disponibilite !== "rupture";
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-xl border border-transparent bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-border hover:shadow-[0_8px_24px_rgba(11,31,58,0.10)]">
+    <article className="group relative flex flex-col overflow-hidden rounded-xl border border-transparent bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-border hover:shadow-[0_8px_24px_rgba(43,30,23,0.10)]">
       <VisuelProduit image={produit.image} categorie={produit.categorie.slug} className="aspect-[16/9] min-[420px]:aspect-[4/3]" />
       <div className="flex flex-1 flex-col p-4">
         <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
@@ -21,7 +21,7 @@ export function CarteProduit({ produit }: { produit: ProduitResume }) {
         </p>
         <h3 className="mt-1 line-clamp-2 min-h-[2.75rem] leading-snug font-semibold">
           {/* Le lien couvre toute la carte (after:absolute) mais reste un seul lien pour les lecteurs d'écran */}
-          <Link href={`/produits/${produit.slug}`} className="after:absolute after:inset-0 group-hover:text-bleu">
+          <Link href={`/produits/${produit.slug}`} className="after:absolute after:inset-0 group-hover:text-orange-700">
             {produit.nom}
           </Link>
         </h3>

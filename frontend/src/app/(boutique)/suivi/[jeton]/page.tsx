@@ -58,7 +58,7 @@ async function Suivi({ params, searchParams }: Pick<PageProps<"/suivi/[jeton]">,
       </div>
       <p className="text-sm text-ink-muted">
         Une question ?{" "}
-        <Link href="/contact?sujet=commande" className="font-semibold text-bleu underline underline-offset-4">
+        <Link href="/contact?sujet=commande" className="font-semibold text-orange-700 underline underline-offset-4">
           Contactez-nous
         </Link>{" "}
         en indiquant le numéro {commande.numero}.
