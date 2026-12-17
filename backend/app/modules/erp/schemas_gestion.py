@@ -150,7 +150,10 @@ class RevenuConsolide(BaseModel):
 
 
 class ListeMontants[T](BaseModel):
+    """Une page d'éléments, plus le nombre et la somme de TOUS ceux du filtre."""
+
     elements: list[T]
+    nombre: int
     total: Decimal
 
 

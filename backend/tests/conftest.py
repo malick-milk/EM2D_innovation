@@ -25,6 +25,7 @@ URL_PRINCIPALE = _url
 URL_TEST = _url if _url.database.endswith("_test") else _url.set(database=f"{_url.database}_test")
 os.environ["DATABASE_URL"] = URL_TEST.render_as_string(hide_password=False)
 os.environ["DOSSIER_MEDIA"] = tempfile.mkdtemp(prefix="em2d_media_")
+os.environ["DOSSIER_PIECES"] = tempfile.mkdtemp(prefix="em2d_pieces_")
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

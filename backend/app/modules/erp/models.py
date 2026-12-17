@@ -228,9 +228,7 @@ class Depense(Base):
     montant: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     date_depense: Mapped[date] = mapped_column(Date)
     fournisseur_id: Mapped[int | None] = mapped_column(ForeignKey("fournisseurs.id"))
-    bon_commande_id: Mapped[int | None] = mapped_column(
-        ForeignKey("bons_commande_fournisseur.id")
-    )
+    bon_commande_id: Mapped[int | None] = mapped_column(ForeignKey("bons_commande_fournisseur.id"))
     moyen_paiement: Mapped[str | None] = mapped_column(Text)
     # Nom du fichier dans le dossier PRIVÉ des pièces (jamais un chemin fourni par
     # l'utilisateur, jamais servi sous /media)
