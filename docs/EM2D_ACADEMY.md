@@ -1700,6 +1700,15 @@ wait $!            # …pour que le trap puisse interrompre l'attente
 
 À chaque envoi sur GitHub, `.github/workflows/ci.yml` lance quatre tâches **en parallèle** sur des machines neuves : tests du backend sur un vrai PostgreSQL, lint + types + build du frontend, construction des images de production avec validation du Caddyfile et du compose, shellcheck. Une machine neuve ne contient que le dépôt : si ça marche là-bas, ça ne dépend pas d'un réglage oublié sur ton PC. La règle de déploiement devient simple : **on ne met en ligne que ce qui est vert**.
 
+**Preuve dès le premier passage.** Tout passait sur mon poste. Sur GitHub, deux tâches sur quatre ont échoué :
+
+| Erreur sur la machine neuve | Pourquoi mon poste ne la voyait pas | Correction |
+|---|---|---|
+| `Cannot find name 'PageProps'` (65 fois) | Ces types sont **générés** par Next.js dans `.next/types` ; mon dossier `.next` existait déjà | `npx next typegen` avant `tsc` |
+| `"/app/public": not found` | `frontend/public` est vide sur mon disque, et **Git ne garde pas les dossiers vides** | `RUN mkdir -p public` dans le Dockerfile |
+
+Les deux ont été reproduites sur un **clone neuf** du dépôt avant d'être corrigées. Sans la CI, la première aurait cassé le premier déploiement sur le vrai serveur.
+
 ## Exercices
 
 1. Dans `docker-compose.prod.yml`, ajoute temporairement `ports: ["8000:8000"]` au service `backend`. Quelle protection de D-027 vient de tomber ? Qu'est-ce que `ufw` aurait fait (indice : DEPLOIEMENT.md §4.2) ? Retire la ligne.
