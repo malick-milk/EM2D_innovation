@@ -1,0 +1,113 @@
+# Intégration continue (étape 6, D-027) : à chaque envoi sur GitHub, on vérifie
+# automatiquement ce qu'on vérifiait à la main. Une croix rouge = ne pas déployer.
+name: CI
+
+on:
+  push:
+    branches: [main, "etape-*"]
+  pull_request:
+
+# Un nouvel envoi sur la même branche annule la vérification précédente, devenue inutile
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read   # le workflow lit le code, il n'écrit rien
+
+jobs:
+  backend:
+    name: Backend (ruff + pytest)
+    runs-on: ubuntu-latest
+    services:
+      # Les tests tournent sur un vrai PostgreSQL et un vrai Redis, comme en production
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: em2d
+          POSTGRES_PASSWORD: em2d_dev
+          POSTGRES_DB: em2d
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U em2d" --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://em2d:em2d_dev@localhost:5432/em2d
+      REDIS_URL: redis://localhost:6379/0
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -q
+
+  frontend:
+    name: Frontend (lint + types + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      # Sans API, comme dans l'image Docker : la build ne doit pas en dépendre (lib/api.ts)
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_API_URL: ""
+
+  production:
+    name: Production (images, Caddyfile, compose)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Images de production
+        run: |
+          docker build --target prod -t em2d-backend ./backend
+          docker build --target prod -t em2d-frontend ./frontend
+          docker build -t em2d-sauvegarde ./sauvegarde
+      - name: Caddyfile valide
+        run: >
+          docker run --rm -e DOMAINE=exemple.sn -e EMAIL_ACME=contact@exemple.sn
+          -v "$PWD/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine
+          caddy validate --config /etc/caddy/Caddyfile
+      - name: docker-compose.prod.yml valide (valeurs factices)
+        run: |
+          cat > .env.ci <<'EOF'
+          DOMAINE=exemple.sn
+          EMAIL_ACME=contact@exemple.sn
+          POSTGRES_PASSWORD=factice
+          JWT_CLE=factice
+          AGE_DESTINATAIRE=age1factice
+          EOF
+          docker compose -f docker-compose.prod.yml --env-file .env.ci config -q
+      - name: L'API refuse de démarrer en production avec la clé de développement
+        run: |
+          if docker run --rm -e ENVIRONNEMENT=production em2d-backend python -c "from app.core.config import get_settings; get_settings()"; then
+            echo "La configuration aurait dû être refusée"; exit 1
+          fi
+
+  scripts:
+    name: Scripts de sauvegarde (shellcheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -s sh -x -P sauvegarde/scripts sauvegarde/scripts/*.sh

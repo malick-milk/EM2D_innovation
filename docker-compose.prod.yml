@@ -1,0 +1,214 @@
+# EM2D Innovation : PRODUCTION (étape 6, D-027). Guide pas à pas : docs/DEPLOIEMENT.md
+#
+#   docker compose -f docker-compose.prod.yml up -d --build    construit et démarre tout
+#   docker compose -f docker-compose.prod.yml ps               état des services
+#   docker compose -f docker-compose.prod.yml logs -f caddy    journaux d'un service
+#
+# Différences avec le développement (docker-compose.yml) :
+#   - seul Caddy est joignable depuis Internet (ports 80 et 443) : ni l'API, ni la base,
+#     ni Redis, ni Next.js n'ont de port ouvert ;
+#   - deux réseaux : « public » (Caddy <-> Next.js) et « interne » (Next.js <-> API <-> base),
+#     Caddy ne peut donc même pas parler à l'API ou à la base ;
+#   - images figées (code copié dedans, pas monté), sans rechargement à chaud ;
+#   - aucun secret par défaut : ${VAR:?message} refuse de démarrer si .env ne le donne pas.
+
+name: em2d-prod
+
+# Journaux Docker plafonnés (3 fichiers de 10 Mo par service) : sans ça, ils
+# grossissent jusqu'à remplir le disque du serveur.
+x-journaux: &journaux
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-base: &base
+  POSTGRES_USER: ${POSTGRES_USER:-em2d}
+  POSTGRES_DB: ${POSTGRES_DB:-em2d}
+
+services:
+  # --- Reverse proxy : HTTPS automatique (Let's Encrypt) --------------------------
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    <<: *journaux
+    environment:
+      DOMAINE: ${DOMAINE:?Définir DOMAINE dans .env (ex. em2d.sn)}
+      EMAIL_ACME: ${EMAIL_ACME:?Définir EMAIL_ACME dans .env (alertes d'expiration des certificats)}
+    ports:
+      - "80:80"         # redirige vers HTTPS, et sert au défi Let's Encrypt
+      - "443:443"       # HTTPS
+      - "443:443/udp"   # HTTP/3
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - media:/srv/media:ro          # photos produits servies directement, sans passer par Python
+      - caddy_donnees:/data          # certificats : à garder, sinon Let's Encrypt limite les demandes
+      - caddy_config:/config
+    networks: [public]
+    depends_on:
+      frontend:
+        condition: service_healthy
+
+  # --- Site Next.js ---------------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      target: prod
+    restart: unless-stopped
+    <<: *journaux
+    environment:
+      API_URL_INTERNE: http://backend:8000
+    networks: [public, interne]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/icon.svg"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # --- API FastAPI ----------------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      target: prod
+    restart: unless-stopped
+    <<: *journaux
+    environment:
+      ENVIRONNEMENT: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-em2d}:${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}@db:5432/${POSTGRES_DB:-em2d}
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINES: '["https://${DOMAINE}"]'
+      JWT_CLE: ${JWT_CLE:?Définir JWT_CLE dans .env (python -c "import secrets; print(secrets.token_urlsafe(48))")}
+      ENTREPRISE_ADRESSE: ${ENTREPRISE_ADRESSE:-}
+      ENTREPRISE_TELEPHONE: ${ENTREPRISE_TELEPHONE:-}
+      ENTREPRISE_EMAIL: ${ENTREPRISE_EMAIL:-}
+      # Vides tant que l'entreprise n'est pas immatriculée : aucune facture n'est émise (D-021)
+      ENTREPRISE_NINEA: ${ENTREPRISE_NINEA:-}
+      ENTREPRISE_RCCM: ${ENTREPRISE_RCCM:-}
+      FACTURE_MENTION_TVA: ${FACTURE_MENTION_TVA:-}
+      DOSSIER_MEDIA: /app/media
+      DOSSIER_PIECES: /app/pieces
+    volumes:
+      - media:/app/media      # photos produits (publiques)
+      - pieces:/app/pieces    # pièces justificatives (privées, jamais servies par Caddy)
+    networks: [interne]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/sante')"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # --- Base de données ------------------------------------------------------------
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    <<: *journaux
+    environment:
+      <<: *base
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
+      TZ: UTC
+    volumes:
+      - donnees_postgres:/var/lib/postgresql/data
+    networks: [interne]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # --- Cache / limiteur -----------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    <<: *journaux
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - donnees_redis:/data
+    networks: [interne]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # --- Sauvegardes quotidiennes chiffrées (D-027) ------------------------------------
+  sauvegarde:
+    build: ./sauvegarde
+    restart: unless-stopped
+    <<: *journaux
+    environment:
+      <<: *base
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-em2d}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
+      PGDATABASE: ${POSTGRES_DB:-em2d}
+      # Clé PUBLIQUE age : le serveur peut chiffrer, mais pas relire les sauvegardes.
+      # La clé privée reste hors du serveur (docs/DEPLOIEMENT.md, §6).
+      AGE_DESTINATAIRE: ${AGE_DESTINATAIRE:?Définir AGE_DESTINATAIRE dans .env (clé publique age1…)}
+      HEURE_SAUVEGARDE: ${HEURE_SAUVEGARDE:-02:30}       # heure de Dakar (= UTC)
+      CONSERVER_JOURS: ${CONSERVER_JOURS:-14}
+      CONSERVER_MOIS: ${CONSERVER_MOIS:-12}
+      # Copie hors du serveur (facultative mais recommandée) : nom d'un « remote » rclone
+      RCLONE_DESTINATION: ${RCLONE_DESTINATION:-}
+    # Réglages rclone (RCLONE_CONFIG_…), dans un fichier à part : facultatif
+    env_file:
+      - path: ./.env.sauvegarde
+        required: false
+    volumes:
+      - media:/donnees/media:ro      # lecture seule : la sauvegarde ne modifie jamais les données
+      - pieces:/donnees/pieces:ro
+      - ./sauvegardes:/sauvegardes   # archives chiffrées, visibles sur le serveur
+    networks: [interne, sortie]      # sortie : pour envoyer la copie hors du serveur
+    healthcheck:
+      # En mauvaise santé si la dernière sauvegarde réussie date de plus de 26 heures
+      test: ["CMD", "sauvegarde-recente.sh"]
+      interval: 1h
+      timeout: 10s
+      start_period: 26h
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # --- Restauration (lancée à la main seulement, voir docs/DEPLOIEMENT.md §7) ------------
+  restauration:
+    build: ./sauvegarde
+    profiles: ["restauration"]   # jamais démarré par « up »
+    environment:
+      <<: *base
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-em2d}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}
+      PGDATABASE: ${POSTGRES_DB:-em2d}
+    volumes:
+      - media:/donnees/media         # écriture : on remet les photos et les pièces
+      - pieces:/donnees/pieces
+      - ./sauvegardes:/sauvegardes
+    networks: [interne]
+    entrypoint: ["restaurer.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  public:
+  interne:
+    internal: true   # aucun accès à Internet depuis ce réseau, ni vers lui
+  sortie:            # accès sortant seul (copie des sauvegardes), aucun port ouvert
+
+volumes:
+  donnees_postgres:
+  donnees_redis:
+  media:
+  pieces:
+  caddy_donnees:
+  caddy_config:
