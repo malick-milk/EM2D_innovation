@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Logo } from "@/components/logo";
 import { classesBouton } from "@/components/ui/classes";
-import { lireCategories } from "@/lib/api";
+import { lireCategoriesSiPossible } from "@/lib/api";
+import type { Categorie } from "@/lib/types";
 import { lirePanier } from "@/lib/panier";
 import { RAYONS } from "@/lib/rayons";
 import { ICONES } from "@/lib/icones";
@@ -80,7 +81,10 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
             </Suspense>
           </nav>
         </div>
-        <BarreCategories />
+        {/* Le temps que le catalogue arrive (ou si l'API ne répond pas), la barre garde sa hauteur */}
+        <Suspense fallback={<BarreRayons rayons={[]} />}>
+          <BarreCategories />
+        </Suspense>
       </header>
 
       <main id="contenu" className="flex flex-1 flex-col">
@@ -144,7 +148,11 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
 }
 
 async function BarreCategories() {
-  const categories = (await lireCategories()).filter((c) => c.parent_id === null);
+  const categories = (await lireCategoriesSiPossible()) ?? [];
+  return <BarreRayons rayons={categories.filter((c) => c.parent_id === null)} />;
+}
+
+function BarreRayons({ rayons }: { rayons: Categorie[] }) {
   return (
     <nav aria-label="Catégories" className="border-t border-white/10 bg-brun">
       <ul className="mx-auto flex max-w-[1200px] gap-1 overflow-x-auto px-4 text-sm font-semibold">
@@ -153,7 +161,7 @@ async function BarreCategories() {
             Tous les produits
           </Link>
         </li>
-        {categories.map((c) => {
+        {rayons.map((c) => {
           const Icone = RAYONS[c.slug]?.icone;
           return (
             <li key={c.id}>
@@ -173,7 +181,8 @@ async function BarreCategories() {
 }
 
 async function PiedRayons() {
-  const rayons = (await lireCategories()).filter((c) => c.parent_id === null);
+  const rayons = ((await lireCategoriesSiPossible()) ?? []).filter((c) => c.parent_id === null);
+  if (rayons.length === 0) return <div />;
   return (
     <div>
       <p className="font-semibold text-white">Nos rayons</p>

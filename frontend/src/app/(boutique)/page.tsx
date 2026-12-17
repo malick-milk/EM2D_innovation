@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { CarteProduit } from "@/components/carte-produit";
 import { classesBouton } from "@/components/ui/classes";
-import { lireCategories, rechercherProduits } from "@/lib/api";
+import { lireCategoriesSiPossible, rechercherProduitsSiPossible } from "@/lib/api";
 import { RAYONS, visuelCategorie } from "@/lib/rayons";
 import { ICONES } from "@/lib/icones";
 
@@ -67,7 +68,9 @@ export default function Accueil() {
 
       <section className="mx-auto w-full max-w-[1200px] px-4 pt-12 sm:px-6">
         <h2 className="text-2xl font-semibold">Nos rayons</h2>
-        <Rayons />
+        <Suspense fallback={<Squelette hauteur="h-40" />}>
+          <Rayons />
+        </Suspense>
       </section>
 
       <section className="mx-auto w-full max-w-[1200px] px-4 py-12 sm:px-6">
@@ -78,7 +81,9 @@ export default function Accueil() {
             <ICONES.voirPlus aria-hidden className="size-4" />
           </Link>
         </div>
-        <Nouveautes />
+        <Suspense fallback={<Squelette hauteur="h-72" />}>
+          <Nouveautes />
+        </Suspense>
       </section>
 
       <section className="mx-auto w-full max-w-[1200px] px-4 pb-16 sm:px-6">
@@ -169,8 +174,29 @@ function TuilePromo({
   );
 }
 
+/** Emplacement des cartes pendant le chargement : la page ne « saute » pas quand elles arrivent. */
+function Squelette({ hauteur }: { hauteur: string }) {
+  return (
+    <div aria-hidden className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {[1, 2, 3, 4].map((n) => (
+        <div key={n} className={`${hauteur} rounded-2xl border border-border bg-white motion-safe:animate-pulse`} />
+      ))}
+    </div>
+  );
+}
+
+function CatalogueIndisponible() {
+  return (
+    <p className="mt-6 flex items-center gap-2 rounded-2xl border border-border bg-white p-5 text-ink-muted">
+      <ICONES.attente aria-hidden className="size-5 shrink-0 text-orange-700" />
+      Le catalogue est momentanément indisponible. Réessayez dans un instant.
+    </p>
+  );
+}
+
 async function Rayons() {
-  const categories = await lireCategories();
+  const categories = await lireCategoriesSiPossible();
+  if (categories === null) return <CatalogueIndisponible />;
   const rayons = categories.filter((c) => c.parent_id === null);
   return (
     <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -210,7 +236,9 @@ async function Rayons() {
 }
 
 async function Nouveautes() {
-  const { elements } = await rechercherProduits({ taille: 8 });
+  const page = await rechercherProduitsSiPossible({ taille: 8 });
+  if (page === null) return <CatalogueIndisponible />;
+  const { elements } = page;
   if (elements.length === 0) {
     return <p className="mt-6 text-ink-muted">Le catalogue arrive bientôt.</p>;
   }

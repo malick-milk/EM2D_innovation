@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Production (Dockerfile, cible prod) : un serveur autonome avec ses seules dépendances
+  output: "standalone",
+  // N'annonce pas « X-Powered-By: Next.js » : inutile de dire aux robots ce qu'on utilise
+  poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {

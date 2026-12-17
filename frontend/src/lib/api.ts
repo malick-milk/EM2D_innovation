@@ -7,6 +7,8 @@
  * - côté navigateur (photos produits) : NEXT_PUBLIC_API_URL, http://localhost:8000.
  */
 import { cacheLife, cacheTag } from "next/cache";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
+import { connection } from "next/server";
 import type { Categorie, Page, ProduitDetail, ProduitResume, Suivi } from "@/lib/types";
 
 export const API_URL_SERVEUR = process.env.API_URL_INTERNE ?? "http://localhost:8000";
@@ -53,16 +55,57 @@ export function urlMedia(url: string): string {
 // « use cache » : le résultat est gardé quelques minutes et partagé entre visiteurs.
 // La clé du cache comprend les arguments : chaque recherche a sa propre entrée.
 
-export async function lireCategories(): Promise<Categorie[]> {
+/**
+ * Pendant `next build` (dans l'image Docker de production), l'API n'existe pas encore.
+ * Plutôt que d'échouer, ou de figer un catalogue vide dans la page, on laisse ces
+ * morceaux « à remplir à la visite » : connection() dit à Next.js d'attendre une vraie
+ * requête. À l'exécution (NEXT_PHASE vaut alors autre chose), le cache sert normalement.
+ */
+async function attendreUneVisiteSiBuild(): Promise<void> {
+  if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) await connection();
+}
+
+async function categoriesEnCache(): Promise<Categorie[]> {
   "use cache";
   cacheTag(TAG_CATALOGUE);
   cacheLife("minutes");
   return lireJson<Categorie[]>("/api/categories");
 }
 
+export async function lireCategories(): Promise<Categorie[]> {
+  await attendreUneVisiteSiBuild();
+  return categoriesEnCache();
+}
+
+/**
+ * Catégories pour le cadre du site (menu, pied de page) : si l'API est lente ou en
+ * panne, on renvoie une liste vide au lieu de faire tomber toute la page. Une page
+ * comme /contact ou /panier n'a pas besoin du catalogue pour fonctionner.
+ * L'erreur n'est jamais mise en cache (« use cache » ne garde que les réussites).
+ */
+export async function lireCategoriesSiPossible(): Promise<Categorie[] | null> {
+  return siPossible(lireCategories);
+}
+
+/** Même principe pour les nouveautés de l'accueil : null si l'API ne répond pas. */
+export async function rechercherProduitsSiPossible(filtres: FiltresProduits): Promise<Page<ProduitResume> | null> {
+  return siPossible(() => rechercherProduits(filtres));
+}
+
+async function siPossible<T>(lire: () => Promise<T>): Promise<T | null> {
+  try {
+    return await lire();
+  } catch (erreur) {
+    // Pendant la build, connection() interrompt volontairement le rendu : on laisse passer
+    if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) throw erreur;
+    console.error("Catalogue indisponible :", erreur instanceof Error ? erreur.message : erreur);
+    return null;
+  }
+}
+
 export type FiltresProduits = { q?: string; categorie?: string; page?: number; taille?: number };
 
-export async function rechercherProduits(filtres: FiltresProduits): Promise<Page<ProduitResume>> {
+async function produitsEnCache(filtres: FiltresProduits): Promise<Page<ProduitResume>> {
   "use cache";
   cacheTag(TAG_CATALOGUE);
   cacheLife("minutes");
@@ -73,8 +116,12 @@ export async function rechercherProduits(filtres: FiltresProduits): Promise<Page
   return lireJson<Page<ProduitResume>>(`/api/produits?${params}`);
 }
 
-/** Renvoie null si le produit n'existe pas ou n'est pas publié. */
-export async function lireProduit(slug: string): Promise<ProduitDetail | null> {
+export async function rechercherProduits(filtres: FiltresProduits): Promise<Page<ProduitResume>> {
+  await attendreUneVisiteSiBuild();
+  return produitsEnCache(filtres);
+}
+
+async function produitEnCache(slug: string): Promise<ProduitDetail | null> {
   "use cache";
   cacheTag(TAG_CATALOGUE);
   cacheLife("minutes");
@@ -84,6 +131,12 @@ export async function lireProduit(slug: string): Promise<ProduitDetail | null> {
     if (erreur instanceof ErreurApi && erreur.statut === 404) return null;
     throw erreur;
   }
+}
+
+/** Renvoie null si le produit n'existe pas ou n'est pas publié. */
+export async function lireProduit(slug: string): Promise<ProduitDetail | null> {
+  await attendreUneVisiteSiBuild();
+  return produitEnCache(slug);
 }
 
 // --- État de la plateforme (jamais en cache : on veut l'état réel) -------------------
