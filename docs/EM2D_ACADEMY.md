@@ -16,6 +16,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [Intermède 2](#intermède-2--changer-de-palette-sans-casser-laccessibilité-d-024) | — | Changer de palette sans casser l'accessibilité (D-024) |
 | [5](#leçon-5--devis-dépenses-et-tableau-de-bord-financier) | 5 | Devis, résultat, KPI en SQL, Excel avec pandas, fichiers privés, graphiques |
 | [Intermède 3](#intermède-3--des-icônes-cohérentes-avec-lucide-d-026) | — | Icônes Lucide, dictionnaire typé, menu actif (D-026) |
+| [6](#leçon-6--mettre-en-ligne-et-protéger-les-données) | 6 | Images de production, HTTPS avec Caddy, surface d'attaque, build sans API, sauvegardes chiffrées et testées, scripts shell, intégration continue |
 
 ---
 
@@ -1557,5 +1558,182 @@ Toutes les adresses du back-office commencent par `/admin` : avec `startsWith`, 
 <details><summary>Correction de l'exercice 5</summary>
 
 Les deux rubriques sont voisines dans le menu et les deux dessins (une boîte, une boîte cochée) se ressemblent trop à 20 px. Une icône sert à **reconnaître** une rubrique d'un coup d'œil : deux icônes voisines doivent être nettement différentes. `ClipboardList` (une liste sur un porte-bloc) évoque le bon de commande.
+</details>
+
+---
+
+# Leçon 6 — Mettre en ligne et protéger les données
+
+L'étape 6 ne crée aucun écran. Elle répond à deux questions : **comment le site devient-il joignable par tout le monde, sans être attaquable par tout le monde ?** et **que se passe-t-il le jour où le serveur disparaît ?** Le guide pratique est [DEPLOIEMENT.md](DEPLOIEMENT.md), la décision D-027.
+
+## 6.1 Développement et production : la même application, deux réglages
+
+| | Développement | Production |
+|---|---|---|
+| But | modifier vite | ne jamais tomber, ne rien laisser fuir |
+| Code | monté depuis ton PC | **copié** dans l'image (figé) |
+| Rechargement à chaud | oui | non (il surveille des fichiers : inutile et coûteux) |
+| Ports ouverts | 3000, 8000, 5432 | 80 et 443, sur Caddy seul |
+| Secrets | valeurs par défaut | obligatoires, sinon refus de démarrer |
+
+Un seul `Dockerfile` sert aux deux, grâce aux **étapes nommées** (*multi-stage build*) :
+
+```dockerfile
+FROM python:3.13-slim AS base        # commun : Python + dépendances de production
+RUN pip install -r requirements.txt
+
+FROM base AS prod                    # ajoute le code, rien d'autre
+COPY . .
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --workers 2"]
+
+FROM base AS dev                     # ajoute pytest, ruff… et --reload
+RUN pip install -r requirements-dev.txt
+```
+
+`docker-compose.yml` choisit `target: dev`, `docker-compose.prod.yml` choisit `target: prod`. L'image de production ne contient ni pytest ni ruff : moins de code, moins de failles possibles. Côté Next.js, l'étape `construction` fait `next build`, et l'image finale ne garde que le dossier `standalone` (le serveur et les seuls modules utilisés) : 87 Mo au lieu de plusieurs centaines.
+
+**`exec`** dans la commande : le shell se *remplace* par uvicorn. Sans lui, c'est le shell qui reçoit le signal d'arrêt de Docker, et uvicorn est tué brutalement 10 secondes plus tard.
+
+## 6.2 HTTPS et le reverse proxy
+
+Un **reverse proxy** est le seul guichet ouvert sur Internet : il reçoit toutes les requêtes et les transmet au bon service. Caddy fait en plus trois choses que l'on ferait mal à la main :
+
+1. **Il obtient le certificat HTTPS** auprès de Let's Encrypt (gratuit) : Let's Encrypt lui demande de prouver qu'il contrôle le domaine en répondant à une adresse précise sur le port 80. D'où la règle : **le DNS doit pointer vers le serveur avant le premier démarrage**.
+2. **Il le renouvelle** tout seul (un certificat Let's Encrypt dure 90 jours).
+3. **Il redirige HTTP vers HTTPS** et envoie `Strict-Transport-Security` : pendant un an, le navigateur refusera de parler au site en clair, même si quelqu'un tape `http://`.
+
+```caddyfile
+{$DOMAINE} {
+	handle_path /media/* {        # les photos : directement depuis le disque
+		root * /srv/media
+		file_server
+	}
+	handle {                      # tout le reste : Next.js
+		reverse_proxy frontend:3000
+	}
+}
+```
+
+## 6.3 Réduire la surface d'attaque
+
+Un attaquant ne peut viser que ce qu'il peut joindre. En production, **seul Caddy a des ports** ; et les services sont sur deux réseaux Docker :
+
+```
+Internet ──443──> caddy ──(public)──> frontend ──(interne)──> backend ──> db, redis
+```
+
+Le réseau `interne` est déclaré `internal: true` : ni entrée ni sortie vers Internet. Caddy n'est même pas branché dessus, il ne peut pas parler à la base. Et l'API n'est pas publiée du tout : vue de l'extérieur, `https://domaine/api/sante` répond **404**. C'est possible parce que, depuis l'étape 1, le navigateur ne parle jamais à l'API : tout passe par les Server Actions de Next.js.
+
+**La vraie adresse du visiteur.** Le limiteur anti-abus compte les requêtes par adresse IP (leçon 1). Derrière Caddy puis Next.js, l'API ne voit que l'adresse de Next.js. Caddy ajoute donc `X-Forwarded-For: <adresse réelle>`. Et si un visiteur envoie lui-même un faux `X-Forwarded-For: 6.6.6.6` pour échapper au limiteur ? On l'a testé : Caddy **remplace** l'en-tête par l'adresse qu'il a vraiment vue.
+
+## 6.4 Une build qui ne dépend pas de l'API (et ton erreur `TimeoutError`)
+
+Tu as vu cette erreur en local :
+
+```
+Runtime TimeoutError: The operation was aborted due to timeout
+    at lireJson (src/lib/api.ts:42:19)
+```
+
+L'API n'a pas répondu en 5 secondes (elle démarrait, ou elle était occupée), `lireJson` a levé une exception… et **toute la page** est tombée, même `/contact`, qui n'a pas besoin du catalogue. Le menu des catégories, dans l'en-tête, lisait l'API sans filet.
+
+Le même défaut empêchait de construire l'image Docker : avec `cacheComponents`, `next build` **pré-calcule** les morceaux mis en cache, donc appelle l'API… qui n'existe pas pendant la construction d'une image.
+
+Deux corrections :
+
+```ts
+// 1. Pendant la build : « ne calcule pas ça maintenant, attends une vraie visite »
+async function attendreUneVisiteSiBuild() {
+  if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) await connection();
+}
+
+// 2. Pour le cadre du site : une liste vide plutôt qu'une page cassée
+export async function lireCategoriesSiPossible(): Promise<Categorie[] | null> {
+  try {
+    return await lireCategories();
+  } catch {
+    return null;   // l'en-tête affiche seulement « Tous les produits »
+  }
+}
+```
+
+Le composant qui lit les catégories est mis sous `<Suspense>`, avec en repli une barre de la même hauteur : la page s'affiche tout de suite, et le menu arrive quand l'API répond. Pourquoi ne pas tout simplement mettre `return []` **dans** la fonction en cache ? Parce que le cache garderait cette liste vide plusieurs minutes, alors qu'une erreur, elle, n'est jamais mise en cache.
+
+## 6.5 Sauvegarder sans créer une nouvelle fuite
+
+Une sauvegarde, c'est **une copie complète des données** : clients, téléphones, chiffre d'affaires, factures fournisseurs. Volée, elle fait autant de dégâts que la base elle-même. D'où le **chiffrement asymétrique** avec age :
+
+| Clé | Où | Permet de |
+|---|---|---|
+| publique `age1…` | sur le serveur (`.env`) | **chiffrer** |
+| privée `AGE-SECRET-KEY-…` | hors du serveur (gestionnaire de mots de passe + clé USB) | **déchiffrer** |
+
+Le serveur peut écrire des sauvegardes qu'il est incapable de relire. Un pirate qui prend le serveur ne lit pas les anciennes archives, et le fournisseur de stockage distant non plus.
+
+La règle classique est **3-2-1** : 3 copies des données, sur 2 supports différents, dont 1 ailleurs. Ici : la base en service, l'archive sur le serveur, la copie chez un autre fournisseur. Et la copie se fait avec `rclone copy`, jamais `sync` : `sync` rend la destination identique à la source, donc si quelqu'un efface les archives du serveur, `sync` efface aussi les copies.
+
+## 6.6 Une sauvegarde qui n'a jamais été relue n'existe pas
+
+Beaucoup d'entreprises découvrent le jour de la panne que leurs sauvegardes étaient vides, incomplètes ou illisibles. Le script `tester_restauration.sh` le vérifie **avant** :
+
+1. déchiffrer, puis vérifier les empreintes SHA-256 (un seul octet changé et tout est refusé) ;
+2. restaurer dans une base **temporaire** (la production n'est pas touchée) ;
+3. comparer au **manifeste** écrit au moment de la sauvegarde : version du schéma, nombre de lignes de chaque table, nombre de fichiers.
+
+Un test doit aussi savoir **échouer** : on a vérifié qu'une mauvaise clé et une archive abîmée font échouer le test avec un message clair. Puis on a fait le vrai exercice : effacer **tous** les volumes de la production de test, repartir d'une base vide, restaurer, et retrouver le produit, sa photo et la pièce justificative.
+
+## 6.7 Trois pièges de shell rencontrés
+
+```sh
+set -eu            # -e : s'arrêter à la première erreur ; -u : une variable vide est une erreur
+umask 077          # fichiers créés en rw------- (sans ça, l'image les créait en rw-rw-rw-)
+trap 'exit 0' TERM # répondre au signal d'arrêt de Docker
+sleep 3600 &       # en arrière-plan…
+wait $!            # …pour que le trap puisse interrompre l'attente
+```
+
+- **PID 1** : le premier processus d'un conteneur ignore les signaux qu'on ne lui a pas appris à traiter. Sans `trap`, `docker stop` attendait 10 secondes avant de tuer le planificateur ; avec, 122 ms.
+- **Le zéro qui change tout** : dans `$(( 08 ))`, le shell lit « 08 » en **octal**, où le chiffre 8 n'existe pas, et plante. `expr "08" + 0` lit bien 8.
+- **Lire avant de croire** : `shellcheck` analyse les scripts sans les lancer ; l'intégration continue le passe à chaque envoi.
+
+## 6.8 L'intégration continue
+
+À chaque envoi sur GitHub, `.github/workflows/ci.yml` lance quatre tâches **en parallèle** sur des machines neuves : tests du backend sur un vrai PostgreSQL, lint + types + build du frontend, construction des images de production avec validation du Caddyfile et du compose, shellcheck. Une machine neuve ne contient que le dépôt : si ça marche là-bas, ça ne dépend pas d'un réglage oublié sur ton PC. La règle de déploiement devient simple : **on ne met en ligne que ce qui est vert**.
+
+## Exercices
+
+1. Dans `docker-compose.prod.yml`, ajoute temporairement `ports: ["8000:8000"]` au service `backend`. Quelle protection de D-027 vient de tomber ? Qu'est-ce que `ufw` aurait fait (indice : DEPLOIEMENT.md §4.2) ? Retire la ligne.
+2. Pourquoi la sauvegarde s'exécute-t-elle avec la clé **publique**, alors que le test de restauration demande la clé **privée** ? Que se passerait-il si on mettait les deux dans `.env` ?
+3. Écris la commande `find` qui liste les archives quotidiennes de plus de 14 jours **sans les supprimer**. Pourquoi vaut-il mieux la lancer avant d'ajouter `-delete` ?
+4. Le manifeste compte les lignes de chaque table **après** `pg_dump`. Dans quel cas rare le test de restauration pourrait-il signaler une différence alors que la sauvegarde est bonne ?
+5. Lance `docker compose -f docker-compose.prod.yml config` **sans** fichier `.env`. Lis le message. Pourquoi est-ce mieux qu'une valeur par défaut comme en développement ?
+
+<details><summary>Correction de l'exercice 1</summary>
+
+L'API devient joignable directement depuis Internet, sans passer par Caddy : sans HTTPS, sans en-têtes de sécurité, avec `/docs` (la carte complète de l'API) visible de tous. `ufw` ne l'aurait **pas** empêché : Docker écrit ses propres règles de pare-feu pour les ports publiés, avant celles d'`ufw`. C'est pourquoi la règle est « aucun `ports:` sauf sur Caddy », et pas « le pare-feu nous protège ».
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+Chiffrer ne demande que la clé publique ; seul le déchiffrement demande la clé privée. Le serveur fait la sauvegarde toutes les nuits, sans personne : il n'a besoin que de la publique. Le test et la restauration sont faits par une personne, qui apporte la clé privée le temps de l'opération puis l'efface (`shred -u`). Avec les deux clés dans `.env`, un pirate du serveur pourrait relire toutes les archives, y compris les copies distantes : le chiffrement ne protégerait plus de rien.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+```sh
+find sauvegardes/quotidien -name 'em2d-*.tar.age' -mtime +14 -print
+```
+
+`-print` montre ce qui **serait** supprimé. Une faute dans le motif ou dans le dossier (`sauvegardes/` au lieu de `sauvegardes/quotidien`, `-mtime -14` au lieu de `+14`) supprimerait les mauvais fichiers, et une sauvegarde supprimée ne se récupère pas. On vérifie la liste d'abord, puis on ajoute `-delete`.
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+Si une commande, un paiement ou une connexion (journal d'audit) arrive **entre** la fin de `pg_dump` et le comptage : la base comptée a une ligne de plus que la base sauvegardée. Le test signale alors une différence d'une ligne sur une table qui bouge. C'est pour cela que la sauvegarde tourne à 02:30, quand la boutique dort. Une sauvegarde parfaitement cohérente demanderait de compter dans la **même transaction** que `pg_dump` (instantané exporté) : une amélioration possible si l'activité de nuit augmente.
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+`docker compose` refuse et nomme la variable : « required variable POSTGRES_PASSWORD is missing a value: Définir POSTGRES_PASSWORD dans .env ». En développement, une valeur par défaut (`em2d_dev`) fait gagner du temps et ne risque rien. En production, une valeur par défaut serait un mot de passe **connu de quiconque lit le code** (il est écrit dans le dépôt). Mieux vaut un démarrage refusé qu'un site en ligne avec un mot de passe public.
 </details>
 

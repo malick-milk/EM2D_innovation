@@ -82,7 +82,7 @@ Dans le back-office, un `403` affiche une page claire au lieu d'une erreur techn
 
 ---
 
-## 3. Protections en place (étapes 1 à 5)
+## 3. Protections en place (étapes 1 à 6)
 
 | Menace | Protection | Où |
 |---|---|---|
@@ -123,6 +123,13 @@ Dans le back-office, un `403` affiche une page claire au lieu d'une erreur techn
 | Effacer une dépense gênante sans trace | Création, correction et suppression écrites au journal d'audit (avant / après) | `erp/finances.py` |
 | Rapport financier envoyé à n'importe qui | Rapports Excel et PDF servis à la demande, au rôle comptable, jamais stockés ni mis en cache | `erp/routes_gestion.py` |
 | Fuite d'informations techniques | Messages d'erreur génériques ; `/api/sante` ne donne jamais le détail d'une panne | `systeme/routes.py` |
+| Écoute ou modification du trafic (Wi-Fi public) | HTTPS obligatoire : HTTP redirigé (308), HSTS un an, cookies `Secure` (étape 6) | `caddy/Caddyfile` |
+| Attaque directe de l'API, de la base ou de Redis | Rien n'est publié sauf Caddy (80, 443) ; API, base et Redis sur un réseau Docker interne sans accès Internet ; l'API répond 404 vue de l'extérieur | `docker-compose.prod.yml` |
+| Site affiché dans un cadre piégé, type de fichier deviné | `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` ; ni `Server` ni `X-Powered-By` | `caddy/Caddyfile`, `next.config.ts` |
+| Démarrer la production avec un secret oublié | `${VAR:?…}` : `docker compose` refuse de démarrer et nomme la variable manquante | `docker-compose.prod.yml` |
+| Vol ou fuite d'une sauvegarde | Archives chiffrées avec la clé **publique** age ; la clé privée n'est jamais sur le serveur ; fichiers en `600` | `sauvegarde/` (D-027) |
+| Pirate du serveur qui efface aussi les sauvegardes | Copie distante avec `rclone copy` (jamais `sync`), clé d'accès sans droit de suppression conseillée | `sauvegarder.sh` |
+| Code de l'API modifié par l'API elle-même | En production, le code appartient à root ; l'utilisateur de l'API n'écrit que dans `media/` et `pieces/` | `backend/Dockerfile` (cible `prod`) |
 
 ---
 
@@ -144,17 +151,23 @@ Le mot de passe est saisi sans s'afficher (`getpass`) : il n'apparaît ni à l'�
 |---|---|---|
 | La déconnexion ne révoque pas le jeton de renouvellement côté serveur | S'il a été copié, il reste utilisable jusqu'à 7 jours | Liste de révocation dans Redis, ou rotation avec détection de réutilisation |
 | Pas de double authentification | Un mot de passe volé suffit | TOTP (application d'authentification) pour les administrateurs, après la V1 |
+| Sauvegarde une fois par nuit | Une panne grave fait perdre la journée en cours | Archivage continu des journaux PostgreSQL si le volume le justifie |
 | Pas de réinitialisation de mot de passe par e-mail | Un administrateur doit le faire | Avec l'envoi d'e-mails (service d'envoi à choisir) |
 | E-mail des comptes clients non vérifié | Une commande peut être rattachée à la fiche d'un autre ; l'historique d'avant le compte reste masqué | Vérification d'e-mail avec l'envoi d'e-mails (D-018) |
-| Les pièces justificatives sont sur le disque du serveur, non chiffrées | Une copie du disque les expose ; pas encore de sauvegarde | Volume dédié sauvegardé et chiffré (étape 6) |
-| Les photos sont servies par FastAPI | Moins rapide qu'un serveur web | Le reverse proxy les servira directement en production (étape 6) |
+| Les pièces justificatives sont en clair sur le disque du serveur | Une copie du disque les expose (les **sauvegardes**, elles, sont chiffrées depuis l'étape 6) | Disque chiffré chez l'hébergeur, si proposé |
 
 ---
 
-## 6. Avant la mise en production (étape 6)
+## 6. Mise en production (étape 6, D-027)
 
-- [ ] `JWT_CLE` longue et aléatoire dans `.env` (`python -c "import secrets; print(secrets.token_urlsafe(48))"`).
-- [ ] `ENVIRONNEMENT=production` (cookies `Secure`, données de démonstration interdites).
-- [ ] HTTPS obligatoire (reverse proxy) ; le port 8000 de l'API n'est pas exposé sur Internet.
-- [ ] `PROXIES_DE_CONFIANCE` limité aux adresses réelles du reverse proxy et du serveur Next.js.
-- [ ] Mots de passe PostgreSQL forts ; ports de la base et de Redis non exposés.
+Le guide complet est [DEPLOIEMENT.md](DEPLOIEMENT.md). Liste de contrôle de sécurité :
+
+- [x] `JWT_CLE` longue et aléatoire : obligatoire, le démarrage est refusé sinon.
+- [x] `ENVIRONNEMENT=production` (cookies `Secure`, données de démonstration interdites) : fixé dans `docker-compose.prod.yml`.
+- [x] HTTPS obligatoire (Caddy) ; le port 8000 de l'API n'est pas exposé.
+- [x] `PROXIES_DE_CONFIANCE` : la valeur par défaut (réseaux privés) convient, car seul Next.js, sur le réseau interne, peut joindre l'API ; Caddy remplace l'en-tête `X-Forwarded-For` envoyé par le visiteur par son adresse réelle.
+- [x] Mot de passe PostgreSQL obligatoire ; ports de la base et de Redis non exposés.
+- [x] Sauvegardes chiffrées, restauration testée (vérifiée de bout en bout, D-027).
+- [ ] Sur le serveur : connexion SSH par clé seulement, root interdit, pare-feu, mises à jour automatiques (DEPLOIEMENT.md §4).
+- [ ] Clé privée age en deux exemplaires hors du serveur (DEPLOIEMENT.md §5.3).
+- [ ] Premier test de restauration sur le vrai serveur, puis chaque trimestre (DEPLOIEMENT.md §6.3).
