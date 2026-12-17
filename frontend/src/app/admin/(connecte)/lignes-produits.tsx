@@ -7,25 +7,35 @@ import { Label } from "@/components/ui/label";
 
 export type ProduitChoix = { id: number; reference: string; nom: string; stock_actuel: number };
 
+/** Ligne déjà saisie (modification d'un devis) : les champs partent remplis. */
+export type LigneInitiale = { produit_id: number; quantite: number; prix?: string; remise?: string };
+
 /**
  * Lignes « produit + quantité (+ prix) » d'un formulaire : bon de commande ou vente
  * saisie par l'équipe. Les champs portent le même nom sur chaque ligne
- * (produit_id, quantite, prix) : la Server Action les relit avec FormData.getAll().
+ * (produit_id, quantite, prix, remise) : la Server Action les relit avec FormData.getAll().
  */
 export function LignesProduits({
   produits,
   avecPrix = false,
   initial,
   montrerStock = false,
+  avecRemise = false,
+  aidePrix = "Prix fournisseur",
+  lignesInitiales = [],
 }: {
   produits: ProduitChoix[];
   avecPrix?: boolean;
   initial?: number;
   montrerStock?: boolean;
+  avecRemise?: boolean;
+  aidePrix?: string;
+  lignesInitiales?: LigneInitiale[];
 }) {
   // Chaque ligne garde une clé stable : supprimer la 2e ne mélange pas les saisies
-  const [cles, setCles] = useState<number[]>([0]);
-  const [suivante, setSuivante] = useState(1);
+  const depart = Math.max(1, lignesInitiales.length);
+  const [cles, setCles] = useState<number[]>(() => Array.from({ length: depart }, (_, i) => i));
+  const [suivante, setSuivante] = useState(depart);
 
   return (
     <fieldset className="space-y-3">
@@ -37,7 +47,7 @@ export function LignesProduits({
             <select
               id={`produit-${cle}`}
               name="produit_id"
-              defaultValue={rang === 0 && initial ? String(initial) : ""}
+              defaultValue={lignesInitiales[cle] ? String(lignesInitiales[cle].produit_id) : rang === 0 && initial ? String(initial) : ""}
               required={rang === 0}
               className="h-11 w-full rounded-lg border border-input bg-white px-3"
             >
@@ -52,12 +62,33 @@ export function LignesProduits({
           </div>
           <div className="w-24 space-y-1">
             <Label htmlFor={`quantite-${cle}`}>Quantité</Label>
-            <Input id={`quantite-${cle}`} name="quantite" type="number" min={1} max={100000} defaultValue={1} required inputMode="numeric" />
+            <Input id={`quantite-${cle}`} name="quantite" type="number" min={1} max={100000} defaultValue={lignesInitiales[cle]?.quantite ?? 1} required inputMode="numeric" />
           </div>
           {avecPrix && (
             <div className="w-40 space-y-1">
               <Label htmlFor={`prix-${cle}`}>Prix unitaire HT</Label>
-              <Input id={`prix-${cle}`} name="prix" inputMode="decimal" placeholder="Prix fournisseur" />
+              <Input
+                id={`prix-${cle}`}
+                name="prix"
+                inputMode="decimal"
+                placeholder={aidePrix}
+                defaultValue={lignesInitiales[cle]?.prix}
+              />
+            </div>
+          )}
+          {avecRemise && (
+            <div className="w-28 space-y-1">
+              <Label htmlFor={`remise-${cle}`}>Remise %</Label>
+              <Input
+                id={`remise-${cle}`}
+                name="remise"
+                type="number"
+                min={0}
+                max={100}
+                step="0.01"
+                inputMode="decimal"
+                defaultValue={lignesInitiales[cle]?.remise ?? "0"}
+              />
             </div>
           )}
           {cles.length > 1 && (

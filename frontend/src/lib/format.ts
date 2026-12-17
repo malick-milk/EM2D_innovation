@@ -111,3 +111,58 @@ export const LIBELLES_BON = {
 export function quantiteSignee(n: number): string {
   return n > 0 ? `+${n}` : `−${Math.abs(n)}`;
 }
+
+// --- Étape 5 : gestion -------------------------------------------------------------
+
+export const LIBELLES_DEVIS = {
+  brouillon: "Brouillon",
+  envoye: "Envoyé",
+  accepte: "Accepté",
+  refuse: "Refusé",
+  expire: "Expiré",
+} as const;
+
+export const MOYENS_DEPENSE = {
+  especes: "Espèces",
+  wave: "Wave",
+  orange_money: "Orange Money",
+  carte: "Carte bancaire",
+  virement: "Virement",
+  cheque: "Chèque",
+} as const;
+
+export const NATURES_REVENU = {
+  subvention: "Subvention",
+  apport: "Apport de l'exploitant",
+  exceptionnel: "Produit exceptionnel",
+  autre: "Autre",
+} as const;
+
+export const LIBELLES_TRANCHE = {
+  "0-30": "0 à 30 jours",
+  "31-60": "31 à 60 jours",
+  "61-90": "61 à 90 jours",
+  "plus-90": "Plus de 90 jours",
+} as const;
+
+/** Date du jour à Dakar au format AAAA-MM-JJ (valeur d'un <input type="date">). */
+export function aujourdhuiDakar(): string {
+  // en-CA écrit les dates « 2026-12-17 » : exactement le format ISO attendu
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Dakar" }).format(new Date());
+}
+
+/** Une période valide d'URL (?debut=…&fin=…), sinon rien : l'API prend alors le mois en cours. */
+export function lirePeriode(debut?: string, fin?: string): { debut?: string; fin?: string } {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  return {
+    ...(debut && iso.test(debut) && { debut }),
+    ...(fin && iso.test(fin) && { fin }),
+  };
+}
+
+/** "12.5" -> "+12,5 %", "-3" -> "−3 %". */
+export function formatEvolution(pct: string): string {
+  const n = Number(pct);
+  const texte = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(Math.abs(n));
+  return `${n > 0 ? "+" : n < 0 ? "−" : ""}${texte} %`;
+}

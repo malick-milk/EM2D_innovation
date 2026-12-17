@@ -325,3 +325,98 @@ export type ProduitStock = {
 };
 
 export type ResumeStock = { valeur: string; ruptures: number; stock_bas: number; bons_en_cours: number };
+
+// --- Étape 5 : devis, dépenses, revenus, indicateurs --------------------------------
+
+export type StatutDevis = "brouillon" | "envoye" | "accepte" | "refuse" | "expire";
+
+export type DevisResume = {
+  id: number;
+  numero: string;
+  client_id: number;
+  client_nom: string;
+  /** Statut EFFECTIF : « expire » est calculé par l'API quand la date est passée. */
+  statut: StatutDevis;
+  valide_jusqu_au: string;
+  total_ttc: string;
+  cree_le: string;
+  commande_id: number | null;
+  commande_numero: string | null;
+};
+
+export type LigneDevis = {
+  id: number;
+  produit_id: number;
+  libelle: string;
+  quantite: number;
+  prix_unitaire_ht: string;
+  remise_pct: string;
+  taux_tva: string;
+  total_ht: string;
+};
+
+export type DevisDetail = DevisResume & {
+  client_telephone: string | null;
+  client_email: string | null;
+  sous_total_ht: string;
+  total_tva: string;
+  notes: string | null;
+  lignes: LigneDevis[];
+};
+
+export type CategorieDepense = { id: number; nom: string; charge: boolean };
+
+export type Depense = {
+  id: number;
+  categorie_id: number;
+  categorie_nom: string;
+  charge: boolean;
+  libelle: string;
+  montant: string;
+  date_depense: string;
+  fournisseur_id: number | null;
+  fournisseur_nom: string | null;
+  bon_commande_id: number | null;
+  bon_commande_numero: string | null;
+  moyen_paiement: MoyenDepense | null;
+  a_piece: boolean;
+  cree_le: string;
+};
+
+export type MoyenDepense = "especes" | "wave" | "orange_money" | "carte" | "virement" | "cheque";
+export type NatureRevenu = "subvention" | "apport" | "exceptionnel" | "autre";
+
+export type Revenu = { id: number; libelle: string; nature: NatureRevenu; montant: string; date_revenu: string; cree_le: string };
+export type RevenuConsolide = { date_revenu: string; origine: string; reference: string; montant: string };
+
+/** Une page d'éléments + le nombre et la somme de TOUS ceux du filtre. */
+export type ListeMontants<T> = { elements: T[]; nombre: number; total: string };
+
+export type Comparaison = { valeur: string; precedente: string; evolution_pct: string | null };
+
+export type Kpi = {
+  periode: { debut: string; fin: string; jours: number; precedente_debut: string; precedente_fin: string };
+  ca_ht: Comparaison;
+  marge_brute: Comparaison;
+  taux_marge: Comparaison;
+  nb_commandes: Comparaison;
+  panier_moyen: Comparaison;
+  encaissements: Comparaison;
+  revenus_divers: Comparaison;
+  charges: Comparaison;
+  achats_marchandises: Comparaison;
+  resultat: Comparaison;
+  creances: { total: string; nombre: number; tranches: { tranche: "0-30" | "31-60" | "61-90" | "plus-90"; nombre: number; montant: string }[] };
+  stock: {
+    valeur: string;
+    ruptures: number;
+    stock_bas: number;
+    cout_des_ventes: string;
+    rotation_annuelle: string | null;
+    jours_de_stock: string | null;
+  };
+  devis: { emis: number; acceptes: number; taux_transformation: string | null };
+  mois: { mois: string; ca_ht: string; marge_brute: string; charges: string }[];
+  top_produits: { produit_id: number; reference: string; nom: string; quantite: number; ca_ht: string; marge_brute: string }[];
+  par_categorie: { categorie: string; ca_ht: string; marge_brute: string }[];
+};

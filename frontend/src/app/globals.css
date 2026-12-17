@@ -37,6 +37,11 @@
   /* Neutres et sémantiques */
   --color-ink-muted: #6b5a4e; /* texte secondaire : 6,1:1 sur crème, 4,7:1 sur sable */
   --color-trait: #9a8472; /* bordure des champs : 3,6:1 sur blanc (WCAG 1.4.11) */
+  /* Séries des graphiques (D-025), validées par script : clarté OKLCH 0,43–0,78,
+     chroma ≥ 0,10, écart daltonisme ΔE 11 (protan), contraste ≥ 3:1 sur blanc.
+     Le brun du texte (#2b1e17) échoue (trop sombre, trop gris) : jamais en série. */
+  --color-serie-1: #e4572e;
+  --color-serie-2: #8a4b1c;
   --color-success: #1f7a4d;
   --color-warning: #b45309;
   --color-danger: #b91c1c;

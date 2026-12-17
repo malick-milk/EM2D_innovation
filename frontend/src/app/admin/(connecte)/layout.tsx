@@ -4,13 +4,19 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Logo } from "@/components/logo";
 import { utilisateurConnecte } from "@/lib/session";
+import type { Role } from "@/lib/types";
 import { seDeconnecter } from "../actions";
 
 export const metadata: Metadata = { title: { default: "Back-office", template: "%s · Back-office EM2D" }, robots: { index: false } };
 
-const LIENS = [
+type Lien = { href: string; libelle: string; roles?: readonly Role[] };
+
+// `roles` absent : lien visible par toute l'équipe. Masquer un lien n'est qu'un
+// confort : c'est l'API qui refuse (403) un rôle qui n'a pas le droit.
+const LIENS: readonly Lien[] = [
   { href: "/admin", libelle: "Tableau de bord" },
   { href: "/admin/commandes", libelle: "Commandes" },
+  { href: "/admin/devis", libelle: "Devis", roles: ["administrateur", "gestionnaire", "comptable"] },
   { href: "/admin/factures", libelle: "Factures" },
   { href: "/admin/clients", libelle: "Clients" },
   { href: "/admin/produits", libelle: "Produits" },
@@ -19,8 +25,11 @@ const LIENS = [
   { href: "/admin/fournisseurs", libelle: "Fournisseurs" },
   { href: "/admin/livraison", libelle: "Livraison" },
   { href: "/admin/messages", libelle: "Messages" },
+  { href: "/admin/finances", libelle: "Finances", roles: ["administrateur", "comptable"] },
+  { href: "/admin/depenses", libelle: "Dépenses", roles: ["administrateur", "comptable"] },
+  { href: "/admin/revenus", libelle: "Revenus divers", roles: ["administrateur", "comptable"] },
   { href: "/admin/utilisateurs", libelle: "Utilisateurs" },
-] as const;
+];
 
 export default function GabaritAdmin({ children }: LayoutProps<"/admin">) {
   return (
@@ -33,13 +42,10 @@ export default function GabaritAdmin({ children }: LayoutProps<"/admin">) {
         </div>
         <nav aria-label="Back-office">
           <ul className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col">
-            {LIENS.map((l) => (
-              <li key={l.href}>
-                <Link href={l.href} className="block rounded-lg px-3 py-2 whitespace-nowrap hover:bg-brun-800">
-                  {l.libelle}
-                </Link>
-              </li>
-            ))}
+            {/* Le rôle vient de la session : en attendant, les liens communs seulement */}
+            <Suspense fallback={<Liens role={null} />}>
+              <LiensSelonRole />
+            </Suspense>
             <li>
               <Link href="/" className="block rounded-lg px-3 py-2 whitespace-nowrap text-white/70 hover:bg-brun-800">
                 Voir le site ↗
@@ -64,6 +70,22 @@ export default function GabaritAdmin({ children }: LayoutProps<"/admin">) {
       </div>
     </div>
   );
+}
+
+function Liens({ role }: { role: Role | null }) {
+  return LIENS.filter((l) => !l.roles || (role && l.roles.includes(role))).map((l) => (
+    <li key={l.href}>
+      <Link href={l.href} className="block rounded-lg px-3 py-2 whitespace-nowrap hover:bg-brun-800">
+        {l.libelle}
+      </Link>
+    </li>
+  ));
+}
+
+async function LiensSelonRole() {
+  // Même requête que <Utilisateur /> : fetch la déduplique pendant le rendu
+  const moi = await utilisateurConnecte();
+  return <Liens role={moi.role} />;
 }
 
 async function Utilisateur() {

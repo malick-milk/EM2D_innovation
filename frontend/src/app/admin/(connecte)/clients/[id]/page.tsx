@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BadgeStatut } from "@/components/commande";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ErreurApi } from "@/lib/api";
@@ -47,6 +48,9 @@ async function Fiche({ params }: Pick<PageProps<"/admin/clients/[id]">, "params"
         <h1 className="text-2xl font-bold">{client.raison_sociale ?? client.nom}</h1>
         {client.type_client === "entreprise" && <Badge variant="secondary">Entreprise</Badge>}
         {client.a_un_compte && <Badge variant="outline">A un compte</Badge>}
+        <Link href={`/admin/devis/nouveau?client=${client.id}`} className={`${buttonVariants({ variant: "outline" })} ml-auto`}>
+          Faire un devis
+        </Link>
       </div>
       <Card>
         <CardHeader>
