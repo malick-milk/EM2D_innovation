@@ -14,6 +14,8 @@ RUN npm ci
 # --- Construction de production ------------------------------------------------
 FROM dependances AS construction
 COPY . .
+# public/ peut être vide, et Git ne garde pas les dossiers vides : on le crée au besoin
+RUN mkdir -p public
 # Les photos sont demandées au même domaine (/media/…, servies par Caddy) : adresse vide.
 # Une variable NEXT_PUBLIC_ est écrite dans le code envoyé au navigateur PENDANT la build.
 ENV NEXT_PUBLIC_API_URL=""

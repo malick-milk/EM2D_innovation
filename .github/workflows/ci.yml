@@ -67,6 +67,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      # PageProps, LayoutProps, RouteContext : types générés par Next.js dans .next/types.
+      # Une machine neuve ne les a pas encore : on les génère avant de vérifier les types.
+      - run: npx next typegen
       - run: npx tsc --noEmit
       # Sans API, comme dans l'image Docker : la build ne doit pas en dépendre (lib/api.ts)
       - run: npm run build
