@@ -647,4 +647,28 @@ CREATE VIEW v_controle_stock AS
     GROUP BY p.id
     HAVING p.stock_actuel <> coalesce(sum(m.quantite), 0);
 
+-- ANA (D-029, étape « audience ») : mesure d'audience sans cookie ni donnée personnelle.
+-- visiteur = sha256(sel du jour | IP | navigateur) tronqué ; l'IP n'est jamais stockée.
+-- Purge à 13 mois (sauvegarde/scripts/purger.sh).
+CREATE TABLE visites (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    cree_le     timestamptz NOT NULL DEFAULT now(),
+    evenement   text NOT NULL DEFAULT 'vue' CHECK (evenement IN ('vue', 'ajout_panier', 'commande')),
+    visiteur    char(16) NOT NULL,
+    chemin      text NOT NULL,
+    type_page   text NOT NULL CHECK (type_page IN ('accueil', 'liste', 'produit', 'panier',
+                    'commande', 'confirmation', 'compte', 'autre')),
+    produit_id  bigint REFERENCES produits (id) ON DELETE SET NULL,
+    categorie   text,
+    recherche   text CHECK (char_length(recherche) <= 100),
+    resultats   integer CHECK (resultats >= 0),
+    source      text NOT NULL CHECK (source IN ('direct', 'moteur', 'reseau_social', 'site',
+                    'campagne', 'interne')),
+    referent    text,
+    campagne    text,
+    appareil    text NOT NULL CHECK (appareil IN ('mobile', 'tablette', 'ordinateur'))
+);
+CREATE INDEX visites_cree_le_brin ON visites USING brin (cree_le);
+CREATE INDEX visites_produit_idx ON visites (produit_id) WHERE produit_id IS NOT NULL;
+
 COMMIT;

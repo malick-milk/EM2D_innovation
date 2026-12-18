@@ -488,3 +488,47 @@ Les nouvelles icônes passent par le dictionnaire (§11) : `ICONES.trier` (Arrow
 ![Boutique sur ordinateur, triée par prix, en stock uniquement](assets/parcours-achat/bureau-boutique.png)
 
 ![Fiche produit sur ordinateur avec « Dans le rayon Réseaux »](assets/parcours-achat/bureau-produit.png)
+
+---
+
+## 13. Audience du site (D-029)
+
+La page `/admin/audience` suit les règles des graphiques (§10) et réutilise les briques du tableau financier, rassemblées dans `admin/(connecte)/indicateurs.tsx` :
+
+| Brique | Rôle |
+|---|---|
+| `RaccourcisPeriode` | Pastilles 7 jours, 30 jours, Ce mois, Mois dernier, Cette année, 12 mois ; celle de la période affichée est pleine (`orange-700`) |
+| `Tuile` | Chiffre + évolution ; `format` = `fcfa`, `entier`, `pourcent` ou `decimal` |
+| `Evolution` | Flèche + pourcentage vs période précédente, vert ou rouge **et** une flèche (jamais la couleur seule) |
+| `Barres` | Barres horizontales d'une série, piste `sable-100` ; `echelle={100}` pour des parts (appareils), sinon relatives au plus grand |
+
+| Bloc | Forme | Pourquoi |
+|---|---|---|
+| Visites (chiffre de tête) | Grand nombre blanc sur fond brun | Un seul chiffre de tête par écran (§10.2) |
+| Visites par jour | Courbe d'une série (`serie-1`, trait 2 px, aire à 10 %) ; ligne verticale pointillée, point de 5 px cerclé de blanc et infobulle au survol et au clavier ; **dernier segment pointillé** quand la période finit aujourd'hui (« journée en cours ») | Une tendance se lit en ligne ; le pointillé évite de croire à une chute alors que la journée n'est pas finie |
+| Parcours d'achat | Entonnoir en barres horizontales, toutes en `serie-1` ; la plus forte perte est écrite en rouge `danger` avec une icône ; phrase « Pour 100 visites : … » | Le rouge est un état (« ici on perd des clients »), pas une série |
+| Appareils | `Barres` à l'échelle 100, icône par appareil | Des parts d'un tout, sans camembert |
+| Heures d'affluence | 24 colonnes CSS ; l'heure de pointe en `serie-2`, les autres en `serie-1` à 60 % ; infobulle au survol et au focus | Repérer d'un coup d'œil quand publier ou répondre |
+| Sources | Tableau (visites, part, commandes, conversion) + liste des sites d'origine ; conseil `utm_source` | Des nombres à comparer précisément : un tableau vaut mieux qu'un graphique |
+| Produits | Tableau ; signal « Beaucoup vu, peu ajouté » (icône + texte) quand vues ≥ 20 et taux d'ajout < moitié de la moyenne | Pointe les fiches à retravailler (prix, photo, description) |
+| Recherches | Liste des plus fréquentes ; recherches **sans résultat** en pastilles `danger` claires | Ce que les clients veulent et ne trouvent pas |
+
+Icônes ajoutées au dictionnaire (§11) : `ICONES.visites` (Footprints), `pagesVues` (Eye), `pagesParVisite` (Files), `conversion` (Target), `rebond` (Undo2), `rechercheVide` (SearchX) ; `ICONES_SOURCE` (Globe, Search, Share2, MousePointerClick, Megaphone) ; `ICONES_APPAREIL` (Smartphone, Tablet, Monitor) ; rubrique `ChartLine`.
+
+Sur l'accueil du back-office, une carte « Visites du site (7 jours) » rappelle le nombre de visites et la conversion ; elle n'apparaît que pour les rôles qui ont accès à l'audience.
+
+*Captures prises avec des données **simulées** (`donnees_demo.py`), pas du trafic réel.*
+
+![Tableau de bord Audience sur ordinateur (données simulées)](assets/audience/tableau-de-bord.png)
+
+![Courbe des visites : survol d'un jour, journée en cours en pointillé (données simulées)](assets/audience/courbe-survol.png)
+
+![Entonnoir : la plus forte perte est signalée (données simulées)](assets/audience/entonnoir.png)
+
+![Sources : tableau, sites d'origine et conseil UTM (données simulées)](assets/audience/sources.png)
+
+![Recherches, dont celles sans résultat (données simulées)](assets/audience/recherches.png)
+
+![Audience sur téléphone (données simulées)](assets/audience/telephone.png)
+
+![Accueil du back-office avec la carte Visites (données simulées)](assets/audience/accueil-carte.png)

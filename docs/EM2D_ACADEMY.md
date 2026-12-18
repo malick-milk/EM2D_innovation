@@ -18,6 +18,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [Intermède 3](#intermède-3--des-icônes-cohérentes-avec-lucide-d-026) | — | Icônes Lucide, dictionnaire typé, menu actif (D-026) |
 | [6](#leçon-6--mettre-en-ligne-et-protéger-les-données) | 6 | Images de production, HTTPS avec Caddy, surface d'attaque, build sans API, sauvegardes chiffrées et testées, scripts shell, intégration continue |
 | [Intermède 4](#intermède-4--un-parcours-dachat-pensé-pour-le-téléphone-d-028) | — | Audit mobile, tri sûr côté API, formulaires GET, boutons porteurs de valeur, IntersectionObserver, frontière client / serveur (D-028) |
+| [Intermède 5](#intermède-5--mesurer-laudience-sans-espionner-d-029) | — | Analyse du trafic sans cookie : empreinte salée du jour, sendBeacon, `after()`, entonnoir de conversion en SQL (`bool_or`, `FILTER`, `array_agg`), index BRIN, simulation reproductible (D-029) |
 
 ---
 
@@ -1878,3 +1879,214 @@ Les trois clics partent avec la **même** valeur (`quantite + 1` calculée sur l
 Sur ordinateur, la fiche est en deux colonnes : l'encadré d'achat est à droite, en haut, visible dès l'arrivée, et la description est assez courte pour qu'il reste à l'écran. La barre ferait doublon. Sur téléphone, tout est empilé en une colonne : l'encadré passe sous la photo, puis disparaît quand on lit la suite. C'est là que la barre sert.
 </details>
 
+
+---
+
+# Intermède 5 — Mesurer l'audience sans espionner (D-029)
+
+Le fondateur demande « plus d'analyse du trafic ». Le réflexe du métier serait de coller le script de Google Analytics dans le `<head>` et de passer à autre chose. On ne le fait pas, pour trois raisons : ce script dépose des cookies, il envoie le parcours de chaque client à un tiers, et la loi (au Sénégal comme en Europe) impose alors un bandeau de consentement. On construit donc une mesure **maison**, qui répond aux questions de la boutique sans rien savoir de personne. C'est aussi un excellent exercice d'analyse de données de bout en bout : collecte, nettoyage, stockage, agrégation, visualisation.
+
+## 1. Les questions d'abord, les données ensuite
+
+En analyse de données, on part toujours des **questions**, puis on stocke le strict nécessaire pour y répondre :
+
+| Question du fondateur | Donnée nécessaire |
+|---|---|
+| Combien de gens viennent ? | Distinguer deux visiteurs **le même jour** |
+| D'où viennent-ils ? | Le domaine du site d'origine, la campagne |
+| Qu'est-ce qu'ils regardent ? | Le chemin, le produit, la recherche |
+| Où s'arrêtent-ils avant d'acheter ? | Le type de page et les événements panier / commande |
+| Téléphone ou ordinateur ? | La largeur de l'écran |
+
+Aucune de ces questions ne demande de savoir **qui** est le visiteur, ni de le reconnaître la semaine suivante. Ce constat guide tout le reste : c'est le principe de **minimisation des données**.
+
+## 2. Compter des visiteurs sans les connaître : l'empreinte salée du jour
+
+Pour compter les visiteurs, il faut reconnaître une même personne d'une page à l'autre. Sans cookie, il reste l'adresse IP et le navigateur (User-Agent). Mais stocker l'IP, c'est stocker une donnée personnelle. Le hachage seul ne suffit pas : il n'existe que 4 milliards d'adresses IPv4, et un ordinateur les hache toutes en quelques minutes pour retrouver celle qui donne un hachage connu.
+
+La solution consiste à ajouter un **sel** : un secret aléatoire mélangé au texte avant le hachage, qui change chaque jour et qu'on oublie ensuite.
+
+```python
+# audience/collecte.py (simplifié : le vrai code prévoit aussi Redis en panne)
+def sel_du_jour(jour: str) -> str:
+    cle = f"audience:sel:{jour}"
+    # SET ... NX : seul le premier processus du jour crée le sel, les autres le lisent
+    client_redis.set(cle, secrets.token_hex(16), nx=True, ex=DUREE_SEL)  # 48 h
+    return str(client_redis.get(cle))
+
+def empreinte(adresse_ip: str, agent: str, maintenant: datetime | None = None) -> str:
+    jour = (maintenant or datetime.now(DAKAR)).astimezone(DAKAR).date().isoformat()
+    brut = f"{sel_du_jour(jour)}|{adresse_ip}|{agent}"
+    return hashlib.sha256(brut.encode()).hexdigest()[:16]
+```
+
+À retenir :
+- **`secrets.token_hex(16)`** et non `random` : `secrets` est fait pour les valeurs qu'un attaquant ne doit pas deviner.
+- **`SET cle valeur NX EX 172800`** : `NX` veut dire « seulement si la clé n'existe pas ». Les quatre processus de l'API qui démarrent en même temps finissent avec **le même** sel, et `EX` le fait disparaître tout seul après 48 heures.
+- **Le sel n'est jamais écrit dans PostgreSQL.** Une fois effacé de Redis, personne ne peut recalculer les empreintes de ce jour-là. Elles deviennent de simples étiquettes sans lien avec une IP.
+- **Conséquence voulue** : le lendemain, la même personne a une autre empreinte. On sait compter les visites d'un jour, jamais suivre quelqu'un sur la semaine.
+
+Une **visite**, c'est donc un couple (jour, empreinte). Tout le tableau de bord repose sur cette définition. Il faut l'écrire noir sur blanc (le chiffre de tête le rappelle : « Une visite = un visiteur un jour donné »), sinon chacun interprète le chiffre à sa façon.
+
+## 3. Nettoyer à l'entrée, pas à la sortie
+
+Une donnée sale stockée reste sale pour toujours. `enregistrer()` nettoie donc **avant** d'écrire :
+
+| Entrée brute | Ce qu'on garde | Pourquoi |
+|---|---|---|
+| `https://www.google.com/search?q=routeur` | `google.com` | Le domaine suffit ; l'adresse complète peut contenir des données personnelles |
+| `/suivi/9f1c…e2?nouvelle=1` | `/suivi` | Le jeton donne accès à une commande : c'est un secret |
+| `?q=  Routeur   WIFI ` | `routeur wifi` | Minuscules et espaces réduits, pour regrouper les recherches identiques |
+| User-Agent `Googlebot/2.1` | rien | Un robot n'est pas un client |
+| Un membre de l'équipe connecté | rien | Il fausserait les chiffres |
+
+`urllib.parse.urlsplit` découpe une adresse (`.hostname`, `.path`, `.query`), `parse_qs` lit les paramètres et `str.removeprefix("www.")` normalise le domaine. On ne fait jamais ce découpage avec des `split("/")` faits main : une adresse a trop de cas particuliers (port, identifiants, IPv6).
+
+## 4. Envoyer sans gêner : `sendBeacon` et `after()`
+
+Une mesure ne doit **jamais** ralentir un achat. Deux outils y répondent :
+
+- **Dans le navigateur**, `navigator.sendBeacon("/mesure", blob)` confie l'envoi au navigateur, qui le fait en arrière-plan, même si l'onglet se ferme. Pas de `await`, pas de réponse à attendre. Comme Next.js change de page sans recharger, le composant `MesureAudience` écoute `usePathname()` et `useSearchParams()` et envoie une mesure à chaque changement.
+- **Côté serveur**, dans la server action d'ajout au panier :
+
+```ts
+const [contexte, page] = await Promise.all([contexteVisiteur(), cheminDeLaPage()]);
+after(() => envoyerMesure(contexte, { evenement: "ajout_panier", chemin: page, produit_id }));
+```
+
+`after()` (de `next/server`) exécute la fonction **après** l'envoi de la réponse : le client voit son panier mis à jour, puis la mesure part. Les en-têtes (`cookies()`, `headers()`) sont lus **avant**, parce qu'ils ne sont plus disponibles une fois la réponse partie.
+
+Côté API, `POST /api/mesure` répond **toujours 204**, même si la mesure est refusée (robot, chemin invalide). Un attaquant n'apprend rien, et la page ne voit jamais d'erreur.
+
+## 5. L'entonnoir en une requête SQL
+
+L'entonnoir répond à la question « sur 100 visites, combien voient un produit, ajoutent au panier, commandent ? ». La difficulté : les événements sont des **lignes**, et il faut des **visites**. On regroupe par (jour, visiteur) et on résume chaque groupe par des booléens :
+
+```sql
+WITH ev AS (
+    SELECT *, (cree_le AT TIME ZONE 'Africa/Dakar')::date AS jour
+    FROM visites WHERE cree_le >= :debut AND cree_le < :fin
+),
+visites_jour AS (
+    SELECT jour, visiteur,
+           count(*) FILTER (WHERE evenement = 'vue')             AS pages,
+           bool_or(evenement = 'vue' AND type_page = 'produit')  AS a_vu_produit,
+           bool_or(evenement = 'ajout_panier')                   AS a_ajoute,
+           bool_or(evenement = 'commande')                       AS a_commande,
+           coalesce((array_agg(source ORDER BY cree_le)
+                     FILTER (WHERE source <> 'interne'))[1], 'direct') AS source
+    FROM ev GROUP BY jour, visiteur
+)
+SELECT count(*)                                AS visites,
+       count(*) FILTER (WHERE a_vu_produit)    AS produit,
+       count(*) FILTER (WHERE a_ajoute)        AS panier,
+       count(*) FILTER (WHERE a_commande)      AS commande,
+       count(*) FILTER (WHERE pages = 1)       AS rebonds
+FROM visites_jour;
+```
+
+Trois outils à connaître :
+- **`bool_or(condition)`** vaut vrai si **au moins une** ligne du groupe vérifie la condition. C'est le « est-ce que cette visite a… ? ».
+- **`count(*) FILTER (WHERE …)`** compte seulement certaines lignes. Plusieurs compteurs tiennent dans un seul passage sur la table, là où il faudrait sinon une sous-requête par compteur.
+- **`(array_agg(x ORDER BY t))[1]`** donne la première valeur du groupe dans l'ordre du temps (les tableaux SQL commencent à 1). On s'en sert pour la source de la visite : celle de la **première** page qui n'est pas interne.
+
+Le **taux de conversion** est commandes ÷ visites. Le **rebond** est la part des visites d'une seule page. L'étape qui perd le plus de monde est calculée côté page et écrite en rouge : c'est là qu'il faut agir.
+
+## 6. Un index qui pèse quelques kilo-octets : BRIN
+
+Toutes les requêtes commencent par « sur cette période ». Un index B-tree sur `cree_le` marcherait, mais il grossit avec la table, ligne par ligne. Or la table `visites` a une propriété précieuse : on n'y ajoute qu'**à la fin**, dans l'ordre du temps. Les lignes du 3 décembre sont physiquement voisines.
+
+Un index **BRIN** (*Block Range INdex*) exploite cela : pour chaque groupe de 128 pages du disque, il retient seulement la date minimale et maximale. Pour « novembre », PostgreSQL saute les groupes dont l'intervalle ne touche pas novembre.
+
+```sql
+CREATE INDEX visites_cree_le_brin ON visites USING brin (cree_le);
+```
+
+Piège : l'index ne sert que si l'on filtre **la colonne elle-même**. `WHERE cree_le >= '2026-11-01 00:00+00'` l'utilise. `WHERE (cree_le AT TIME ZONE 'Africa/Dakar')::date >= '2026-11-01'` l'ignore, parce que PostgreSQL devrait calculer l'expression sur chaque ligne. On convertit donc les bornes (minuit à Dakar) en horodatages **avant** la requête.
+
+## 7. Des données de démonstration reproductibles
+
+Un tableau de bord vide ne se teste pas, et on ne peut pas attendre deux mois de vrais visiteurs. `donnees_demo.py` simule 60 jours de trafic :
+
+```python
+# simplifié : le vrai code tire source, appareil et heure avec la même méthode
+alea = random.Random(2026)          # une graine fixe : le même « hasard » à chaque lancement
+source = alea.choices(SOURCES, weights=[35, 30, 20, 8, 7])[0]
+```
+
+- **`random.Random(graine)`** crée un générateur indépendant et reproductible : deux lancements donnent exactement les mêmes données, donc des captures et des bogues reproductibles.
+- **`choices(..., weights=...)`** tire au sort avec des probabilités inégales (plus de mobiles que d'ordinateurs, plus de visites le soir).
+- Le script **refuse de tourner en production**, et chaque capture porte la mention « données simulées ». Des chiffres inventés ne doivent jamais passer pour du vrai trafic.
+
+Au passage, ruff a signalé l'erreur **B023**, une fermeture (*closure*) définie dans une boucle :
+
+```python
+# schéma du problème, pas le code exact
+for jour in jours:
+    instants = sorted(..., key=lambda t: abs(t - jour))   # B023 : « jour » est lu plus tard
+```
+
+Une fonction définie dans une boucle ne capture pas la **valeur** de `jour`, elle capture la **variable**. Si la fonction est appelée après la boucle, toutes voient la dernière valeur. Ici l'appel est immédiat, donc pas de bogue réel, mais le code est fragile. Le remède : sortir le corps de la boucle dans une fonction (`simuler_visite(jour, …)`) qui reçoit `jour` en paramètre.
+
+## 8. Ce que les données ont déjà appris
+
+Premier test réel : une recherche « wifi » ne renvoie **aucun** produit, alors que « Routeur Wi-Fi 6 » est au catalogue. La raison se voit dans PostgreSQL :
+
+```sql
+SELECT to_tsvector('french', 'Routeur Wi-Fi 6');
+-- 'wi-f':2 'wi':3 'fi':4 'routeur':1 '6':5
+```
+
+L'analyseur coupe « Wi-Fi » en `wi-f`, `wi` et `fi` : « wifi » ne correspond à aucun de ces mots. Sans le tableau « Recherches sans résultat », personne ne l'aurait remarqué, et les clients qui tapent « wifi » seraient partis. C'est exactement à cela que sert l'analyse du trafic : **transformer un comportement invisible en tâche concrète**. Ici, ajouter des synonymes, ou une recherche par trigrammes (`pg_trgm`) qui tolère les variantes.
+
+## Exercices de l'intermède 5
+
+1. Pourquoi le sel est-il gardé 48 heures et pas 24 ?
+2. Écrivez la requête qui donne, pour la période, le nombre de visites venues d'un **moteur de recherche** qui ont **ajouté au panier sans commander**.
+3. Un collègue propose de stocker l'empreinte **sans sel**, « puisqu'elle est hachée ». Expliquez en deux phrases pourquoi c'est une mauvaise idée.
+4. Le fondateur publie un lien sur WhatsApp. Écrivez l'adresse à partager pour que ces visites apparaissent comme une campagne « noel » dans le tableau des sources.
+5. Pourquoi l'ajout au panier est-il mesuré côté **serveur** (server action) plutôt que par la balise du navigateur ?
+
+<details><summary>Correction de l'exercice 1</summary>
+
+La clé du jour est créée au premier passage de la journée. Avec 24 h, elle couvrirait donc déjà le reste de ce jour : 24 h suffiraient presque toujours. Les 48 h ajoutent une **marge**, par exemple si l'horloge de l'API et celle de Redis sont légèrement décalées, ou si une mesure de 23 h 59 est traitée à 0 h 01 et demande encore le sel de la veille. Au-delà de deux jours, le sel ne sert plus à rien : on l'oublie. Cette marge ne coûte rien à la vie privée, car le sel ne quitte jamais Redis.
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+```sql
+WITH ev AS (
+    SELECT *, (cree_le AT TIME ZONE 'Africa/Dakar')::date AS jour
+    FROM visites WHERE cree_le >= :debut AND cree_le < :fin
+),
+visites_jour AS (
+    SELECT jour, visiteur,
+           bool_or(evenement = 'ajout_panier') AS a_ajoute,
+           bool_or(evenement = 'commande')     AS a_commande,
+           coalesce((array_agg(source ORDER BY cree_le)
+                     FILTER (WHERE source <> 'interne'))[1], 'direct') AS source
+    FROM ev GROUP BY jour, visiteur
+)
+SELECT count(*) FROM visites_jour
+WHERE source = 'moteur' AND a_ajoute AND NOT a_commande;
+```
+
+C'est le nombre de « paniers abandonnés » venus de Google : un bon indicateur pour savoir si le prix affiché dans les résultats de recherche correspond à celui de la boutique.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+Sans sel, l'empreinte d'une IP est toujours la même : on peut suivre une personne sur des mois, ce qui fait de l'empreinte une donnée personnelle. Et comme il n'y a que 4 milliards d'adresses IPv4, il suffit de toutes les hacher (quelques minutes) pour retrouver l'IP derrière chaque empreinte.
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+`https://em2d.sn/boutique?utm_source=whatsapp&utm_campaign=noel`
+
+`utm_source` fait classer la visite en source `campagne` (il l'emporte sur le site d'origine, souvent absent avec WhatsApp), et `utm_campaign` est enregistré dans la colonne `campagne`.
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+Trois raisons. La server action s'exécute même sans JavaScript (le formulaire HTML fonctionne seul). Un bloqueur de publicité peut couper la balise, mais pas le serveur. Enfin, on ne mesure que les ajouts **réussis** : l'action sait si l'ajout a vraiment eu lieu, alors que le navigateur ne connaît que le clic.
+</details>

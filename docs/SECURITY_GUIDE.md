@@ -69,6 +69,7 @@ L'API vérifie le rôle **à chaque appel** (`exiger_role`, dans `backend/app/mo
 | Dépenses : saisir, corriger, supprimer, joindre et lire la pièce justificative | ✓ | ✗ | ✓ | ✗ |
 | Revenus divers : saisir, corriger, supprimer ; vue consolidée des revenus | ✓ | ✗ | ✓ | ✗ |
 | Indicateurs financiers (KPI), rapports Excel et PDF | ✓ | ✗ | ✓ | ✗ |
+| Audience du site (visites, sources, entonnoir, recherches) | ✓ | ✓ | ✗ | ✗ |
 | Créer, désactiver un compte, changer un rôle | ✓ | ✗ | ✗ | ✗ |
 | Modifier son propre compte depuis la gestion des comptes | ✗ (évite de s'enfermer dehors) | ✗ | ✗ | ✗ |
 
@@ -123,6 +124,9 @@ Dans le back-office, un `403` affiche une page claire au lieu d'une erreur techn
 | Effacer une dépense gênante sans trace | Création, correction et suppression écrites au journal d'audit (avant / après) | `erp/finances.py` |
 | Rapport financier envoyé à n'importe qui | Rapports Excel et PDF servis à la demande, au rôle comptable, jamais stockés ni mis en cache | `erp/routes_gestion.py` |
 | Injecter du SQL par le paramètre de tri (`?tri=nom;DROP TABLE`) | `tri` est un `Literal` : FastAPI refuse toute autre valeur (422). Chaque valeur pointe vers un `ORDER BY` écrit d'avance (`ORDRES`), le texte reçu n'entre jamais dans le SQL ; côté Next.js, une valeur inconnue dans l'URL retombe sur le tri par défaut (D-028) | `catalogue/service.py`, `boutique/page.tsx` |
+| Suivre un client à la trace, revendre ses données | Mesure d'audience **sans cookie** et **sans IP** : empreinte `sha256(sel du jour \| IP \| navigateur)`, sel aléatoire gardé 48 h dans Redis puis oublié ; seul le **domaine** d'origine est gardé ; purge à 13 mois (D-029) | `audience/collecte.py`, `sauvegarde/scripts/purger.sh` |
+| Lien secret de suivi de commande recopié dans les statistiques | `/suivi/<jeton>` est enregistré `/suivi` : le jeton n'entre jamais dans la table `visites` (testé) | `audience/collecte.py` (`enregistrer`) |
+| Statistiques gonflées par un autre site ou un script | `/mesure` n'accepte que les requêtes de **notre** origine et 2 000 octets au plus ; l'API limite à 600 mesures par IP et par heure et écarte les robots connus ; les visites de l'équipe connectée ne sont pas comptées | `frontend/src/app/mesure/route.ts`, `audience/routes.py` |
 | Fuite d'informations techniques | Messages d'erreur génériques ; `/api/sante` ne donne jamais le détail d'une panne | `systeme/routes.py` |
 | Écoute ou modification du trafic (Wi-Fi public) | HTTPS obligatoire : HTTP redirigé (308), HSTS un an, cookies `Secure` (étape 6) | `caddy/Caddyfile` |
 | Attaque directe de l'API, de la base ou de Redis | Rien n'est publié sauf Caddy (80, 443) ; API, base et Redis sur un réseau Docker interne sans accès Internet ; l'API répond 404 vue de l'extérieur | `docker-compose.prod.yml` |
@@ -155,6 +159,7 @@ Le mot de passe est saisi sans s'afficher (`getpass`) : il n'apparaît ni à l'�
 | Sauvegarde une fois par nuit | Une panne grave fait perdre la journée en cours | Archivage continu des journaux PostgreSQL si le volume le justifie |
 | Pas de réinitialisation de mot de passe par e-mail | Un administrateur doit le faire | Avec l'envoi d'e-mails (service d'envoi à choisir) |
 | E-mail des comptes clients non vérifié | Une commande peut être rattachée à la fiche d'un autre ; l'historique d'avant le compte reste masqué | Vérification d'e-mail avec l'envoi d'e-mails (D-018) |
+| `/mesure` est public | Un script patient, qui change d'adresse IP, peut gonfler les visites | Ce sont des statistiques : le chiffre d'affaires reste celui des commandes. Détecter les pics anormaux si besoin |
 | Les pièces justificatives sont en clair sur le disque du serveur | Une copie du disque les expose (les **sauvegardes**, elles, sont chiffrées depuis l'étape 6) | Disque chiffré chez l'hébergeur, si proposé |
 
 ---

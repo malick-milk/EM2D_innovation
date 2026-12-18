@@ -420,3 +420,28 @@ export type Kpi = {
   top_produits: { produit_id: number; reference: string; nom: string; quantite: number; ca_ht: string; marge_brute: string }[];
   par_categorie: { categorie: string; ca_ht: string; marge_brute: string }[];
 };
+
+// --- Audience (D-029) ---------------------------------------------------------------
+
+export type SourceVisite = "direct" | "moteur" | "reseau_social" | "site" | "campagne" | "interne";
+export type AppareilVisite = "mobile" | "tablette" | "ordinateur";
+export type EtapeEntonnoir = "visite" | "produit" | "panier" | "commande_page" | "commande";
+
+export type Audience = {
+  periode: Kpi["periode"];
+  visites: Comparaison;
+  pages_vues: Comparaison;
+  pages_par_visite: Comparaison;
+  taux_ajout_panier: Comparaison;
+  taux_conversion: Comparaison;
+  taux_rebond: string | null;
+  jours: { jour: string; visites: number; pages_vues: number }[];
+  entonnoir: { etape: EtapeEntonnoir; visites: number }[];
+  sources: { source: SourceVisite; visites: number; commandes: number }[];
+  referents: { referent: string; source: SourceVisite; visites: number }[];
+  appareils: { appareil: AppareilVisite; visites: number; commandes: number }[];
+  heures: { heure: number; pages_vues: number }[];
+  produits: { produit_id: number; nom: string; reference: string; vues: number; visites: number; ajouts: number }[];
+  recherches: { recherche: string; nombre: number; resultats: number }[];
+  recherches_sans_resultat: { recherche: string; nombre: number; resultats: number }[];
+};

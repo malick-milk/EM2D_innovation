@@ -88,6 +88,7 @@ em2d_innovation/
 │   │       ├── clients/        # fiche client unique (étape 2)
 │   │       ├── commandes/      # panier, commande, paiement, livraison (étapes 2-3)
 │   │       ├── erp/            # factures et avoirs, PDF (3) ; fournisseurs, achats, stock (4) ; devis, dépenses, KPI (5)
+│   │       ├── audience/       # mesure d'audience sans cookie : collecte, indicateurs (D-029)
 │   │       │   --- V2 ---
 │   │       ├── crm/            # leads, interactions, relances
 │   │       ├── services/       # interventions
@@ -101,12 +102,14 @@ em2d_innovation/
 │       │   ├── globals.css     # jetons du design system
 │       │   ├── layout.tsx      # gabarit racine (police, langue)
 │       │   ├── (boutique)/     # site public : accueil, boutique, fiche produit, contact
+│       │   ├── mesure/         # Route Handler : reçoit la balise d'audience, relaie à l'API (D-029)
 │       │   └── admin/          # back-office : connexion, produits, messages, comptes
 │       ├── components/         # carte produit, commande, pagination, ui/ (composants shadcn)
 │       └── lib/
 │           ├── api.ts          # appels à l'API publique (mis en cache)
 │           ├── session.ts      # cookies de session, appels authentifiés
 │           ├── panier.ts       # panier dans un cookie (ids et quantités, jamais de prix)
+│           ├── mesure.ts       # envoi des mesures d'audience côté serveur (ajout panier, commande)
 │           ├── types.ts        # types des réponses de l'API
 │           └── format.ts       # prix « 65 000 FCFA », dates
 └── docs/
@@ -214,6 +217,7 @@ Conventions (principe 7.3-3) :
 | Méthodes HTTP standard | `GET` lire, `POST` créer, `PATCH` modifier, `DELETE` supprimer |
 | Une action métier = un sous-chemin en verbe | `POST /api/commandes/42/valider` |
 | Listes paginées | `GET /api/produits?page=2&taille=20` |
+| Une route qui ne doit jamais gêner le client répond 204, quoi qu'il arrive | `POST /api/mesure` (D-029 : une mesure ratée est ignorée) |
 | Tri et filtres en paramètres, valeurs fermées | `GET /api/produits?tri=prix_asc&disponible=true` (D-028 ; valeur inconnue → 422) |
 | Montants en texte décimal dans le JSON | `"prix_vente": "65000.00"` (évite les erreurs d'arrondi JavaScript) |
 | Erreurs au format FastAPI | `{"detail": "Stock insuffisant"}` |
@@ -298,3 +302,20 @@ flowchart LR
 | GitHub Actions | automatique à chaque envoi (`.github/workflows/ci.yml`) | Tout ce qui précède, plus la build du frontend et des images de production (D-027) |
 
 Règle de livraison (cahier 9.2) : une fonctionnalité est terminée quand ses tests passent **et** que sa documentation est à jour.
+
+## 9. Mesure d'audience (D-029)
+
+```
+navigateur ──sendBeacon──▶ Next /mesure ──POST + IP + navigateur──▶ API /api/mesure ──▶ table visites
+  (chemin, domaine            (origine vérifiée,                    (robot ? empreinte du jour,
+   d'origine, largeur)         2 000 octets max)                     jeton retiré, source, appareil)
+
+server action ajouterAuPanier / passerCommande ──after()──▶ API /api/mesure (même chemin, côté serveur)
+
+back-office /admin/audience ──GET /api/admin/audience?debut&fin──▶ audience/indicateurs.py (SQL)
+```
+
+- **Pourquoi passer par Next.js** plutôt qu'appeler l'API directement : en production, l'API n'est pas publiée (D-027). Le navigateur ne connaît que le site, et `/mesure` est sur la même origine, donc pas de CORS à ouvrir.
+- **`sendBeacon`** : le navigateur envoie la mesure même si la page se ferme. C'est fait pour ça et ça ne retarde jamais la navigation. À défaut, on utilise `fetch(..., { keepalive: true })`.
+- **`after()`** : dans une server action, la mesure part **après** la réponse au client. L'ajout au panier n'attend pas l'API d'audience.
+- **Le module `audience`** lit `catalogue` (slug → produit, nombre de résultats d'une recherche) par ses fonctions publiques, jamais ses tables directement (règle 2.3). Aucun autre module ne dépend d'`audience` : on pourrait le retirer sans rien casser.
