@@ -578,3 +578,25 @@ Pour qu'il serve, les requêtes bornent **la colonne elle-même** avec des horod
 - aller-retour de la migration 0006 → 0005 → 0006 ;
 - 16 tests automatiques (189 au total) ;
 - `donnees_demo.py` : 60 jours simulés, environ 7 000 événements, tableau de bord sur 30 jours, avec la comparaison à la période précédente, calculé en 80 ms environ.
+
+## 20. Recherche tolérante (D-030)
+
+La migration `0007_recherche_tolerante.py` active l'extension **pg_trgm** et ajoute deux fonctions et deux index :
+
+| Objet | Rôle | Exemple |
+|---|---|---|
+| `normaliser(t)` | Minuscules, sans accents, sans tirets | `Câble Wi-Fi` → `cable wifi` |
+| `compacter(t)` | Normalisé, lettres et chiffres seuls | `TP-Link RES-0001` → `tplinkres0001` |
+| `produits_compact_idx` | GIN trigrammes sur `compacter(nom ‖ marque ‖ reference)` | sert `LIKE '%tplink%'` |
+| `produits_mots_idx` | GIN trigrammes sur `normaliser(nom ‖ marque ‖ description)` | sert `~ '\mwifi\M'` (mot entier) et `'imprimente' <% …` (mot ressemblant) |
+
+**Un trigramme**, c'est une suite de 3 caractères. pg_trgm découpe chaque mot, entouré d'espaces : « sol » donne `"  s"`, `" so"`, `"sol"`, `"ol "`. Deux textes qui partagent beaucoup de trigrammes se ressemblent. `word_similarity('imprimente', 'imprimante laser')` vaut 0,57, et l'opérateur `<%` est vrai au-dessus du seuil `pg_trgm.word_similarity_threshold` (0,55, fixé par `SET LOCAL` pour la transaction).
+
+**Pourquoi `IMMUTABLE`.** On ne peut indexer une expression que si elle donne toujours le même résultat pour la même entrée. `unaccent()` n'est déclarée que `STABLE`, parce que son dictionnaire pourrait changer. En l'appelant avec le dictionnaire nommé (`'public.unaccent'::regdictionary`) dans une fonction à nous, on prend cet engagement nous-mêmes. Si on modifiait un jour le dictionnaire, il faudrait reconstruire les index (`REINDEX`).
+
+**Correspondance exacte de l'expression.** Comme pour le plein texte (§ étape 1), le service (`TEXTE_COMPACT`, `TEXTE_MOTS`) écrit la même expression que l'index, constantes comprises (`literal_column`). Sinon PostgreSQL ne reconnaît pas l'index.
+
+**Vérifié :**
+- `EXPLAIN` avec `enable_seqscan = off` : `Bitmap Index Scan` sur les deux index pour `LIKE`, `~` et `<%` ;
+- aller-retour de la migration 0007 → 0006 → 0007 ;
+- 6 nouveaux tests (195 au total).

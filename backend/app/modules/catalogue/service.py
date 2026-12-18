@@ -8,7 +8,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Literal
 
-from sqlalchemy import func, literal_column, select
+from sqlalchemy import and_, false, func, literal_column, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.core.audit import journaliser
@@ -49,6 +49,91 @@ DOCUMENT_RECHERCHE = func.to_tsvector(
     + _ESPACE
     + func.coalesce(Produit.description, _VIDE),
 )
+
+# Recherche tolérante (D-030, migration 0007). Même règle : ces expressions sont celles
+# des index produits_compact_idx et produits_mots_idx, caractère pour caractère.
+_NOMS = Produit.nom + _ESPACE + func.coalesce(Produit.marque, _VIDE) + _ESPACE + Produit.reference
+_MOTS = (
+    Produit.nom
+    + _ESPACE
+    + func.coalesce(Produit.marque, _VIDE)
+    + _ESPACE
+    + func.coalesce(Produit.description, _VIDE)
+)
+TEXTE_COMPACT = func.compacter(_NOMS)  # « routeurwifi6doublebandetplinkres0001 »
+TEXTE_MOTS = func.normaliser(_MOTS)  # « routeur wifi 6 double bande tplink … »
+
+# Seuil de ressemblance d'un mot (0 à 1) pour tolérer une faute de frappe. Choisi sur
+# le catalogue réel : à 0,5, « cable » trouvait l'ordinateur portable et « sol » la
+# souris ; à 0,55, « imprimente » (0,57) et « routeru » (0,63) passent, ces deux-là non.
+SEUIL_RESSEMBLANCE = 0.55
+# En dessous de 4 lettres, une faute de frappe ne se distingue plus d'un autre mot
+LONGUEUR_MIN_FAUTE = 4
+MOTS_MAX = 6
+
+
+def _mots(texte: str) -> list[str]:
+    """Les mots d'une recherche (au plus 6, d'au moins 2 caractères)."""
+    return [m for m in re.split(r"[\s,;]+", texte) if len(m) >= 2][:MOTS_MAX]
+
+
+def _mot_present(mot: str):
+    """Le mot, écrit sans tirets ni espaces, est dans le nom, la marque ou la référence
+    (« tplink » dans « …tplink… »), ou est un mot entier de la description (« wifi »).
+
+    compacter() ne garde que a-z et 0-9 : aucun % ni _ ne peut fausser le LIKE, aucun
+    caractère spécial l'expression régulière. Un mot fait de ponctuation seule devient
+    vide (et '%%' trouverait tout) : il est écarté.
+    """
+    compact = func.compacter(mot)
+    entier = func.concat(literal_column(r"'\m'"), compact, literal_column(r"'\M'"))
+    return and_(
+        func.length(compact) > 0,
+        or_(TEXTE_COMPACT.contains(compact), TEXTE_MOTS.op("~")(entier)),
+    )
+
+
+def condition_exacte(texte: str):
+    """Niveau 1 : ce que le client a écrit, à l'écriture près.
+
+    - plein texte en français : « routeurs » trouve « routeur » ;
+    - OU chaque mot présent, sans tirets ni espaces : « wifi » trouve « Wi-Fi » ;
+    - OU la recherche entière compactée : « wi fi » -> « wifi », « res-0001 ».
+    """
+    plein_texte = DOCUMENT_RECHERCHE.op("@@")(func.websearch_to_tsquery(CONFIG_RECHERCHE, texte))
+    mots = _mots(texte)
+    par_mot = and_(*[_mot_present(m) for m in mots]) if mots else false()
+    entiere = and_(
+        func.length(func.compacter(texte)) >= 3,
+        TEXTE_COMPACT.contains(func.compacter(texte)),
+    )
+    return or_(plein_texte, par_mot, entiere), plein_texte
+
+
+def condition_approchee(texte: str):
+    """Niveau 2, seulement si le niveau 1 ne trouve rien : les fautes de frappe.
+
+    Chaque mot de 4 lettres et plus doit RESSEMBLER à un mot du produit
+    (« imprimente » ~ « imprimante ») ; les mots plus courts restent exigés tels quels.
+    a <% b : « a ressemble à un mot de b » (pg_trgm, seuil fixé par _fixer_seuil).
+    Pas sur les références : « INF-0004 » ne doit pas montrer INF-0001.
+    """
+    mots = _mots(texte)
+    if not mots:
+        return false()
+    return and_(
+        *[
+            func.normaliser(m).op("<%")(TEXTE_MOTS)
+            if len(m) >= LONGUEUR_MIN_FAUTE
+            else _mot_present(m)
+            for m in mots
+        ]
+    )
+
+
+def _fixer_seuil(db: Session) -> None:
+    """Seuil de <% pour la transaction en cours seulement (SET LOCAL)."""
+    db.execute(text(f"SET LOCAL pg_trgm.word_similarity_threshold = {SEUIL_RESSEMBLANCE}"))
 
 
 def slugifier(texte: str) -> str:
@@ -161,7 +246,7 @@ def _ids_categorie_et_enfants(db: Session, slug: str) -> list[int] | None:
 
 # --- Produits : boutique -----------------------------------------------------
 
-Tri = Literal["recents", "prix_asc", "prix_desc", "nom"]
+Tri = Literal["pertinence", "recents", "prix_asc", "prix_desc", "nom"]
 
 # Le prix affiché est TTC et les taux de TVA diffèrent selon les rayons (D-015) :
 # trier sur le HT classerait mal un produit agricole à 0 % face à un routeur à 18 %.
@@ -171,6 +256,9 @@ _PRIX_TTC = Produit.prix_vente_ht * (1 + Produit.taux_tva / 100)
 # prix pourraient changer de page d'un appel à l'autre (PostgreSQL ne garantit
 # aucun ordre entre lignes égales).
 ORDRES: dict[Tri, Sequence] = {
+    # « pertinence » sans recherche n'a pas de sens : on retombe sur les nouveautés.
+    # Avec une recherche, l'ordre est calculé dans rechercher_produits.
+    "pertinence": (Produit.cree_le.desc(), Produit.id.desc()),
     "recents": (Produit.cree_le.desc(), Produit.id.desc()),
     "prix_asc": (_PRIX_TTC.asc(), Produit.id),
     "prix_desc": (_PRIX_TTC.desc(), Produit.id),
@@ -184,7 +272,7 @@ def rechercher_produits(
     texte: str | None = None,
     categorie: str | None = None,
     disponible: bool = False,
-    tri: Tri = "recents",
+    tri: Tri | None = None,
     page: int = 1,
     taille: int = 20,
     boutique: bool = True,
@@ -194,7 +282,10 @@ def rechercher_produits(
     boutique=True : seulement les produits publiés et actifs (visiteurs).
     boutique=False : tout le catalogue, archivés compris (back-office).
     disponible=True : seulement ce qui peut partir tout de suite (stock > 0).
+    tri=None : par pertinence s'il y a une recherche, sinon les nouveautés.
     """
+    tri = tri or ("pertinence" if texte else "recents")
+    ordre = ORDRES[tri]
     requete = select(Produit)
     if boutique:
         requete = requete.where(Produit.publie, Produit.actif)
@@ -203,17 +294,39 @@ def rechercher_produits(
         if ids is None:
             return [], 0
         requete = requete.where(Produit.categorie_id.in_(ids))
-    if texte:
-        # Recherche plein texte en français (ECO-03) : « routeurs » trouve « routeur »,
-        # « cable » trouve « Câble » (configuration créée par la migration 0001).
-        # Le texte est passé en paramètre : aucune injection SQL possible.
-        recherche = func.websearch_to_tsquery(CONFIG_RECHERCHE, texte)
-        requete = requete.where(DOCUMENT_RECHERCHE.op("@@")(recherche))
     if disponible:
         requete = requete.where(Produit.stock_actuel > 0)
 
-    total = db.scalar(select(func.count()).select_from(requete.subquery())) or 0
-    produits = db.scalars(requete.order_by(*ORDRES[tri]).offset((page - 1) * taille).limit(taille))
+    def compter(r) -> int:
+        return db.scalar(select(func.count()).select_from(r.subquery())) or 0
+
+    if texte:
+        # Plein texte en français (ECO-03), plus la tolérance d'écriture (niveau 1) ;
+        # les fautes de frappe seulement si rien n'est trouvé (niveau 2, D-030).
+        # Le texte est passé en paramètre : aucune injection SQL possible.
+        exacte, plein_texte = condition_exacte(texte)
+        filtree = requete.where(exacte)
+        total = compter(filtree)
+        if total == 0:
+            _fixer_seuil(db)
+            filtree = requete.where(condition_approchee(texte))
+            total = compter(filtree)
+        requete = filtree
+        if tri == "pertinence":
+            # D'abord les produits dont le NOM (ou la marque, la référence) contient la
+            # recherche, puis les correspondances plein texte (description comprise),
+            # puis les plus ressemblantes. « wifi » : le routeur avant l'imprimante
+            # qui mentionne le Wi-Fi dans sa description.
+            ordre = (
+                TEXTE_COMPACT.contains(func.compacter(texte)).desc(),
+                plein_texte.desc(),
+                func.word_similarity(func.normaliser(texte), TEXTE_MOTS).desc(),
+                *ORDRES["recents"],
+            )
+    else:
+        total = compter(requete)
+
+    produits = db.scalars(requete.order_by(*ordre).offset((page - 1) * taille).limit(taille))
     return list(produits.unique()), total
 
 

@@ -129,6 +129,70 @@ def test_recherche_sans_accents(client, creer_produit):
         assert noms == [attendu], recherche
 
 
+def _noms(client, recherche, **parametres):
+    page = client.get("/api/produits", params={"q": recherche, **parametres}).json()
+    return [p["nom"] for p in page["elements"]]
+
+
+def test_recherche_tolerante_a_l_ecriture(client, creer_produit):
+    """D-030 : « wifi » trouve « Wi-Fi », révélé par les recherches sans résultat (D-029)."""
+    creer_produit("Routeur Wi-Fi 6", marque="TP-Link")
+    creer_produit("Imprimante laser", categorie="imprimantes", description="Connexion Wi-Fi.")
+    creer_produit("Onduleur 1500 VA", categorie="onduleurs")
+    # Le nom d'abord (tri par pertinence), puis la description qui en parle
+    for recherche in ["wifi", "Wi-Fi", "wi fi", "WIFI"]:
+        assert _noms(client, recherche) == ["Routeur Wi-Fi 6", "Imprimante laser"], recherche
+    assert _noms(client, "tplink") == ["Routeur Wi-Fi 6"]
+    assert _noms(client, "tp link") == ["Routeur Wi-Fi 6"]
+
+
+def test_recherche_tolere_les_fautes_de_frappe(client, creer_produit):
+    creer_produit("Routeur Wi-Fi 6")
+    creer_produit("Imprimante laser", categorie="imprimantes")
+    creer_produit("Onduleur 1500 VA", categorie="onduleurs")
+    assert _noms(client, "imprimente") == ["Imprimante laser"]
+    assert _noms(client, "routeru") == ["Routeur Wi-Fi 6"]
+    assert _noms(client, "ondulleur") == ["Onduleur 1500 VA"]
+    assert _noms(client, "imprimente laser") == ["Imprimante laser"]
+    # Ce que la boutique n'a pas reste introuvable : pas de résultat « au hasard »
+    assert _noms(client, "tracteur") == []
+    assert _noms(client, "imprimante 3d") == []  # « 3d » est exigé tel quel (mot court)
+
+
+def test_fautes_de_frappe_seulement_sans_resultat_exact(client, creer_produit):
+    """Le niveau approché ne s'ajoute pas à une recherche juste : « cable » ne montre
+    pas un produit « capable » de ceci ou cela."""
+    creer_produit("Câble réseau Cat6", categorie="accessoires")
+    creer_produit("Switch 8 ports", categorie="switchs", description="Capable de tout.")
+    assert _noms(client, "cable") == ["Câble réseau Cat6"]
+
+
+def test_recherche_par_reference_exacte(client, creer_produit):
+    produit = creer_produit("Routeur Wi-Fi 6")
+    creer_produit("Switch 8 ports", categorie="switchs")
+    reference = produit["reference"]  # « TST-0001 »
+    assert _noms(client, reference) == ["Routeur Wi-Fi 6"]
+    assert _noms(client, reference.replace("-", "").lower()) == ["Routeur Wi-Fi 6"]
+    # Une référence n'est jamais « approchée » : TST-9999 ne montre pas TST-0001
+    assert _noms(client, "TST-9999") == []
+
+
+def test_recherche_ponctuation_seule(client, creer_produit):
+    creer_produit("Routeur Wi-Fi 6")
+    for recherche in ["%", "_", "-", "\\", "%%", "' OR 1=1 --"]:
+        assert _noms(client, recherche) == [], recherche
+
+
+def test_tri_pertinence(client, creer_produit):
+    creer_produit("Imprimante laser", categorie="imprimantes")
+    creer_produit("Routeur Wi-Fi 6")
+    creer_produit("Point d'accès Wi-Fi", categorie="routeurs")
+    # Sans recherche, « pertinence » retombe sur les nouveautés
+    assert _noms(client, None, tri="pertinence") == _noms(client, None)
+    # Un autre tri explicite reste respecté pendant une recherche
+    assert _noms(client, "wifi", tri="nom") == ["Point d'accès Wi-Fi", "Routeur Wi-Fi 6"]
+
+
 def test_filtre_categorie_inclut_les_sous_categories(client, creer_produit):
     creer_produit("Routeur", categorie="routeurs")
     creer_produit("Switch", categorie="switchs")

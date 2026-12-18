@@ -39,6 +39,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-027 | Mise en production : un serveur, Caddy, sauvegardes chiffrées testées | 2026-12-17 | Acceptée |
 | D-028 | Parcours d'achat : mobile d'abord, tri, barre d'achat, étapes | 2026-12-18 | Acceptée |
 | D-029 | Mesure d'audience maison, sans cookie ni donnée personnelle | 2026-12-18 | Acceptée |
+| D-030 | Recherche tolérante : écriture et fautes de frappe (pg_trgm), tri par pertinence | 2026-12-18 | Acceptée |
 
 ---
 
@@ -553,3 +554,40 @@ La plupart des clients achètent depuis un téléphone : on corrige d'abord pour
 - − Si Redis est arrêté, chaque processus de l'API tire son propre sel : une visite peut être comptée deux fois ce jour-là.
 - − `/mesure` est public : quelqu'un peut gonfler les chiffres. La limite de 600 envois par heure et par adresse, et la vérification de l'origine, rendent l'exercice laborieux sans l'empêcher. Ce sont des statistiques, pas de la comptabilité : les chiffres de vente restent ceux des commandes.
 - − Les visiteurs sans JavaScript ne sont pas comptés dans les pages vues (leurs achats, si).
+
+---
+
+## D-030 — Recherche tolérante : écriture et fautes de frappe (pg_trgm), tri par pertinence
+
+**Contexte.** Le tableau « Recherches sans résultat » de l'audience (D-029) a montré, dès le premier essai, qu'une recherche « wifi » ne trouvait rien alors que le catalogue contient « Routeur Wi-Fi 6 ». La recherche plein texte (D-017, migration 0001) découpe « Wi-Fi » en `wi-f`, `wi` et `fi` : « wifi » ne correspond à aucun de ces mots. Même chose pour « tplink » face à « TP-Link », et elle ne pardonne aucune faute de frappe (« imprimente »). Chaque recherche ratée est un client qui peut partir.
+
+Options :
+1. ajouter des synonymes à la main (« wifi = wi-fi ») : il faut prévoir chaque cas, et les fautes de frappe restent sans solution ;
+2. un moteur de recherche à part (Meilisearch, Elasticsearch) : excellent, mais c'est un service de plus sur un serveur unique (D-027) ;
+3. l'extension **pg_trgm** de PostgreSQL, livrée avec lui : elle compare des textes par **trigrammes** (suites de 3 caractères) et sait indexer `LIKE '%…%'`, les expressions régulières et la ressemblance de mots.
+
+**Décision.** Option 3, en **deux niveaux**.
+
+1. **Niveau 1, exact, toujours appliqué.** Un produit correspond si l'une de ces règles est vraie :
+   - le plein texte en français, comme avant (« routeurs » trouve « routeur », « cable » trouve « Câble ») ;
+   - **chaque mot** cherché, écrit sans tirets ni espaces, est dans le nom, la marque ou la référence compactés (« tplink » dans `…tplink…`), **ou** est un mot entier de la description (« wifi » dans `… connexion wifi …`) ;
+   - la recherche entière compactée est dans le nom compacté : « wi fi » devient `wifi`, « res-0001 » devient `res0001`.
+2. **Niveau 2, approché, seulement si le niveau 1 ne trouve rien** : chaque mot de 4 lettres ou plus doit **ressembler** à un mot du produit (similarité ≥ 0,55, opérateur `<%`), et les mots plus courts restent exigés tels quels.
+   - Le seuil a été choisi sur le catalogue réel : à 0,5, « cable » trouvait l'ordinateur portable et « sol » la souris ; à 0,55, « imprimente » (0,57) et « routeru » (0,63) passent, et ces deux erreurs disparaissent.
+   - Les **références** ne sont jamais approchées : « INF-0004 » ne montre pas INF-0001.
+   - Pourquoi un second niveau plutôt que tout en même temps : à une recherche juste, la tolérance n'ajouterait que du bruit (« cable » ressemble à « capable » à 0,83).
+3. **Deux fonctions SQL** `normaliser()` (minuscules, sans accents, sans tirets) et `compacter()` (lettres et chiffres seuls), déclarées `IMMUTABLE` pour pouvoir être indexées. Le texte du client passe par **les mêmes fonctions** que les produits : aucun écart possible entre Python et PostgreSQL.
+4. **Deux index GIN de trigrammes** : sur le nom, la marque et la référence compactés (`LIKE`), et sur le nom, la marque et la description normalisés (expression régulière `~` et `<%`). `EXPLAIN` confirme qu'ils sont utilisés.
+5. **Tri « pertinence »**, par défaut dès qu'il y a une recherche :
+   - d'abord les produits dont le **nom** contient la recherche ;
+   - puis les correspondances plein texte (description comprise) ;
+   - puis les plus ressemblantes, et enfin les plus récents.
+   - Sans recherche, « pertinence » n'est pas proposée et retombe sur les nouveautés. Un tri choisi par le client (prix, nom) reste respecté.
+
+**Conséquences.**
+- + « wifi », « Wi-Fi », « wi fi » et « WIFI » donnent les mêmes résultats ; « imprimente », « routeru » et « ondulleur » trouvent leur produit ; une référence se cherche avec ou sans tiret.
+- + Ce que la boutique n'a pas reste introuvable (« tracteur », « imprimante 3d ») : pas de résultats au hasard. Le tableau des recherches sans résultat garde donc tout son sens.
+- + Rien à installer : pg_trgm fait partie de PostgreSQL.
+- − Une recherche sans résultat exact coûte deux requêtes de comptage au lieu d'une : négligeable à cette échelle.
+- − La boutique ne dit pas encore « résultats approchants pour… » quand le niveau 2 a servi.
+- − Les mesures d'audience déjà enregistrées gardent le nombre de résultats **de leur époque** : une recherche « wifi » d'hier reste « sans résultat » dans l'historique, c'est voulu (c'est ce que le client a vu).

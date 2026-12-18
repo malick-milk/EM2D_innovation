@@ -6,6 +6,7 @@
  * « use cache », que Next.js refuse dans le navigateur.
  */
 export const TRIS = {
+  pertinence: "Pertinence",
   recents: "Nouveautés",
   prix_asc: "Prix croissant",
   prix_desc: "Prix décroissant",
@@ -13,3 +14,11 @@ export const TRIS = {
 } as const;
 
 export type Tri = keyof typeof TRIS;
+
+/**
+ * Le tri par défaut : la pertinence quand on cherche (le meilleur résultat d'abord,
+ * D-030), les nouveautés sinon. « Pertinence » sans recherche n'a pas de sens.
+ */
+export function triParDefaut(q?: string): Tri {
+  return q ? "pertinence" : "recents";
+}

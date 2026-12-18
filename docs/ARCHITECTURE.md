@@ -218,7 +218,7 @@ Conventions (principe 7.3-3) :
 | Une action métier = un sous-chemin en verbe | `POST /api/commandes/42/valider` |
 | Listes paginées | `GET /api/produits?page=2&taille=20` |
 | Une route qui ne doit jamais gêner le client répond 204, quoi qu'il arrive | `POST /api/mesure` (D-029 : une mesure ratée est ignorée) |
-| Tri et filtres en paramètres, valeurs fermées | `GET /api/produits?tri=prix_asc&disponible=true` (D-028 ; valeur inconnue → 422) |
+| Tri et filtres en paramètres, valeurs fermées | `GET /api/produits?tri=prix_asc&disponible=true` (D-028 ; valeur inconnue → 422). Sans `tri` : `pertinence` s'il y a une recherche `q`, sinon `recents` (D-030) |
 | Montants en texte décimal dans le JSON | `"prix_vente": "65000.00"` (évite les erreurs d'arrondi JavaScript) |
 | Erreurs au format FastAPI | `{"detail": "Stock insuffisant"}` |
 
