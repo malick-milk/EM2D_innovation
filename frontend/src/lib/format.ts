@@ -4,7 +4,12 @@ const FORMAT_PRIX = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 })
 
 /** "65000.00" -> "65 000 FCFA". Le FCFA s'affiche sans décimales. */
 export function formatPrix(montant: string): string {
-  return `${FORMAT_PRIX.format(Number(montant))} FCFA`;
+  return `${formatMontant(montant)} FCFA`;
+}
+
+/** "65000.00" -> "65 000" : le montant seul, quand « FCFA » est affiché à part (plus petit). */
+export function formatMontant(montant: string): string {
+  return FORMAT_PRIX.format(Number(montant));
 }
 
 const FORMAT_DATE = new Intl.DateTimeFormat("fr-FR", {

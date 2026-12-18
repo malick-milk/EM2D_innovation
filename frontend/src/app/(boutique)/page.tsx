@@ -81,7 +81,7 @@ export default function Accueil() {
             <ICONES.voirPlus aria-hidden className="size-4" />
           </Link>
         </div>
-        <Suspense fallback={<Squelette hauteur="h-72" />}>
+        <Suspense fallback={<Squelette hauteur="h-72" grille="grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" />}>
           <Nouveautes />
         </Suspense>
       </section>
@@ -175,9 +175,9 @@ function TuilePromo({
 }
 
 /** Emplacement des cartes pendant le chargement : la page ne « saute » pas quand elles arrivent. */
-function Squelette({ hauteur }: { hauteur: string }) {
+function Squelette({ hauteur, grille = "gap-4 sm:grid-cols-2 lg:grid-cols-4" }: { hauteur: string; grille?: string }) {
   return (
-    <div aria-hidden className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div aria-hidden className={`mt-6 grid ${grille}`}>
       {[1, 2, 3, 4].map((n) => (
         <div key={n} className={`${hauteur} rounded-2xl border border-border bg-white motion-safe:animate-pulse`} />
       ))}
@@ -243,7 +243,7 @@ async function Nouveautes() {
     return <p className="mt-6 text-ink-muted">Le catalogue arrive bientôt.</p>;
   }
   return (
-    <div className="mt-6 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4">
+    <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       {elements.map((p) => (
         <CarteProduit key={p.id} produit={p} />
       ))}

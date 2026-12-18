@@ -37,6 +37,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-025 | Gestion : devis, dépenses, revenus, indicateurs | 2026-12-17 | Acceptée |
 | D-026 | Icônes Lucide via un dictionnaire sémantique | 2026-12-17 | Acceptée |
 | D-027 | Mise en production : un serveur, Caddy, sauvegardes chiffrées testées | 2026-12-17 | Acceptée |
+| D-028 | Parcours d'achat : mobile d'abord, tri, barre d'achat, étapes | 2026-12-18 | Acceptée |
 
 ---
 
@@ -476,3 +477,33 @@ Restent en **V2** : les services et interventions (ERP-12), le CRM (leads, inter
 - − La clé privée age est un point unique : perdue, les sauvegardes sont perdues. D'où deux exemplaires hors ligne et le test trimestriel, qui prouve qu'on l'a toujours.
 - − Le déploiement reste manuel (`git pull` + `up -d --build`) : le déploiement automatique viendra quand l'équipe le voudra.
 
+## D-028 — Parcours d'achat : mobile d'abord, tri, barre d'achat, étapes
+
+**Contexte.** Le fondateur demande une boutique « plus professionnelle et plus facile à utiliser pour les clients ». Un audit des 15 pages, au téléphone (390 et 360 px) et à l'ordinateur (captures « avant » dans `docs/assets/parcours-achat/`), relève six freins, du plus coûteux au moins coûteux :
+1. un en-tête de trois lignes sur téléphone (logo, puis Boutique / Contact / compte / panier, puis recherche) ;
+2. un seul produit par ligne sur téléphone : 11 produits = 17 000 px à faire défiler ;
+3. ni tri ni filtre « en stock » ;
+4. une fiche produit dont le prix et le bouton sont sous la photo, hors de l'écran ;
+5. un panier qui demande « choisir la quantité, puis Mettre à jour » ;
+6. une commande sans repère (« où en suis-je ? combien reste-t-il ? »).
+
+La plupart des clients achètent depuis un téléphone : on corrige d'abord pour lui.
+
+**Décision.**
+1. **En-tête compact** : sur téléphone, logo + compte + panier sur une ligne, recherche pleine largeur dessous ; « Contact » passe dans la barre des rayons.
+2. **Deux produits par ligne dès 360 px** (`grid-cols-2`), cartes resserrées : visuel 4:3, nom en 14 px, prix scindé « montant en gras + FCFA en petit » (`formatMontant`), disponibilité compacte. Les squelettes de chargement prennent la même grille, pour que rien ne saute.
+3. **Tri et filtre côté API**, pas dans le navigateur : `GET /api/produits?tri=prix_asc&disponible=true`.
+   - `tri` vaut `recents` (défaut), `prix_asc`, `prix_desc` ou `nom` (type `Literal` : toute autre valeur donne 422).
+   - Le prix trié est le **TTC** (`prix_vente_ht × (1 + taux_tva / 100)`), celui que voit le client : les taux diffèrent selon les rayons.
+   - `Produit.id` départage les égalités, sinon la pagination serait instable.
+   - Dans la boutique, c'est un formulaire GET (`next/form`) envoyé dès qu'une valeur change : le choix vit dans l'URL (partageable, bouton Retour), et un bouton « Appliquer » le remplace sans JavaScript.
+4. **Fiche produit** : photo en 4:3 sur téléphone, et une **barre d'achat fixée en bas** (nom, prix, « Ajouter »), visible tant que l'encadré d'achat n'est pas à moitié à l'écran (`IntersectionObserver`), jamais en même temps que lui. Le `body` gagne une marge basse pour que la barre ne cache pas le pied de page. Une section **« Dans le rayon … »** propose 4 autres produits en stock du même rayon (le rayon plutôt que la sous-catégorie, souvent réduite à un produit). Si l'API ne répond pas, la section disparaît sans casser la fiche.
+5. **Panier** : sélecteur « − 2 + » sans bouton « Mettre à jour ». Les deux boutons sont des `submit` qui portent `name="quantite"` et une valeur différente, et le navigateur n'envoie que celle du bouton cliqué : cela marche sans JavaScript. À 1, le « − » devient une corbeille. Récapitulatif collant (`lg:sticky`) sur ordinateur.
+6. **Étapes d'achat** (`EtapesAchat`) sur le panier, la commande et la confirmation : Panier → Coordonnées et livraison → Confirmation. Les étapes franchies sont des liens ; sur téléphone, seul le libellé de l'étape en cours est écrit. Sur la page commande au téléphone, un résumé repliable (`<details>`) rappelle articles et montant au-dessus du formulaire.
+
+**Conséquences.**
+- + Le catalogue se parcourt deux fois plus vite au téléphone ; le prix et « Ajouter » sont visibles dès l'arrivée sur une fiche.
+- + Tri et filtre justes quel que soit le nombre de produits (fait par PostgreSQL, sur tout le catalogue, pas seulement la page affichée).
+- + Tout fonctionne sans JavaScript (formulaires HTML) ; JavaScript ne fait qu'améliorer (envoi automatique, barre glissante).
+- − Le tri par prix calcule une expression : pas d'index utilisable. C'est négligeable à quelques centaines de produits ; une colonne calculée indexée viendra si le catalogue grossit beaucoup.
+- − La barre d'achat ajoute 1 produit à la fois. Pour une quantité précise, le client utilise l'encadré complet ou le panier.

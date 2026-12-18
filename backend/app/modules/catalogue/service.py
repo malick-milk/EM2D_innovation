@@ -3,8 +3,10 @@
 import re
 import unicodedata
 import uuid
+from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
+from typing import Literal
 
 from sqlalchemy import func, literal_column, select
 from sqlalchemy.orm import Session
@@ -159,12 +161,30 @@ def _ids_categorie_et_enfants(db: Session, slug: str) -> list[int] | None:
 
 # --- Produits : boutique -----------------------------------------------------
 
+Tri = Literal["recents", "prix_asc", "prix_desc", "nom"]
+
+# Le prix affiché est TTC et les taux de TVA diffèrent selon les rayons (D-015) :
+# trier sur le HT classerait mal un produit agricole à 0 % face à un routeur à 18 %.
+_PRIX_TTC = Produit.prix_vente_ht * (1 + Produit.taux_tva / 100)
+
+# Produit.id en dernier départage les égalités : sans lui, deux produits au même
+# prix pourraient changer de page d'un appel à l'autre (PostgreSQL ne garantit
+# aucun ordre entre lignes égales).
+ORDRES: dict[Tri, Sequence] = {
+    "recents": (Produit.cree_le.desc(), Produit.id.desc()),
+    "prix_asc": (_PRIX_TTC.asc(), Produit.id),
+    "prix_desc": (_PRIX_TTC.desc(), Produit.id),
+    "nom": (Produit.nom, Produit.id),
+}
+
 
 def rechercher_produits(
     db: Session,
     *,
     texte: str | None = None,
     categorie: str | None = None,
+    disponible: bool = False,
+    tri: Tri = "recents",
     page: int = 1,
     taille: int = 20,
     boutique: bool = True,
@@ -173,6 +193,7 @@ def rechercher_produits(
 
     boutique=True : seulement les produits publiés et actifs (visiteurs).
     boutique=False : tout le catalogue, archivés compris (back-office).
+    disponible=True : seulement ce qui peut partir tout de suite (stock > 0).
     """
     requete = select(Produit)
     if boutique:
@@ -188,13 +209,11 @@ def rechercher_produits(
         # Le texte est passé en paramètre : aucune injection SQL possible.
         recherche = func.websearch_to_tsquery(CONFIG_RECHERCHE, texte)
         requete = requete.where(DOCUMENT_RECHERCHE.op("@@")(recherche))
+    if disponible:
+        requete = requete.where(Produit.stock_actuel > 0)
 
     total = db.scalar(select(func.count()).select_from(requete.subquery())) or 0
-    produits = db.scalars(
-        requete.order_by(Produit.cree_le.desc(), Produit.id.desc())
-        .offset((page - 1) * taille)
-        .limit(taille)
-    )
+    produits = db.scalars(requete.order_by(*ORDRES[tri]).offset((page - 1) * taille).limit(taille))
     return list(produits.unique()), total
 
 

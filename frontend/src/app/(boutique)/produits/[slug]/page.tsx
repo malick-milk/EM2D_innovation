@@ -5,10 +5,13 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ICONES } from "@/lib/icones";
 import { AjouterAuPanier } from "@/components/ajouter-au-panier";
+import { BarreAchatMobile } from "@/components/barre-achat-mobile";
+import { CarteProduit } from "@/components/carte-produit";
 import { Disponibilite } from "@/components/disponibilite";
 import { VisuelProduit } from "@/components/visuel-produit";
-import { lireCategories, lireProduit, urlMedia } from "@/lib/api";
+import { lireCategories, lireProduit, rechercherProduitsSiPossible, urlMedia } from "@/lib/api";
 import { formatPrix } from "@/lib/format";
+import type { Categorie } from "@/lib/types";
 
 type Params = PageProps<"/produits/[slug]">["params"];
 
@@ -21,7 +24,7 @@ export async function generateMetadata({ params }: PageProps<"/produits/[slug]">
 
 export default function PageProduit({ params }: PageProps<"/produits/[slug]">) {
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-6 py-10">
+    <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 sm:py-10">
       <Suspense fallback={<p className="text-ink-muted">Chargement du produit…</p>}>
         <FicheProduit params={params} />
       </Suspense>
@@ -62,14 +65,14 @@ async function FicheProduit({ params }: { params: Params }) {
         </ol>
       </nav>
 
-      <div className="mt-6 grid gap-10 lg:grid-cols-2">
+      <div className="mt-4 grid gap-6 sm:mt-6 lg:grid-cols-2 lg:gap-10">
         <div>
           <VisuelProduit
             image={principale ?? null}
             categorie={produit.categorie.slug}
             taille="fiche"
             priority
-            className="aspect-square rounded-2xl border border-border"
+            className="aspect-[4/3] rounded-2xl border border-border lg:aspect-square"
           />
           {autres.length > 0 && (
             <ul className="mt-4 grid grid-cols-4 gap-3">
@@ -86,9 +89,9 @@ async function FicheProduit({ params }: { params: Params }) {
           <p className="text-sm text-ink-muted">
             {produit.marque && <>{produit.marque} · </>}Réf. {produit.reference}
           </p>
-          <h1 className="mt-2 text-3xl font-bold">{produit.nom}</h1>
+          <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{produit.nom}</h1>
 
-          <div className="mt-6 rounded-2xl border border-border bg-white p-6">
+          <div id="zone-achat" className="mt-5 rounded-2xl border border-border bg-white p-5 sm:mt-6 sm:p-6">
             <p className="text-3xl font-bold tabular-nums">{formatPrix(produit.prix_ttc)}</p>
             {Number(produit.taux_tva) > 0 && <p className="text-sm text-ink-muted">TTC, dont TVA {Number(produit.taux_tva)} %</p>}
             <hr className="my-5 border-border" />
@@ -138,6 +141,46 @@ async function FicheProduit({ params }: { params: Params }) {
           )}
         </div>
       </div>
+
+      <Suspense fallback={null}>
+        {/* Le rayon entier (Réseaux) plutôt que la sous-catégorie (Routeurs) : une
+            sous-catégorie ne compte souvent qu'un ou deux produits. */}
+        <ProduitsSimilaires rayon={parent ?? produit.categorie} exclure={produit.id} />
+      </Suspense>
+
+      {produit.disponibilite !== "rupture" && (
+        <BarreAchatMobile produitId={produit.id} nom={produit.nom} prix={formatPrix(produit.prix_ttc)} cible="zone-achat" />
+      )}
     </>
+  );
+}
+
+/**
+ * « Dans le même rayon » : si ce produit ne convient pas, le client voit d'autres
+ * choix sans revenir à la liste. Section secondaire : si l'API ne répond pas, elle
+ * disparaît au lieu de casser la fiche (variante « SiPossible »).
+ */
+async function ProduitsSimilaires({ rayon, exclure }: { rayon: Categorie; exclure: number }) {
+  // 5 demandés : le produit affiché peut en faire partie, il en restera 4
+  const page = await rechercherProduitsSiPossible({ categorie: rayon.slug, disponible: true, taille: 5 });
+  const similaires = (page?.elements ?? []).filter((p) => p.id !== exclure).slice(0, 4);
+  if (similaires.length === 0) return null;
+  return (
+    <section aria-labelledby="titre-similaires" className="mt-12 border-t border-border pt-8">
+      <div className="flex items-end justify-between gap-4">
+        <h2 id="titre-similaires" className="text-xl font-bold sm:text-2xl">
+          Dans le rayon {rayon.nom}
+        </h2>
+        <Link href={`/boutique?categorie=${rayon.slug}`} className="flex items-center gap-1 text-sm font-semibold text-orange-700 hover:underline">
+          Tout voir
+          <ICONES.voirPlus aria-hidden className="size-4" />
+        </Link>
+      </div>
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {similaires.map((p) => (
+          <CarteProduit key={p.id} produit={p} />
+        ))}
+      </div>
+    </section>
   );
 }

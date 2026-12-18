@@ -10,6 +10,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { connection } from "next/server";
 import type { Categorie, Page, ProduitDetail, ProduitResume, Suivi } from "@/lib/types";
+import type { Tri } from "@/lib/tris";
 
 export const API_URL_SERVEUR = process.env.API_URL_INTERNE ?? "http://localhost:8000";
 const API_URL_PUBLIQUE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -103,7 +104,14 @@ async function siPossible<T>(lire: () => Promise<T>): Promise<T | null> {
   }
 }
 
-export type FiltresProduits = { q?: string; categorie?: string; page?: number; taille?: number };
+export type FiltresProduits = {
+  q?: string;
+  categorie?: string;
+  tri?: Tri;
+  disponible?: boolean;
+  page?: number;
+  taille?: number;
+};
 
 async function produitsEnCache(filtres: FiltresProduits): Promise<Page<ProduitResume>> {
   "use cache";
@@ -111,7 +119,8 @@ async function produitsEnCache(filtres: FiltresProduits): Promise<Page<ProduitRe
   cacheLife("minutes");
   const params = new URLSearchParams();
   for (const [cle, valeur] of Object.entries(filtres)) {
-    if (valeur !== undefined && valeur !== "") params.set(cle, String(valeur));
+    // false et "" sont les valeurs par défaut de l'API : inutile de les envoyer
+    if (valeur !== undefined && valeur !== "" && valeur !== false) params.set(cle, String(valeur));
   }
   return lireJson<Page<ProduitResume>>(`/api/produits?${params}`);
 }

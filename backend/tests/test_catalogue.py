@@ -4,7 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.core.audit import JournalAudit
 from app.core.config import get_settings
@@ -143,6 +143,33 @@ def test_pagination(client, creer_produit):
     page = client.get("/api/produits", params={"page": 2, "taille": 2}).json()
     assert page["total"] == 5 and len(page["elements"]) == 2 and page["page"] == 2
     assert client.get("/api/produits", params={"taille": 500}).status_code == 422
+
+
+def test_tri_par_prix_ttc_et_par_nom(client, creer_produit):
+    # Le kit à 0 % de TVA coûte 50 000 TTC, le routeur 45 000 HT -> 53 100 TTC (18 %).
+    creer_produit("Routeur", prix_vente_ht="45000", taux_tva="18")
+    creer_produit("Kit goutte-à-goutte", categorie="irrigation", prix_vente_ht="50000")
+    creer_produit("Adaptateur", prix_vente_ht="2000", taux_tva="18")
+
+    def noms(tri):
+        page = client.get("/api/produits", params={"tri": tri}).json()
+        return [p["nom"] for p in page["elements"]]
+
+    assert noms("prix_asc") == ["Adaptateur", "Kit goutte-à-goutte", "Routeur"]
+    assert noms("prix_desc") == ["Routeur", "Kit goutte-à-goutte", "Adaptateur"]
+    assert noms("nom") == ["Adaptateur", "Kit goutte-à-goutte", "Routeur"]
+    assert noms("recents") == ["Adaptateur", "Kit goutte-à-goutte", "Routeur"]
+    assert client.get("/api/produits", params={"tri": "popularite"}).status_code == 422
+
+
+def test_filtre_disponible(client, db, creer_produit):
+    en_stock = creer_produit("Switch 8 ports")
+    creer_produit("Switch 24 ports")  # stock 0
+    db.execute(text("UPDATE produits SET stock_actuel = 3 WHERE id = :id"), {"id": en_stock["id"]})
+    db.commit()
+    page = client.get("/api/produits", params={"disponible": "true"}).json()
+    assert page["total"] == 1 and page["elements"][0]["nom"] == "Switch 8 ports"
+    assert client.get("/api/produits").json()["total"] == 2
 
 
 def test_slug_unique_meme_nom(creer_produit):

@@ -351,7 +351,7 @@ Chaque sous-catégorie a sa propre icône (Laptop, HardDrive, Router, Wifi, Drop
 
 ### 9.4 Carte produit
 
-Carte blanche, bord `border`, coins 16 px, s'élève au survol. Visuel 16:9 sur petit téléphone, 4:3 dès 420 px ; marque (majuscules, 12 px) ; nom sur deux lignes maximum (hauteur réservée pour aligner les prix) ; disponibilité ; prix 20 px gras ; bouton rond « ajouter » 44 px (cible tactile suffisante). Toute la carte est cliquable (lien étiré), le bouton reste au-dessus (`z-10`).
+Carte blanche, bord `border`, coins 16 px, s'élève au survol. **Deux cartes par ligne dès 360 px** (D-028) : visuel 4:3 ; marque (majuscules, 11 px puis 12 px) ; nom sur deux lignes maximum, 14 px puis 16 px (hauteur réservée pour aligner les prix) ; disponibilité en version `compact` ; prix scindé, montant gras 16 px puis 20 px + « FCFA » 12 px gris (`formatMontant`) ; bouton rond « ajouter » 44 px (cible tactile suffisante). Toute la carte est cliquable (lien étiré), le bouton reste au-dessus (`z-10`).
 
 ![Catalogue sur un téléphone de 360 px](assets/palette-chaude/rayon-mobile-360.png)
 
@@ -457,3 +457,34 @@ Achats a d'abord eu `PackageCheck`, trop proche de `Package` (Produits) dans le 
 
 ![Menu horizontal sur téléphone, rubrique active à l'écran](assets/icones/mobile-devis.png)
 
+---
+
+## 12. Parcours d'achat (D-028)
+
+Règle de départ : **le téléphone d'abord**. Chaque écran est vérifié à 360 px, 390 px et 1280 px, sans débordement horizontal.
+
+| Écran | Règle | Composant |
+|---|---|---|
+| En-tête mobile | Logo + compte + panier sur une ligne, recherche pleine largeur dessous ; « Contact » dans la barre des rayons | `(boutique)/layout.tsx` |
+| Liste de produits | 2 colonnes dès 360 px, `gap-3` puis `gap-4` ; squelettes de même grille | `carte-produit.tsx` |
+| Tri et stock | Pastille « En stock » (vert `success` sur `vert-100` quand cochée) + liste « Trier par » ; une seule ligne sur téléphone (libellé « Trier par » lu mais masqué) ; filtre gardé dans l'URL | `barre-tri.tsx` |
+| Fiche produit | Photo 4:3 sur téléphone, carrée sur ordinateur ; encadré d'achat `#zone-achat` | `produits/[slug]/page.tsx` |
+| Barre d'achat | Fixée en bas, téléphone seulement, fond blanc translucide, ombre vers le haut ; visible quand l'encadré d'achat n'est pas à moitié à l'écran ; jamais deux boutons « Ajouter » visibles ; `inert` quand cachée ; marge basse du `body` pour le pied de page | `barre-achat-mobile.tsx` |
+| Similaires | « Dans le rayon … », 4 produits en stock, même grille que la liste | `ProduitsSimilaires` |
+| Quantité | Pilule « − n + », boutons 44 px, bord `trait` ; corbeille rouge à 1 ; « + » grisé au maximum ; opacité 60 % pendant l'envoi | `quantite-panier.tsx` |
+| Étapes | Pastilles 28 px : faite = vert + coche, en cours = `orange-700` + numéro, à venir = contour ; trait de liaison ; `aria-current="step"` | `etapes-achat.tsx` |
+| Récapitulatif | Collant sur ordinateur (`lg:sticky lg:top-6`) ; résumé repliable `<details>` sur téléphone | `panier/page.tsx`, `commande/page.tsx` |
+
+Les nouvelles icônes passent par le dictionnaire (§11) : `ICONES.trier` (ArrowUpDown), `ICONES.moins` (Minus).
+
+![Liste de produits, avant et après, sur téléphone](assets/parcours-achat/avant-apres-boutique.png)
+
+![Fiche produit : la barre d'achat montre le prix dès l'arrivée](assets/parcours-achat/avant-apres-produit.png)
+
+![Panier : sélecteur − n + et étapes](assets/parcours-achat/avant-apres-panier.png)
+
+![Commande : étapes et résumé repliable](assets/parcours-achat/avant-apres-commande.png)
+
+![Boutique sur ordinateur, triée par prix, en stock uniquement](assets/parcours-achat/bureau-boutique.png)
+
+![Fiche produit sur ordinateur avec « Dans le rayon Réseaux »](assets/parcours-achat/bureau-produit.png)

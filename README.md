@@ -101,6 +101,7 @@ La boutique passe en premier, pour avoir des ventes réelles le plus tôt possib
 | 4 ✓ | ERP achats et stock : fournisseurs et prix d'achat, bons de commande, réception partielle ou totale, mouvements, alertes, inventaire initial, ventes saisies en interne, stock bloquant en boutique (D-022) | Gestion quotidienne du stock |
 | 5 ✓ | ERP gestion : devis transformables en commande, dépenses avec pièce justificative, revenus divers, KPI (CA, marge, résultat, rotation, créances), rapports PDF et Excel (D-025) | Pilotage de l'activité |
 | 6 ✓ | Mise en production : HTTPS (Caddy), images de production, réseau interne, sauvegardes chiffrées et restauration testée, intégration continue, guide de déploiement (D-027) | **V1 prête à mettre en ligne** (serveur et domaine à louer) |
+| 6 bis ✓ | Parcours d'achat : en-tête mobile compact, 2 produits par ligne sur téléphone, tri et filtre « en stock », barre d'achat mobile, produits similaires, quantités « − n + », étapes de commande (D-028) | Boutique plus simple au téléphone |
 
 ### V2 et suite
 

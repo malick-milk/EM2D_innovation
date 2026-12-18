@@ -42,11 +42,19 @@ def lister_produits(
     db: Db,
     q: Annotated[str | None, Query(max_length=100, description="Recherche")] = None,
     categorie: Annotated[str | None, Query(description="Slug de catégorie")] = None,
+    disponible: Annotated[bool, Query(description="Seulement les produits en stock")] = False,
+    tri: Annotated[service.Tri, Query(description="Ordre d'affichage")] = "recents",
     page: NumeroPage = 1,
     taille: TaillePage = 20,
 ) -> Page[ProduitResume]:
     produits, total = service.rechercher_produits(
-        db, texte=q, categorie=categorie, page=page, taille=taille
+        db,
+        texte=q,
+        categorie=categorie,
+        disponible=disponible,
+        tri=tri,
+        page=page,
+        taille=taille,
     )
     return Page(
         elements=[service.resume(p) for p in produits], total=total, page=page, taille=taille

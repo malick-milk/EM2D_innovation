@@ -147,3 +147,11 @@
     @apply font-sans;
   }
 }
+
+/* Barre d'achat mobile (fiche produit) : elle est fixée en bas de l'écran. Sans cette
+   marge, elle masquerait la fin du pied de page. :has() = « le body qui contient… » */
+@media (width < 64rem) {
+  body:has([data-barre-achat]) {
+    padding-bottom: 5rem;
+  }
+}

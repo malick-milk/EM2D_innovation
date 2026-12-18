@@ -167,6 +167,8 @@ Catégories de départ (ECO-02) : Informatique, Réseaux, Bureautique, Agricultu
 
 Un index de **recherche plein texte en français** couvre nom, marque et description (ECO-03) : « routeurs » trouve « routeur ». La configuration `francais_sans_accents` (D-017) ajoute le filtre `unaccent` : « cable » trouve « Câble ».
 
+Tri de la boutique (D-028) : par prix **TTC** calculé dans la requête (`prix_vente_ht * (1 + taux_tva / 100)`), puis par `id` pour départager les égalités. Le filtre « en stock » lit `stock_actuel > 0`. Pas de nouvelle colonne ni d'index : l'expression de prix n'est pas indexée, ce qui est négligeable à la taille actuelle du catalogue.
+
 ### `images_produits`
 Le chemin du fichier, pas l'image elle-même (les images vivront sur le disque ou un stockage objet). `texte_alternatif` est obligatoire (accessibilité, 6.8).
 
