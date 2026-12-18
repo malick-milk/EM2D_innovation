@@ -5,6 +5,9 @@
  * les prix sont recalculés par l'API à chaque affichage.
  */
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
+import { after } from "next/server";
+import { contexteVisiteur, envoyerMesure } from "@/lib/mesure";
 import { lirePanier, ecrirePanier, MAX_QUANTITE } from "@/lib/panier";
 import type { EtatFormulaire } from "@/lib/types";
 
@@ -26,6 +29,10 @@ export async function ajouterAuPanier(_p: EtatFormulaire, f: FormData): Promise<
 
   await ecrirePanier(lignes);
   refresh(); // met à jour le compteur du panier dans l'en-tête
+  // Mesure d'audience (D-029). Le contexte se lit maintenant, l'envoi part APRÈS la
+  // réponse (after) : le client voit « Ajouté » sans attendre la statistique.
+  const [contexte, page] = await Promise.all([contexteVisiteur(), cheminDeLaPage()]);
+  after(() => envoyerMesure(contexte, { evenement: "ajout_panier", chemin: page, produit_id: produitId }));
   return { succes: quantite > 1 ? `${quantite} articles ajoutés au panier.` : "Ajouté au panier." };
 }
 
@@ -43,4 +50,13 @@ export async function retirerProduits(f: FormData) {
   const ids = new Set(f.getAll("produit_id").map((v) => Number(v)));
   await ecrirePanier((await lirePanier()).filter((l) => !ids.has(l.produit_id)));
   refresh();
+}
+
+/** La page d'où vient l'action (en-tête Referer), réduite à son chemin : /produits/routeur. */
+async function cheminDeLaPage(): Promise<string> {
+  try {
+    return new URL((await headers()).get("referer") ?? "").pathname;
+  } catch {
+    return "/";
+  }
 }

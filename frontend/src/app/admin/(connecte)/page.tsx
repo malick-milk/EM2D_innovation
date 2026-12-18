@@ -1,9 +1,11 @@
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { lireEtatSante } from "@/lib/api";
 import { apiAdmin, apiAdminJson } from "@/lib/session";
-import type { DemandeContact, Page, ProduitAdmin, ResumeStock } from "@/lib/types";
+import { aujourdhuiDakar } from "@/lib/format";
+import type { Audience, DemandeContact, Page, ProduitAdmin, ResumeStock } from "@/lib/types";
 import { TexteEtat } from "@/components/ui/texte-etat";
 import { EnTetePage } from "@/components/en-tete-page";
 import { ICONES, ICONES_RUBRIQUES } from "@/lib/icones";
@@ -34,13 +36,18 @@ export default function TableauDeBord() {
 }
 
 async function Indicateurs() {
+  await connection(); // « aujourd'hui » doit être lu à la requête, pas figé au prérendu
   // Promise.all : les deux appels partent en même temps au lieu de l'un après l'autre
-  const [produits, reponseMessages, compteurs, stock] = await Promise.all([
+  const septJours = new URLSearchParams({ debut: decalerJour(aujourdhuiDakar(), -6) });
+  const [produits, reponseMessages, compteurs, stock, reponseAudience] = await Promise.all([
     apiAdminJson<Page<ProduitAdmin>>("/api/admin/produits?taille=1"),
     apiAdmin("/api/admin/demandes-contact?statut=nouvelle"),
     apiAdminJson<Record<string, number>>("/api/admin/commandes/compteurs"),
     apiAdminJson<ResumeStock>("/api/admin/stock/resume"),
+    apiAdmin(`/api/admin/audience?${septJours}`),
   ]);
+  // Audience : réservée à la gestion (un comptable reçoit 403, la carte n'apparaît pas)
+  const audience = reponseAudience.ok ? ((await reponseAudience.json()) as Audience) : null;
   // Un comptable n'a pas accès aux messages (403) : on n'affiche pas la carte
   const messages = reponseMessages.ok ? ((await reponseMessages.json()) as DemandeContact[]) : null;
   return (
@@ -54,17 +61,27 @@ async function Indicateurs() {
       />
       <Carte titre="Produits au catalogue" icone={ICONES_RUBRIQUES["/admin/produits"]} valeur={produits.total} lien="/admin/produits" />
       <Carte titre="Produits à réapprovisionner" icone={ICONES_RUBRIQUES["/admin/stock"]} valeur={stock.ruptures + stock.stock_bas} lien="/admin/stock" />
+      {audience && (
+        <Carte
+          titre="Visites du site (7 jours)"
+          icone={ICONES_RUBRIQUES["/admin/audience"]}
+          valeur={Number(audience.visites.valeur)}
+          detail={`Conversion ${Number(audience.taux_conversion.valeur).toLocaleString("fr-FR")} %`}
+          lien="/admin/audience"
+        />
+      )}
       {messages && <Carte titre="Nouveaux messages" icone={ICONES_RUBRIQUES["/admin/messages"]} valeur={messages.length} lien="/admin/messages" />}
     </div>
   );
 }
 
-function Carte({ titre, icone: Icone, valeur, lien }: { titre: string; icone: LucideIcon; valeur: number; lien: string }) {
+function Carte({ titre, icone: Icone, valeur, lien, detail }: { titre: string; icone: LucideIcon; valeur: number; lien: string; detail?: string }) {
   return (
     <Link href={lien} className="group flex items-start justify-between gap-4 rounded-xl bg-white p-6 transition-shadow hover:shadow-[0_4px_16px_rgba(43,30,23,0.08)]">
       <span>
         <span className="block text-sm text-ink-muted">{titre}</span>
-        <span className="mt-2 block text-3xl font-bold">{valeur}</span>
+        <span className="mt-2 block text-3xl font-bold tabular-nums">{valeur.toLocaleString("fr-FR")}</span>
+        {detail && <span className="mt-1 block text-sm text-ink-muted">{detail}</span>}
       </span>
       <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-orange-100 text-orange-700 transition-colors group-hover:bg-orange-700 group-hover:text-white">
         <Icone className="size-5" />
@@ -100,4 +117,11 @@ function LigneEtat({ nom, etat }: { nom: string; etat: string }) {
       <span>{nom}</span>
     </li>
   );
+}
+
+/** « 2026-12-18 » décalé de n jours (calcul en UTC : pas de piège d'heure d'été). */
+function decalerJour(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
 }

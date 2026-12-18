@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { MesureAudience } from "@/components/mesure-audience";
 import { Logo } from "@/components/logo";
 import { classesBouton } from "@/components/ui/classes";
 import { lireCategoriesSiPossible } from "@/lib/api";
@@ -89,6 +90,10 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
         </Suspense>
       </header>
 
+      {/* useSearchParams lit l'adresse de la requête : sous Suspense (cacheComponents) */}
+      <Suspense fallback={null}>
+        <MesureAudience />
+      </Suspense>
       <main id="contenu" className="flex flex-1 flex-col">
         {children}
       </main>

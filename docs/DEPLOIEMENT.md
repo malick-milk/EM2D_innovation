@@ -209,6 +209,8 @@ Chaque nuit à `HEURE_SAUVEGARDE` (02:30 par défaut, heure de Dakar), le servic
 
 Le 1er du mois, une copie va dans `mensuel/`. Rotation : 14 jours pour les quotidiennes, 12 mois pour les mensuelles (`CONSERVER_JOURS`, `CONSERVER_MOIS`).
 
+Juste après la sauvegarde, `purger.sh` supprime les mesures d'audience de plus de 13 mois (D-029) et l'écrit au journal (« Purge : N mesure(s) … »). Pour la lancer à la main : `docker compose -f docker-compose.prod.yml exec sauvegarde purger.sh`.
+
 Faire la première sauvegarde tout de suite, à la main :
 
 ```bash

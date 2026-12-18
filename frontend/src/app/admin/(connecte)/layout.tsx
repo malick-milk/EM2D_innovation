@@ -27,6 +27,7 @@ const GROUPES: readonly Groupe[] = [
       { href: "/admin/devis", libelle: "Devis", roles: ["administrateur", "gestionnaire", "comptable"] },
       { href: "/admin/factures", libelle: "Factures" },
       { href: "/admin/clients", libelle: "Clients" },
+      { href: "/admin/audience", libelle: "Audience du site", roles: ["administrateur", "gestionnaire"] },
     ],
   },
   {

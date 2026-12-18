@@ -38,6 +38,7 @@ from app.core import events  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.database import engine, get_db  # noqa: E402
 from app.main import app  # noqa: E402
+from app.modules.audience.routes import limiteur_mesure  # noqa: E402
 from app.modules.auth.routes import limiteur_connexion  # noqa: E402
 from app.modules.auth.schemas import UtilisateurCreation  # noqa: E402
 from app.modules.auth.service import creer_jeton, creer_utilisateur  # noqa: E402
@@ -116,6 +117,7 @@ def client(db):
     app.dependency_overrides[limiteur_contact] = lambda: None
     app.dependency_overrides[limiteur_commande] = lambda: None
     app.dependency_overrides[limiteur_inscription] = lambda: None
+    app.dependency_overrides[limiteur_mesure] = lambda: None
     yield TestClient(app)
     app.dependency_overrides.clear()
 

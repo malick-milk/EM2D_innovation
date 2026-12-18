@@ -1,4 +1,18 @@
 import {
+  ChartLine,
+  Eye,
+  Files,
+  Footprints,
+  Globe,
+  Megaphone,
+  Monitor,
+  MousePointerClick,
+  SearchX,
+  Share2,
+  Smartphone,
+  Tablet,
+  Target,
+  Undo2,
   ArrowUpDown,
   ArrowDownRight,
   ArrowLeft,
@@ -60,7 +74,7 @@ import {
   Warehouse,
   X,
 } from "lucide-react";
-import type { StatutBon, StatutCommande, StatutDevis } from "@/lib/types";
+import type { AppareilVisite, SourceVisite, StatutBon, StatutCommande, StatutDevis } from "@/lib/types";
 
 /**
  * Dictionnaire des icônes (DESIGN_SYSTEM §11) : une NOTION = une icône, partout.
@@ -127,7 +141,30 @@ export const ICONES = {
   charges: HandCoins,
   revenus: PiggyBank,
   achats: PackagePlus,
+  // Audience (D-029)
+  visites: Footprints,
+  pagesVues: Eye,
+  pagesParVisite: Files,
+  conversion: Target,
+  rebond: Undo2,
+  rechercheVide: SearchX,
 } as const satisfies Record<string, LucideIcon>;
+
+/** D'où viennent les visites : une icône par source (avec le mot, toujours). */
+export const ICONES_SOURCE = {
+  direct: MousePointerClick,
+  moteur: Search,
+  reseau_social: Share2,
+  site: Globe,
+  campagne: Megaphone,
+  interne: MousePointerClick,
+} as const satisfies Record<SourceVisite, LucideIcon>;
+
+export const ICONES_APPAREIL = {
+  mobile: Smartphone,
+  tablette: Tablet,
+  ordinateur: Monitor,
+} as const satisfies Record<AppareilVisite, LucideIcon>;
 
 /** Rubriques du back-office : la même icône dans le menu et en tête de page. */
 export const ICONES_RUBRIQUES = {
@@ -136,6 +173,7 @@ export const ICONES_RUBRIQUES = {
   "/admin/devis": FilePen,
   "/admin/factures": ReceiptText,
   "/admin/clients": Users,
+  "/admin/audience": ChartLine,
   "/admin/produits": Package,
   "/admin/stock": Warehouse,
   "/admin/achats": ClipboardList,

@@ -38,6 +38,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-026 | Icônes Lucide via un dictionnaire sémantique | 2026-12-17 | Acceptée |
 | D-027 | Mise en production : un serveur, Caddy, sauvegardes chiffrées testées | 2026-12-17 | Acceptée |
 | D-028 | Parcours d'achat : mobile d'abord, tri, barre d'achat, étapes | 2026-12-18 | Acceptée |
+| D-029 | Mesure d'audience maison, sans cookie ni donnée personnelle | 2026-12-18 | Acceptée |
 
 ---
 
@@ -507,3 +508,48 @@ La plupart des clients achètent depuis un téléphone : on corrige d'abord pour
 - + Tout fonctionne sans JavaScript (formulaires HTML) ; JavaScript ne fait qu'améliorer (envoi automatique, barre glissante).
 - − Le tri par prix calcule une expression : pas d'index utilisable. C'est négligeable à quelques centaines de produits ; une colonne calculée indexée viendra si le catalogue grossit beaucoup.
 - − La barre d'achat ajoute 1 produit à la fois. Pour une quantité précise, le client utilise l'encadré complet ou le panier.
+
+---
+
+## D-029 — Mesure d'audience maison, sans cookie ni donnée personnelle
+
+**Contexte.** Le fondateur veut « plus d'informations dans le back-office, plus d'analyse du trafic ». Le tableau financier (D-025) dit ce qui a été vendu. Il ne dit pas d'où viennent les visiteurs, ce qu'ils regardent ni à quelle étape ils abandonnent. Trois options :
+1. un outil tiers comme Google Analytics : gratuit et riche, mais il dépose des cookies, envoie l'adresse IP et le parcours de chaque client à un tiers, demande un bandeau de consentement (loi sénégalaise 2008-12 sur les données personnelles, RGPD pour les visiteurs européens), et les bloqueurs de publicité le coupent ;
+2. un outil libre hébergé chez nous, comme Plausible ou Umami : propre, mais c'est un service de plus à installer, sauvegarder et mettre à jour sur un serveur unique (D-027) ;
+3. une mesure maison dans le monolithe, limitée à ce dont la boutique a besoin.
+
+**Décision.** Option 3 : un module `audience` (table `visites`) et une page « Audience du site », visible par l'administrateur et le gestionnaire.
+
+1. **Ce qu'on enregistre** : un événement par page vue (`vue`), par ajout au panier (`ajout_panier`) et par commande passée (`commande`). Pour chacun : le chemin, un type de page, le produit, la recherche et son nombre de résultats, la source, le **domaine** du site d'origine (jamais l'adresse complète), la campagne `utm_campaign`, le type d'appareil.
+2. **Aucune donnée personnelle, aucun cookie.**
+   - L'adresse IP n'est jamais écrite.
+   - Pour compter les visites, on calcule une empreinte `sha256(sel du jour | IP | navigateur)` tronquée à 16 caractères.
+   - Le sel est tiré au hasard (`secrets.token_hex`), gardé dans Redis 48 heures, puis oublié. Le lendemain, la même personne a une autre empreinte, et personne, pas même nous, ne peut relier deux jours ni retrouver l'IP.
+   - Une **visite** est donc un couple (jour à Dakar, empreinte).
+   - Pas de cookie, donc pas de bandeau de consentement.
+3. **Collecte dans le navigateur.** Un petit composant client du layout boutique envoie `navigator.sendBeacon('/mesure')` à chaque changement de page : chemin, domaine d'origine, largeur d'écran. Le Route Handler Next `/mesure` vérifie l'origine, limite la taille, et relaie vers `POST /api/mesure` en ajoutant l'IP et le navigateur. L'API répond toujours 204 : une mesure ratée ne doit jamais gêner un achat.
+4. **Ajout au panier et commande** : ces événements sont envoyés côté serveur par les server actions, après la réponse au client (`after()` de `next/server`). Ils sont comptés même sans JavaScript.
+5. **Ce qui est écarté** :
+   - les robots (expression régulière sur le navigateur : moteurs, aperçus WhatsApp, `curl`, navigateurs sans interface) ;
+   - l'équipe connectée au back-office (rôle lu dans le jeton) ;
+   - le jeton de suivi de commande : `/suivi/<jeton>` est réduit à `/suivi`, sinon la table contiendrait des liens donnant accès à une commande.
+6. **Source** : `campagne` si un `utm_source` est présent, sinon elle est déduite du domaine d'origine (`moteur`, `reseau_social`, `site`), ou `direct` s'il n'y en a pas. La source d'une visite est la première de la journée qui n'est pas interne.
+7. **Conservation : 13 mois**, de quoi comparer un mois à celui de l'année précédente. `purger.sh` supprime le reste chaque nuit, après la sauvegarde.
+8. **Tableau de bord** :
+   - visites, pages vues, pages par visite, taux d'ajout au panier, taux de conversion, taux de rebond, chacun comparé à la période précédente ;
+   - courbe quotidienne, entonnoir visite → fiche produit → panier → page commande → commande ;
+   - sources et sites d'origine, appareils, heures de visite ;
+   - produits (vues, ajouts au panier, avec un signal « beaucoup vu, peu ajouté ») ;
+   - recherches, dont celles **sans résultat** : ce que les clients cherchent et que la boutique n'a pas, ou nomme autrement.
+   - Les calculs se font en SQL : des CTE avec `bool_or`, `count(*) FILTER` et `array_agg`, et `generate_series` pour les jours vides.
+9. **Index BRIN** sur `cree_le` : la table ne reçoit que des ajouts, dans l'ordre du temps. Un BRIN résume chaque bloc de pages par son minimum et son maximum ; il pèse quelques kilo-octets là où un B-tree pèserait des mégaoctets.
+10. **Données de démonstration** : `python -m app.modules.audience.donnees_demo` simule 60 jours de trafic en développement (refusé en production) ; `--effacer` les retire.
+
+**Conséquences.**
+- + Le fondateur voit d'où viennent les clients, ce qu'ils regardent, où ils abandonnent et ce qu'ils cherchent sans le trouver. Tout reste sur notre serveur, et rien n'est à déclarer ni à faire consentir.
+- + Rien à installer : une table, un module, une page. Les mesures entrent dans les sauvegardes existantes.
+- + Les ajouts au panier et les commandes sont comptés même quand un bloqueur coupe la balise.
+- − Une visite n'est pas une personne : un client qui revient trois jours compte trois visites, et deux personnes derrière la même box avec le même navigateur n'en font qu'une. Les « visiteurs uniques sur le mois » sont impossibles par construction : c'est le prix de l'anonymat.
+- − Si Redis est arrêté, chaque processus de l'API tire son propre sel : une visite peut être comptée deux fois ce jour-là.
+- − `/mesure` est public : quelqu'un peut gonfler les chiffres. La limite de 600 envois par heure et par adresse, et la vérification de l'origine, rendent l'exercice laborieux sans l'empêcher. Ce sont des statistiques, pas de la comptabilité : les chiffres de vente restent ceux des commandes.
+- − Les visiteurs sans JavaScript ne sont pas comptés dans les pages vues (leurs achats, si).

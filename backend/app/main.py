@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
+from app.modules.audience.routes import router as audience_router
 from app.modules.auth.routes import router as auth_router
 from app.modules.catalogue.routes import router as catalogue_router
 from app.modules.clients.routes import router as clients_router
@@ -52,6 +53,7 @@ app.include_router(commandes_router)
 app.include_router(erp_router)
 app.include_router(stock_router)
 app.include_router(gestion_router)
+app.include_router(audience_router)
 
 # Photos produits : servies directement depuis le disque sous /media/...
 # (en production, le reverse proxy s'en chargera, plus rapide que Python)

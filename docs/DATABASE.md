@@ -546,3 +546,35 @@ Pourquoi le format « custom » plutôt qu'un fichier SQL : il est compressé, e
 
 **Vérifié :** sauvegarde d'une base de production réelle (25 tables, 39 lignes, 2 fichiers), test de restauration identique au manifeste ; échec net avec une mauvaise clé et avec une archive modifiée d'un octet ; destruction complète des volumes puis restauration : produit, photo et pièce revenus.
 
+## 19. Mesure d'audience (D-029)
+
+La migration `0006_audience.py` crée une seule table, **`visites`**. Chaque ligne est un événement : une page vue (`vue`), un ajout au panier (`ajout_panier`) ou une commande passée (`commande`).
+
+| Colonne | Contenu | Remarque |
+|---|---|---|
+| `cree_le` | Horodatage (UTC) | Rangé au jour de Dakar dans les requêtes |
+| `visiteur` | Empreinte de 16 caractères | `sha256(sel du jour \| IP \| navigateur)`. Le sel change chaque jour : l'empreinte ne relie pas deux jours, et l'IP n'est jamais stockée |
+| `chemin`, `type_page` | `/produits/routeur-wifi-6`, `produit` | `/suivi/<jeton>` est enregistré `/suivi` : le jeton est un secret |
+| `produit_id`, `categorie` | Produit et rayon consultés | `ON DELETE SET NULL` : supprimer un produit garde son trafic |
+| `recherche`, `resultats` | Texte cherché (minuscules, 100 caractères au plus), nombre de résultats | `resultats = 0` alimente « recherches sans résultat » |
+| `source`, `referent`, `campagne` | `moteur`, `google.com`, `ramadan` | Le **domaine** d'origine seulement, jamais l'adresse complète |
+| `appareil` | `mobile`, `tablette`, `ordinateur` | Déduit de la largeur d'écran, à défaut du navigateur |
+
+**Une visite** = un couple (jour à Dakar, `visiteur`). Sa source est la première source non `interne` de la journée.
+
+**Pourquoi un index BRIN sur `cree_le`.** La table ne reçoit que des ajouts, dans l'ordre du temps : les lignes d'un même jour sont voisines sur le disque. Un BRIN (*Block Range INdex*) retient, pour chaque groupe de 128 pages, la date minimale et maximale. Pour « du 1er au 30 novembre », PostgreSQL ne lit que les groupes concernés. Il pèse quelques kilo-octets, contre plusieurs mégaoctets pour un B-tree, et ne ralentit presque pas les insertions.
+
+Pour qu'il serve, les requêtes bornent **la colonne elle-même** avec des horodatages : `cree_le >= '2026-11-01 00:00+00'`. Écrire `(cree_le AT TIME ZONE 'Africa/Dakar')::date >= …` empêcherait PostgreSQL d'utiliser l'index. La conversion au jour de Dakar se fait **après** le filtre.
+
+**Indicateurs** (`audience/indicateurs.py`) : deux CTE servent de base à toutes les questions.
+- `ev` : les événements de la période, avec leur jour à Dakar.
+- `visites_jour` : une ligne par visite. `bool_or(type_page = 'produit')` indique si elle a vu une fiche, `count(*) FILTER (WHERE evenement = 'vue')` donne ses pages vues, et `(array_agg(source ORDER BY cree_le) FILTER (WHERE source <> 'interne'))[1]` sa source.
+- L'entonnoir, le rebond (1 page vue) et la conversion se lisent dans `visites_jour`.
+- La courbe et les heures passent par `generate_series`, pour que les jours et les heures sans visite valent 0.
+
+**Conservation.** `sauvegarde/scripts/purger.sh` exécute chaque nuit, après la sauvegarde, `DELETE FROM visites WHERE cree_le < now() - interval '13 months'`. Les archives de sauvegarde gardent l'état antérieur jusqu'à leur propre rotation (12 mois pour les mensuelles).
+
+**Vérifié :**
+- aller-retour de la migration 0006 → 0005 → 0006 ;
+- 16 tests automatiques (189 au total) ;
+- `donnees_demo.py` : 60 jours simulés, environ 7 000 événements, tableau de bord sur 30 jours, avec la comparaison à la période précédente, calculé en 80 ms environ.

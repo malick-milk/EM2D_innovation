@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lance sauvegarder.sh chaque jour à HEURE_SAUVEGARDE (heure de Dakar, qui est l'heure UTC).
+# Lance sauvegarder.sh puis purger.sh chaque jour à HEURE_SAUVEGARDE (heure de Dakar, qui est l'heure UTC).
 # Une boucle plutôt que cron : l'environnement (mots de passe, clé) est transmis tel quel,
 # et tout s'affiche dans « docker compose logs sauvegarde ».
 set -eu
@@ -29,4 +29,6 @@ while true; do
     # Un échec ne doit pas arrêter le planificateur : on réessaiera demain (et le
     # contrôle de santé du conteneur passera au rouge au bout de 26 heures)
     sauvegarder.sh || journal "La sauvegarde a échoué : voir les lignes ci-dessus"
+    # Purge après la sauvegarde (jamais avant : l'archive du jour garde l'état complet)
+    purger.sh || journal "La purge a échoué : voir les lignes ci-dessus"
 done

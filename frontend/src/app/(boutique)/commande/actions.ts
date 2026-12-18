@@ -1,6 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { contexteVisiteur, envoyerMesure } from "@/lib/mesure";
 import { API_URL_SERVEUR, messageErreur } from "@/lib/api";
 import { lirePanier, viderPanier } from "@/lib/panier";
 import { enTeteAdresseVisiteur, jetonAcces } from "@/lib/session";
@@ -64,5 +66,7 @@ export async function passerCommande(_p: EtatFormulaire, f: FormData): Promise<E
 
   const { jeton_suivi } = (await reponse.json()) as { jeton_suivi: string };
   await viderPanier();
+  const contexte = await contexteVisiteur();
+  after(() => envoyerMesure(contexte, { evenement: "commande", chemin: "/commande" }));
   redirect(`/suivi/${jeton_suivi}?nouvelle=1`);
 }
