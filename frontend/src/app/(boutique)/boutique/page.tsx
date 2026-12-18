@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { BarreTri } from "@/components/barre-tri";
 import { CarteProduit } from "@/components/carte-produit";
 import { Pagination } from "@/components/pagination";
 import { cn } from "@/components/ui/classes";
 import { lireCategories, rechercherProduits } from "@/lib/api";
+import { TRIS, type Tri } from "@/lib/tris";
 import { parametre } from "@/lib/format";
 import { visuelCategorie } from "@/lib/rayons";
 
@@ -31,10 +33,15 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
   const q = parametre(params.q)?.trim() || undefined;
   const categorie = parametre(params.categorie) || undefined;
   const page = Math.max(1, Number(parametre(params.page)) || 1);
+  // Une valeur inconnue dans l'URL (lien ancien, faute de frappe) retombe sur le tri
+  // par défaut au lieu de provoquer une erreur 422 de l'API.
+  const triDemande = parametre(params.tri);
+  const tri: Tri = triDemande && triDemande in TRIS ? (triDemande as Tri) : "recents";
+  const disponible = parametre(params.disponible) === "true";
 
   const [categories, resultats] = await Promise.all([
     lireCategories(),
-    rechercherProduits({ q, categorie, page, taille: TAILLE }),
+    rechercherProduits({ q, categorie, tri, disponible, page, taille: TAILLE }),
   ]);
   const active = categories.find((c) => c.slug === categorie);
   const racines = categories.filter((c) => c.parent_id === null);
@@ -44,7 +51,7 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
 
   const lien = (changements: Record<string, string | number | undefined>) => {
     const p = new URLSearchParams();
-    const valeurs = { q, categorie, ...changements };
+    const valeurs = { q, categorie, tri: tri === "recents" ? undefined : tri, disponible: disponible ? "true" : undefined, ...changements };
     for (const [cle, valeur] of Object.entries(valeurs)) if (valeur) p.set(cle, String(valeur));
     return `/boutique${p.size ? `?${p}` : ""}`;
   };
@@ -116,18 +123,30 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
         <h1 className="text-2xl font-bold">
           {q ? `Résultats pour « ${q} »` : (active?.nom ?? "Tous nos produits")}
         </h1>
-        <p className="mt-1 text-ink-muted" aria-live="polite">
-          {resultats.total} produit{resultats.total > 1 ? "s" : ""}
-        </p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+          <p className="text-ink-muted" aria-live="polite">
+            {resultats.total} produit{resultats.total > 1 ? "s" : ""}
+            {disponible && " en stock"}
+          </p>
+          <BarreTri q={q} categorie={categorie} tri={tri} disponible={disponible} />
+        </div>
         {resultats.elements.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-border bg-white p-8">
             <p className="font-semibold">Aucun produit ne correspond.</p>
+            {disponible && (
+              <p className="mt-2">
+                <Link href={lien({ disponible: undefined, page: undefined })} className="text-orange-700 underline">
+                  Voir aussi les produits en rupture
+                </Link>{" "}
+                : nous pouvons les réapprovisionner.
+              </p>
+            )}
             <p className="mt-2 text-ink-muted">
               Essayez un autre mot, ou <Link href="/contact" className="text-orange-700 underline">demandez-nous</Link> : nous pouvons commander le matériel.
             </p>
           </div>
         ) : (
-          <div className="mt-6 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
             {resultats.elements.map((p) => (
               <CarteProduit key={p.id} produit={p} />
             ))}

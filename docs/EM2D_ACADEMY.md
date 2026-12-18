@@ -17,6 +17,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [5](#leçon-5--devis-dépenses-et-tableau-de-bord-financier) | 5 | Devis, résultat, KPI en SQL, Excel avec pandas, fichiers privés, graphiques |
 | [Intermède 3](#intermède-3--des-icônes-cohérentes-avec-lucide-d-026) | — | Icônes Lucide, dictionnaire typé, menu actif (D-026) |
 | [6](#leçon-6--mettre-en-ligne-et-protéger-les-données) | 6 | Images de production, HTTPS avec Caddy, surface d'attaque, build sans API, sauvegardes chiffrées et testées, scripts shell, intégration continue |
+| [Intermède 4](#intermède-4--un-parcours-dachat-pensé-pour-le-téléphone-d-028) | — | Audit mobile, tri sûr côté API, formulaires GET, boutons porteurs de valeur, IntersectionObserver, frontière client / serveur (D-028) |
 
 ---
 
@@ -1744,5 +1745,136 @@ Si une commande, un paiement ou une connexion (journal d'audit) arrive **entre**
 <details><summary>Correction de l'exercice 5</summary>
 
 `docker compose` refuse et nomme la variable : « required variable POSTGRES_PASSWORD is missing a value: Définir POSTGRES_PASSWORD dans .env ». En développement, une valeur par défaut (`em2d_dev`) fait gagner du temps et ne risque rien. En production, une valeur par défaut serait un mot de passe **connu de quiconque lit le code** (il est écrit dans le dépôt). Mieux vaut un démarrage refusé qu'un site en ligne avec un mot de passe public.
+</details>
+
+---
+
+# Intermède 4 — Un parcours d'achat pensé pour le téléphone (D-028)
+
+« Plus professionnel et plus facile à utiliser » ne se décrète pas : on **mesure** d'abord. Un script Playwright a photographié les 15 pages du site à 390 px, à 360 px et à 1280 px (`docs/assets/parcours-achat/`, colonne « Avant »). Six freins sont apparus, classés par coût pour le client : en-tête de trois lignes, un seul produit par ligne (17 000 px à faire défiler pour 11 produits), pas de tri, prix hors de l'écran sur la fiche, panier en deux gestes, commande sans repère. On les traite dans cet ordre.
+
+## 1. Deux colonnes : la grille, puis le contenu
+
+Passer de `sm:grid-cols-2` à `grid-cols-2` ne prend qu'une seconde ; le vrai travail, c'est que la carte **tienne** dans 164 px de large. Pour cela :
+- visuel en 4:3 ;
+- nom en 14 px sur deux lignes (`line-clamp-2` et une hauteur minimale, pour que les prix restent alignés) ;
+- prix scindé en deux : montant en gras, « FCFA » en petit.
+
+```tsx
+<p className="leading-tight font-bold tabular-nums">
+  <span className="text-base sm:text-xl">{formatMontant(produit.prix_ttc)}</span>
+  <span className="ml-1 text-xs font-semibold text-ink-muted">FCFA</span>
+</p>
+```
+
+`tabular-nums` donne à tous les chiffres la même largeur : les prix de deux cartes voisines s'alignent. La vérification n'est pas visuelle seulement : le script compare `document.documentElement.scrollWidth` à la largeur de l'écran. S'ils diffèrent, quelque chose déborde (intermède 1).
+
+## 2. Trier côté serveur, sans ouvrir la porte au SQL
+
+Trier dans le navigateur ne trierait que la page affichée (12 produits sur 200). C'est donc l'API qui trie. Le danger : un paramètre d'URL qui finit dans un `ORDER BY`. La règle est de **ne jamais mettre le texte reçu dans la requête**, mais de s'en servir comme **clé** pour choisir parmi des clauses écrites d'avance :
+
+```python
+# catalogue/service.py
+Tri = Literal["recents", "prix_asc", "prix_desc", "nom"]
+
+_PRIX_TTC = Produit.prix_vente_ht * (1 + Produit.taux_tva / 100)
+
+ORDRES: dict[Tri, Sequence] = {
+    "recents": (Produit.cree_le.desc(), Produit.id.desc()),
+    "prix_asc": (_PRIX_TTC.asc(), Produit.id),
+    "prix_desc": (_PRIX_TTC.desc(), Produit.id),
+    "nom": (Produit.nom, Produit.id),
+}
+...
+requete.order_by(*ORDRES[tri])   # * déballe le tuple : order_by(a, b)
+```
+
+Trois idées à retenir :
+- **`Literal` dans la signature de la route** (`tri: Annotated[service.Tri, Query()]`) : FastAPI refuse lui-même toute autre valeur, avec une erreur 422 et un message clair. Le service ne voit jamais `?tri=nom;DROP TABLE`.
+- **Trier sur ce que voit le client** : le TTC, pas le HT. Avec un kit agricole à 0 % de TVA et un routeur à 18 %, l'ordre HT et l'ordre TTC diffèrent (c'est exactement le test `test_tri_par_prix_ttc_et_par_nom`).
+- **Toujours un départage** (`Produit.id`). PostgreSQL ne promet aucun ordre entre deux lignes égales : sans lui, un produit à 45 000 FCFA pourrait apparaître en page 1 puis en page 2.
+
+## 3. Un formulaire GET plutôt que du JavaScript
+
+Le tri et le filtre sont un **vrai formulaire** dont la méthode est GET. Envoyé, il écrit ses champs dans l'URL : `/boutique?disponible=true&tri=prix_asc`. On y gagne une adresse partageable, un bouton Retour qui marche, et une page rendue par le serveur avec le bon tri. `next/form` évite le rechargement complet, et une ligne de JavaScript envoie le formulaire dès qu'une valeur change :
+
+```tsx
+<Form action="/boutique" onChange={(e) => e.currentTarget.requestSubmit()}>
+  {q && <input type="hidden" name="q" value={q} />}  {/* garder la recherche en cours */}
+  <input type="checkbox" name="disponible" value="true" defaultChecked={disponible} />
+  <select name="tri" defaultValue={tri}>…</select>
+  <noscript><button type="submit">Appliquer</button></noscript>
+</Form>
+```
+
+Côté page, on **ne fait pas confiance à l'URL** : une valeur de tri inconnue (vieux lien, faute de frappe) retombe sur `"recents"` au lieu de déclencher une erreur 422.
+
+**Piège rencontré** : `barre-tri.tsx` est un composant client (`"use client"`). En important `TRIS` depuis `api.ts`, il entraînait aussi les fonctions `"use cache"` de ce fichier, qui ne peuvent tourner que sur le serveur, et Next.js refusait de compiler. La solution : un petit fichier neutre, `lib/tris.ts`, sans aucune dépendance, que le serveur et le client importent tous les deux. Règle générale : **ce qu'un composant client importe part dans le navigateur, avec tout ce que ce fichier importe à son tour.**
+
+## 4. Deux boutons, deux valeurs : le « − n + » sans JavaScript
+
+Dans un formulaire, un bouton `submit` peut porter un `name` et une `value`. Le navigateur n'envoie que **le bouton cliqué** :
+
+```tsx
+<form action={modifierQuantite}>
+  <input type="hidden" name="produit_id" value={produitId} />
+  <button type="submit" name="quantite" value={quantite - 1}>−</button>
+  <output>{quantite}</output>
+  <button type="submit" name="quantite" value={quantite + 1}>+</button>
+</form>
+```
+
+Un clic sur « + » envoie `quantite=3` : le bouton « Mettre à jour » n'a plus de raison d'exister. `useFormStatus` (appelé **dans** le formulaire, d'où un sous-composant) grise les boutons pendant l'envoi, pour éviter les doubles clics.
+
+## 5. Observer au lieu d'écouter le défilement
+
+La barre d'achat mobile doit apparaître quand l'encadré d'achat n'est pas visible. La mauvaise idée serait d'écouter `scroll`, qui se déclenche des dizaines de fois par seconde, et de recalculer les positions à chaque fois. La bonne idée : **`IntersectionObserver`**, le navigateur prévient seulement quand la visibilité change.
+
+```tsx
+useEffect(() => {
+  const element = document.getElementById(cible);
+  if (!element) return;
+  const observateur = new IntersectionObserver(
+    ([entree]) => setVisible(entree.intersectionRatio < 0.5),
+    { threshold: [0, 0.5, 1] },   // prévenir à 0 %, 50 % et 100 % de visibilité
+  );
+  observateur.observe(element);
+  return () => observateur.disconnect();   // nettoyage en quittant la page
+}, [cible]);
+```
+
+Le seuil de 50 % a été trouvé **en regardant la capture** : avec `isIntersecting`, il suffisait que la bordure de l'encadré dépasse en bas de l'écran pour cacher la barre, alors que le prix restait invisible. Quand elle est cachée, la barre reçoit l'attribut `inert` : ni focus clavier ni clic sur un bouton hors de l'écran. Enfin, `body:has([data-barre-achat])` ajoute une marge basse, pour que la barre ne recouvre pas la fin du pied de page.
+
+## Exercices
+
+1. Ajoutez un tri « `stock` » (les produits les plus disponibles d'abord) : que faut-il modifier côté API, côté `tris.ts`, et dans les tests ?
+2. Pourquoi `test_tri_par_prix_ttc_et_par_nom` crée-t-il un produit à 0 % de TVA ? Que deviendrait le test si tous les produits avaient le même taux ?
+3. On remplace `ORDRES[tri]` par `text(f"ORDER BY {tri}")`. Avec `Literal` dans la route, est-ce encore dangereux ? Pourquoi le garde-t-on interdit quand même ?
+4. Dans `QuantitePanier`, que se passe-t-il si on clique trois fois très vite sur « + » sans `useFormStatus` ?
+5. La barre d'achat est cachée sur ordinateur (`lg:hidden`). Pourquoi n'est-elle pas utile là-bas ?
+
+<details><summary>Correction de l'exercice 1</summary>
+
+Côté API : ajouter `"stock"` au `Literal` `Tri` et une entrée `"stock": (Produit.stock_actuel.desc(), Produit.id)` dans `ORDRES`. Côté frontend : ajouter `stock: "Disponibilité"` dans `TRIS` : la liste déroulante et la validation de l'URL suivent toutes seules. Tests : un cas qui vérifie l'ordre. Attention cependant à D-022 : la boutique ne doit pas révéler le stock exact. Un tri par stock laisse deviner l'ordre des quantités, ce qui est une petite fuite. C'est une raison valable de **ne pas** l'ajouter.
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+Pour prouver que le tri se fait sur le **TTC**. Le kit coûte 50 000 HT = 50 000 TTC ; le routeur coûte 45 000 HT = 53 100 TTC. Trié sur le HT, le routeur passerait avant le kit ; trié sur le TTC, il passe après. Si tous les produits avaient le même taux, les deux ordres seraient identiques et le test passerait même avec un tri HT faux : il ne prouverait rien.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+Avec `Literal`, `tri` ne peut valoir que quatre mots connus : pas d'injection possible **aujourd'hui**. Mais `prix_asc` n'est pas une colonne, donc la requête casserait. Surtout, la sécurité dépendrait d'une ligne écrite dans un **autre** fichier : le jour où quelqu'un élargit le type en `str` « pour essayer », l'injection est ouverte. Avec le dictionnaire, le texte reçu ne touche jamais le SQL, quelle que soit la validation en amont : deux protections valent mieux qu'une.
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+Les trois clics partent avec la **même** valeur (`quantite + 1` calculée sur l'affichage de départ, par exemple 3), puisque la page n'a pas encore été rafraîchie. Résultat : 3 au lieu de 5, et le client ne comprend pas. Avec `useFormStatus`, les boutons sont désactivés pendant l'envoi : le deuxième clic attend la nouvelle valeur.
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+Sur ordinateur, la fiche est en deux colonnes : l'encadré d'achat est à droite, en haut, visible dès l'arrivée, et la description est assez courte pour qu'il reste à l'écran. La barre ferait doublon. Sur téléphone, tout est empilé en une colonne : l'encadré passe sous la photo, puis disparaît quand on lit la suite. C'est là que la barre sert.
 </details>
 

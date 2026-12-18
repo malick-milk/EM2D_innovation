@@ -122,6 +122,7 @@ Dans le back-office, un `403` affiche une page claire au lieu d'une erreur techn
 | Vendre au prix d'un devis périmé | Un devis dont la date est passée est « expiré » (calculé) : il ne peut plus être accepté | `erp/devis.py` (`statut_effectif`) |
 | Effacer une dépense gênante sans trace | Création, correction et suppression écrites au journal d'audit (avant / après) | `erp/finances.py` |
 | Rapport financier envoyé à n'importe qui | Rapports Excel et PDF servis à la demande, au rôle comptable, jamais stockés ni mis en cache | `erp/routes_gestion.py` |
+| Injecter du SQL par le paramètre de tri (`?tri=nom;DROP TABLE`) | `tri` est un `Literal` : FastAPI refuse toute autre valeur (422). Chaque valeur pointe vers un `ORDER BY` écrit d'avance (`ORDRES`), le texte reçu n'entre jamais dans le SQL ; côté Next.js, une valeur inconnue dans l'URL retombe sur le tri par défaut (D-028) | `catalogue/service.py`, `boutique/page.tsx` |
 | Fuite d'informations techniques | Messages d'erreur génériques ; `/api/sante` ne donne jamais le détail d'une panne | `systeme/routes.py` |
 | Écoute ou modification du trafic (Wi-Fi public) | HTTPS obligatoire : HTTP redirigé (308), HSTS un an, cookies `Secure` (étape 6) | `caddy/Caddyfile` |
 | Attaque directe de l'API, de la base ou de Redis | Rien n'est publié sauf Caddy (80, 443) ; API, base et Redis sur un réseau Docker interne sans accès Internet ; l'API répond 404 vue de l'extérieur | `docker-compose.prod.yml` |

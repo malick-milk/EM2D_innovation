@@ -21,13 +21,16 @@ export function Disponibilite({
   etat,
   restant,
   className,
+  compact = false,
 }: {
   etat: Etat;
   restant: number | null;
   className?: string;
+  /** Cartes produit sur deux colonnes (téléphone) : texte plus petit sous 640 px */
+  compact?: boolean;
 }) {
   return (
-    <p className={cn("flex items-center gap-2 text-sm font-semibold", COULEURS[etat], className)}>
+    <p className={cn("flex items-center gap-2 font-semibold", compact ? "text-xs sm:text-sm" : "text-sm", COULEURS[etat], className)}>
       <span aria-hidden className="size-2 shrink-0 rounded-full bg-current" />
       {LIBELLES[etat](restant)}
     </p>

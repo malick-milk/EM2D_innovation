@@ -40,7 +40,8 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
         </ul>
       </div>
       <header className="bg-brun text-white">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-4 px-6 py-4">
+        {/* Téléphone : logo + compte + panier sur une ligne, recherche pleine largeur dessous */}
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-6 sm:py-4">
           {/* Le nom accessible du lien vient du logo (role="img") : « EM2D Innovation » */}
           <Link href="/" title="Accueil" className="flex min-h-11 items-center rounded-md text-[1.75rem] sm:text-[2rem]">
             <Logo variante="sombre" />
@@ -62,10 +63,11 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
             </button>
           </form>
           <nav aria-label="Principal" className="ml-auto flex items-center gap-4 font-semibold sm:gap-5">
-            <Link href="/boutique" className="hover:text-orange">
+            {/* Sur téléphone, « Tous les produits » et « Contact » sont dans la barre des rayons */}
+            <Link href="/boutique" className="hidden hover:text-orange sm:inline">
               Boutique
             </Link>
-            <Link href="/contact" className="hover:text-orange">
+            <Link href="/contact" className="hidden hover:text-orange sm:inline">
               Contact
             </Link>
             {/* Sur mobile, icône seule : le nom reste lu par les lecteurs d'écran (aria-label) */}
@@ -175,6 +177,12 @@ function BarreRayons({ rayons }: { rayons: Categorie[] }) {
             </li>
           );
         })}
+        <li className="sm:hidden">
+          <Link href="/contact" className="flex min-h-12 items-center gap-2 px-3 whitespace-nowrap hover:bg-brun-800 hover:text-orange-clair">
+            <ICONES.conseil aria-hidden className="size-4 text-orange-clair" />
+            Contact
+          </Link>
+        </li>
       </ul>
     </nav>
   );

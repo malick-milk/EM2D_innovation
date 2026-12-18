@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { FriseStatut, TableauCommande } from "@/components/commande";
 import { lireSuivi } from "@/lib/api";
 import { formatDate } from "@/lib/format";
+import { EtapesAchat } from "@/components/etapes-achat";
 
 // Lien personnel : jamais dans les moteurs de recherche
 export const metadata: Metadata = { title: "Suivi de commande", robots: { index: false, follow: false } };
@@ -26,6 +27,7 @@ async function Suivi({ params, searchParams }: Pick<PageProps<"/suivi/[jeton]">,
 
   return (
     <div className="space-y-6">
+      {nouvelle && <EtapesAchat actuelle={3} />}
       {nouvelle && (
         <div className="rounded-xl bg-success/10 p-6" role="status">
           <h1 className="text-2xl font-bold text-success">Merci, votre commande est enregistrée !</h1>

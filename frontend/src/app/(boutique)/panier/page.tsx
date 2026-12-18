@@ -4,7 +4,10 @@ import { Suspense } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { EtapesAchat } from "@/components/etapes-achat";
+import { QuantitePanier } from "@/components/quantite-panier";
 import { VisuelProduit } from "@/components/visuel-produit";
+import { ICONES } from "@/lib/icones";
 import { formatPrix } from "@/lib/format";
 import { calculerPanier, lirePanier, MAX_QUANTITE } from "@/lib/panier";
 import type { LigneCalculee } from "@/lib/types";
@@ -14,8 +17,9 @@ export const metadata: Metadata = { title: "Panier", robots: { index: false } };
 
 export default function PagePanier() {
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-6 py-10">
-      <h1 className="text-3xl font-bold">Votre panier</h1>
+    <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 sm:py-10">
+      <EtapesAchat actuelle={1} />
+      <h1 className="text-2xl font-bold sm:text-3xl">Votre panier</h1>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement du panier…</p>}>
         <ContenuPanier />
       </Suspense>
@@ -55,7 +59,7 @@ async function ContenuPanier() {
 
         <ul className="space-y-3">
           {calcul.lignes.map((ligne) => (
-            <li key={ligne.produit_id} className="flex flex-wrap items-center gap-4 rounded-xl bg-white p-4">
+            <li key={ligne.produit_id} className="flex gap-4 rounded-xl bg-white p-4">
               {/* Le calcul du panier ne renvoie pas la catégorie : sans photo, icône neutre */}
               <VisuelProduit
                 image={ligne.image ? { ...ligne.image, texte_alternatif: "" } : null}
@@ -63,56 +67,44 @@ async function ContenuPanier() {
                 taille="vignette"
                 className="size-20 shrink-0 rounded-lg border border-border"
               />
-              <div className="min-w-0 flex-1">
-                <Link href={`/produits/${ligne.slug}`} className="font-semibold hover:text-orange-700">
-                  {ligne.nom}
-                </Link>
-                <p className="text-sm text-ink-muted">
-                  Réf. {ligne.reference} · {formatPrix(ligne.prix_unitaire_ttc)} l&apos;unité
-                </p>
-                {ligne.quantite_max !== null && <AlerteStock ligne={ligne} />}
+              {/* Téléphone : infos puis « − 2 + … total » en dessous. Ordinateur : une ligne. */}
+              <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+                <div className="min-w-0 flex-1">
+                  <Link href={`/produits/${ligne.slug}`} className="font-semibold hover:text-orange-700">
+                    {ligne.nom}
+                  </Link>
+                  <p className="text-sm text-ink-muted">
+                    Réf. {ligne.reference} · {formatPrix(ligne.prix_unitaire_ttc)} l&apos;unité
+                  </p>
+                  {ligne.quantite_max !== null && <AlerteStock ligne={ligne} />}
+                  <form action={modifierQuantite} className="mt-1">
+                    <input type="hidden" name="produit_id" value={ligne.produit_id} />
+                    <input type="hidden" name="quantite" value={0} />
+                    <button type="submit" className="inline-flex min-h-8 items-center gap-1 text-sm text-ink-muted hover:text-danger hover:underline">
+                      <ICONES.supprimer aria-hidden className="size-3.5" />
+                      Retirer<span className="sr-only"> {ligne.nom}</span>
+                    </button>
+                  </form>
+                </div>
+                <div className="flex items-center justify-between gap-4 sm:justify-end">
+                  <QuantitePanier
+                    produitId={ligne.produit_id}
+                    nom={ligne.nom}
+                    quantite={ligne.quantite}
+                    max={Math.min(ligne.quantite_max ?? MAX_QUANTITE, MAX_QUANTITE)}
+                  />
+                  <p className="text-lg font-bold whitespace-nowrap tabular-nums sm:w-32 sm:text-right">{formatPrix(ligne.total_ttc)}</p>
+                </div>
               </div>
-              {/* Un petit formulaire par ligne : fonctionne sans JavaScript. La clé change
-                  avec la quantité : React 19 remet le formulaire à son état initial après
-                  l'action ; une nouvelle clé force un formulaire neuf, à la bonne valeur. */}
-              <form key={`${ligne.produit_id}-${ligne.quantite}`} action={modifierQuantite} className="flex items-center gap-2">
-                <input type="hidden" name="produit_id" value={ligne.produit_id} />
-                <label htmlFor={`quantite-${ligne.produit_id}`} className="sr-only">
-                  Quantité de {ligne.nom}
-                </label>
-                <select
-                  id={`quantite-${ligne.produit_id}`}
-                  name="quantite"
-                  defaultValue={ligne.quantite}
-                  className="h-11 rounded-lg border border-input bg-white px-3 tabular-nums"
-                >
-                  {Array.from({ length: Math.max(10, ligne.quantite) }, (_, i) => i + 1)
-                    .filter((n) => n <= MAX_QUANTITE)
-                    .map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                </select>
-                <Button type="submit" variant="outline">
-                  Mettre à jour
-                </Button>
-              </form>
-              <p className="w-32 text-right font-semibold tabular-nums">{formatPrix(ligne.total_ttc)}</p>
-              <form action={modifierQuantite}>
-                <input type="hidden" name="produit_id" value={ligne.produit_id} />
-                <input type="hidden" name="quantite" value={0} />
-                <Button type="submit" variant="link" className="px-0 text-danger">
-                  Retirer
-                </Button>
-              </form>
             </li>
           ))}
         </ul>
       </div>
 
       {calcul.lignes.length > 0 && (
-        <Card className="h-fit">
+        // lg:sticky : sur ordinateur le récapitulatif et « Passer commande » restent à
+        // l'écran pendant qu'on parcourt une longue liste
+        <Card className="h-fit lg:sticky lg:top-6">
           <CardHeader>
             <CardTitle>Récapitulatif</CardTitle>
           </CardHeader>

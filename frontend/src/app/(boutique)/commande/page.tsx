@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { EtapesAchat } from "@/components/etapes-achat";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { formatPrix } from "@/lib/format";
+import { ICONES } from "@/lib/icones";
 import { calculerPanier, lirePanier, lireZones } from "@/lib/panier";
 import { sessionFacultative } from "@/lib/session";
 import { FormulaireCommande, type OptionZone } from "./formulaire-commande";
@@ -13,8 +15,9 @@ export const metadata: Metadata = { title: "Commander", robots: { index: false }
 
 export default function PageCommande() {
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-6 py-10">
-      <h1 className="text-3xl font-bold">Finaliser ma commande</h1>
+    <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 sm:py-10">
+      <EtapesAchat actuelle={2} />
+      <h1 className="text-2xl font-bold sm:text-3xl">Finaliser ma commande</h1>
       <Suspense fallback={<p className="mt-6 text-ink-muted">Chargement…</p>}>
         <Commande />
       </Suspense>
@@ -52,6 +55,30 @@ async function Commande() {
   return (
     <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_340px]">
       <div>
+        {/* Téléphone : le récapitulatif complet est sous le formulaire. Ce résumé
+            repliable rappelle le montant avant de remplir (<details> : sans JS). */}
+        <details className="group mb-6 rounded-xl border border-border bg-white lg:hidden">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 font-semibold [&::-webkit-details-marker]:hidden">
+            <span className="flex items-center gap-2">
+              <ICONES.panierAchat aria-hidden className="size-4 text-orange-700" />
+              {calcul.nombre_articles} article{calcul.nombre_articles > 1 ? "s" : ""}
+            </span>
+            <span className="flex items-center gap-2 tabular-nums">
+              {formatPrix(calcul.sous_total_ttc)}
+              <ICONES.suivant aria-hidden className="size-4 transition-transform group-open:rotate-90" />
+            </span>
+          </summary>
+          <ul className="space-y-2 border-t border-border px-4 py-3 text-sm">
+            {calcul.lignes.map((ligne) => (
+              <li key={ligne.produit_id} className="flex justify-between gap-3">
+                <span>
+                  {ligne.quantite} × {ligne.nom}
+                </span>
+                <span className="shrink-0 tabular-nums">{formatPrix(ligne.total_ttc)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
         {!client && (
           <p className="mb-6 rounded-xl bg-orange-100 p-4">
             Pas besoin de compte pour commander.{" "}
@@ -64,7 +91,7 @@ async function Commande() {
         <FormulaireCommande options={options} nom={client?.nom_complet ?? ""} email={client?.email ?? ""} />
       </div>
 
-      <Card className="h-fit lg:sticky lg:top-6">
+      <Card className="hidden h-fit lg:sticky lg:top-6 lg:block">
         <CardHeader>
           <CardTitle>Votre commande</CardTitle>
         </CardHeader>

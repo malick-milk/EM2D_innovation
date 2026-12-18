@@ -214,6 +214,7 @@ Conventions (principe 7.3-3) :
 | Méthodes HTTP standard | `GET` lire, `POST` créer, `PATCH` modifier, `DELETE` supprimer |
 | Une action métier = un sous-chemin en verbe | `POST /api/commandes/42/valider` |
 | Listes paginées | `GET /api/produits?page=2&taille=20` |
+| Tri et filtres en paramètres, valeurs fermées | `GET /api/produits?tri=prix_asc&disponible=true` (D-028 ; valeur inconnue → 422) |
 | Montants en texte décimal dans le JSON | `"prix_vente": "65000.00"` (évite les erreurs d'arrondi JavaScript) |
 | Erreurs au format FastAPI | `{"detail": "Stock insuffisant"}` |
 
