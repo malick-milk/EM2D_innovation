@@ -6,7 +6,7 @@ import { CarteProduit } from "@/components/carte-produit";
 import { Pagination } from "@/components/pagination";
 import { cn } from "@/components/ui/classes";
 import { lireCategories, rechercherProduits } from "@/lib/api";
-import { TRIS, type Tri } from "@/lib/tris";
+import { TRIS, triParDefaut, type Tri } from "@/lib/tris";
 import { parametre } from "@/lib/format";
 import { visuelCategorie } from "@/lib/rayons";
 
@@ -36,7 +36,9 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
   // Une valeur inconnue dans l'URL (lien ancien, faute de frappe) retombe sur le tri
   // par défaut au lieu de provoquer une erreur 422 de l'API.
   const triDemande = parametre(params.tri);
-  const tri: Tri = triDemande && triDemande in TRIS ? (triDemande as Tri) : "recents";
+  const defaut = triParDefaut(q);
+  const tri: Tri =
+    triDemande && triDemande in TRIS && (q || triDemande !== "pertinence") ? (triDemande as Tri) : defaut;
   const disponible = parametre(params.disponible) === "true";
 
   const [categories, resultats] = await Promise.all([
@@ -51,7 +53,7 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
 
   const lien = (changements: Record<string, string | number | undefined>) => {
     const p = new URLSearchParams();
-    const valeurs = { q, categorie, tri: tri === "recents" ? undefined : tri, disponible: disponible ? "true" : undefined, ...changements };
+    const valeurs = { q, categorie, tri: tri === defaut ? undefined : tri, disponible: disponible ? "true" : undefined, ...changements };
     for (const [cle, valeur] of Object.entries(valeurs)) if (valeur) p.set(cle, String(valeur));
     return `/boutique${p.size ? `?${p}` : ""}`;
   };

@@ -532,3 +532,14 @@ Sur l'accueil du back-office, une carte « Visites du site (7 jours) » rappelle
 ![Audience sur téléphone (données simulées)](assets/audience/telephone.png)
 
 ![Accueil du back-office avec la carte Visites (données simulées)](assets/audience/accueil-carte.png)
+
+---
+
+## 14. Recherche (D-030)
+
+- **Tri « Pertinence »** : première option de « Trier par », **choisie par défaut dès qu'il y a une recherche**. Elle n'est pas proposée sans recherche. Le choix par défaut n'apparaît pas dans l'URL (`/boutique?q=wifi`) ; un autre choix, si (`&tri=prix_asc`).
+- La recherche pardonne l'écriture (« wifi » / « Wi-Fi ») et les fautes de frappe. Le titre reste « Résultats pour « imprimente » » : on montre ce que le client a tapé, pas une correction imposée.
+
+![« wifi » trouve les produits Wi-Fi, ceux qui le portent dans leur nom d'abord](assets/recherche/wifi-pc.png)
+
+![« imprimente » trouve l'imprimante, au téléphone](assets/recherche/imprimente-tel.png)

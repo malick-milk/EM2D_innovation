@@ -43,7 +43,10 @@ def lister_produits(
     q: Annotated[str | None, Query(max_length=100, description="Recherche")] = None,
     categorie: Annotated[str | None, Query(description="Slug de catégorie")] = None,
     disponible: Annotated[bool, Query(description="Seulement les produits en stock")] = False,
-    tri: Annotated[service.Tri, Query(description="Ordre d'affichage")] = "recents",
+    tri: Annotated[
+        service.Tri | None,
+        Query(description="Ordre d'affichage ; par défaut pertinence si q, sinon récents"),
+    ] = None,
     page: NumeroPage = 1,
     taille: TaillePage = 20,
 ) -> Page[ProduitResume]:

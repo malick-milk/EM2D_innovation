@@ -671,4 +671,15 @@ CREATE TABLE visites (
 CREATE INDEX visites_cree_le_brin ON visites USING brin (cree_le);
 CREATE INDEX visites_produit_idx ON visites (produit_id) WHERE produit_id IS NOT NULL;
 
+-- D-030 : recherche tolérante (écriture et fautes de frappe) avec pg_trgm
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE FUNCTION normaliser(t text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+    RETURN replace(lower(public.unaccent('public.unaccent'::regdictionary, t)), '-', '');
+CREATE FUNCTION compacter(t text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+    RETURN regexp_replace(normaliser(t), '[^a-z0-9]+', '', 'g');
+CREATE INDEX produits_compact_idx ON produits
+    USING gin (compacter(nom || ' ' || coalesce(marque, '') || ' ' || reference) gin_trgm_ops);
+CREATE INDEX produits_mots_idx ON produits
+    USING gin (normaliser(nom || ' ' || coalesce(marque, '') || ' ' || coalesce(description, '')) gin_trgm_ops);
+
 COMMIT;

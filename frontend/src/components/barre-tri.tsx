@@ -42,7 +42,9 @@ export function BarreTri({ q, categorie, tri, disponible }: Props) {
         {/* Sur téléphone le libellé reste lu par les lecteurs d'écran (sr-only) */}
         <span className="sr-only text-ink-muted sm:not-sr-only">Trier par</span>
         <NativeSelect name="tri" defaultValue={tri} className="min-w-40 sm:min-w-44">
-          {Object.entries(TRIS).map(([valeur, libelle]) => (
+          {Object.entries(TRIS)
+            .filter(([valeur]) => q || valeur !== "pertinence")
+            .map(([valeur, libelle]) => (
             <NativeSelectOption key={valeur} value={valeur}>
               {libelle}
             </NativeSelectOption>

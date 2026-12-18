@@ -19,6 +19,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [6](#leçon-6--mettre-en-ligne-et-protéger-les-données) | 6 | Images de production, HTTPS avec Caddy, surface d'attaque, build sans API, sauvegardes chiffrées et testées, scripts shell, intégration continue |
 | [Intermède 4](#intermède-4--un-parcours-dachat-pensé-pour-le-téléphone-d-028) | — | Audit mobile, tri sûr côté API, formulaires GET, boutons porteurs de valeur, IntersectionObserver, frontière client / serveur (D-028) |
 | [Intermède 5](#intermède-5--mesurer-laudience-sans-espionner-d-029) | — | Analyse du trafic sans cookie : empreinte salée du jour, sendBeacon, `after()`, entonnoir de conversion en SQL (`bool_or`, `FILTER`, `array_agg`), index BRIN, simulation reproductible (D-029) |
+| [Intermède 6](#intermède-6--une-recherche-qui-pardonne-d-030) | — | pg_trgm et trigrammes, fonctions IMMUTABLE indexables, recherche en deux niveaux, seuil choisi sur les données, tri par pertinence (D-030) |
 
 ---
 
@@ -2037,7 +2038,7 @@ SELECT to_tsvector('french', 'Routeur Wi-Fi 6');
 -- 'wi-f':2 'wi':3 'fi':4 'routeur':1 '6':5
 ```
 
-L'analyseur coupe « Wi-Fi » en `wi-f`, `wi` et `fi` : « wifi » ne correspond à aucun de ces mots. Sans le tableau « Recherches sans résultat », personne ne l'aurait remarqué, et les clients qui tapent « wifi » seraient partis. C'est exactement à cela que sert l'analyse du trafic : **transformer un comportement invisible en tâche concrète**. Ici, ajouter des synonymes, ou une recherche par trigrammes (`pg_trgm`) qui tolère les variantes.
+L'analyseur coupe « Wi-Fi » en `wi-f`, `wi` et `fi` : « wifi » ne correspond à aucun de ces mots. Sans le tableau « Recherches sans résultat », personne ne l'aurait remarqué, et les clients qui tapent « wifi » seraient partis. C'est exactement à cela que sert l'analyse du trafic : **transformer un comportement invisible en tâche concrète**. Ici, ajouter des synonymes, ou une recherche par trigrammes (`pg_trgm`) qui tolère les variantes : c'est ce que fait l'intermède 6.
 
 ## Exercices de l'intermède 5
 
@@ -2089,4 +2090,174 @@ Sans sel, l'empreinte d'une IP est toujours la même : on peut suivre une person
 <details><summary>Correction de l'exercice 5</summary>
 
 Trois raisons. La server action s'exécute même sans JavaScript (le formulaire HTML fonctionne seul). Un bloqueur de publicité peut couper la balise, mais pas le serveur. Enfin, on ne mesure que les ajouts **réussis** : l'action sait si l'ajout a vraiment eu lieu, alors que le navigateur ne connaît que le clic.
+</details>
+
+---
+
+# Intermède 6 — Une recherche qui pardonne (D-030)
+
+L'intermède 5 s'est conclu sur une découverte : « wifi » ne trouvait pas le « Routeur Wi-Fi 6 ». C'est le cycle complet de l'analyse de données : **mesurer** (le tableau des recherches sans résultat), **comprendre** (`to_tsvector` découpe « Wi-Fi »), **corriger**, puis **vérifier** que la correction ne casse rien d'autre. Cet intermède est la troisième étape, et surtout la quatrième.
+
+## 1. Les trigrammes en une minute
+
+L'extension **pg_trgm** compare des textes caractère par caractère, sans rien comprendre à la langue. Elle découpe chaque mot, entouré de deux espaces devant et un derrière, en suites de 3 caractères :
+
+```sql
+SELECT show_trgm('sol');      -- {"  s"," so","ol ","sol"}
+SELECT word_similarity('imprimente', 'imprimante laser');   -- 0.57
+```
+
+`word_similarity(a, b)` mesure à quel point `a` ressemble au **mot de `b` qui lui ressemble le plus**, de 0 à 1. Une faute de frappe change 2 ou 3 trigrammes sur une dizaine : la ressemblance reste élevée. Un tout autre mot n'en partage presque aucun.
+
+C'est complémentaire du plein texte (D-017), qui comprend le français (« routeurs » → `routeur`) mais exige des mots exacts.
+
+## 2. Pourquoi la similarité seule ne suffit pas
+
+Premier réflexe : « cherchons tout ce qui ressemble à plus de 0,5 ». L'expérience sur le vrai catalogue l'a démenti :
+
+| Recherche | Résultat à 0,5 | Problème |
+|---|---|---|
+| `wifi` | rien | `word_similarity('wifi', 'wi fi')` = 0,4 : pour les trigrammes, « wi » et « fi » sont deux petits mots |
+| `cable` | câble **et** ordinateur portable (0,50) | faux positif |
+| `sol` | capteur **et** souris (0,50) | faux positif |
+| `INF-0004` (n'existe pas) | INF-0001, 0002, 0003 | une référence doit être exacte |
+
+D'où deux idées, qui font tout le design :
+
+- **Compacter** pour régler l'écriture : sans tirets ni espaces, « Wi-Fi », « wi fi » et « wifi » deviennent tous `wifi`, et une simple recherche de sous-chaîne suffit. C'est exact, pas approché.
+- **N'approcher qu'en dernier recours** : si le client a écrit juste, la tolérance n'apporte que du bruit (« cable » ressemble à « capable » à 0,83). On ne la sort que quand rien d'exact n'a été trouvé.
+
+## 3. Des fonctions qu'on peut indexer : `IMMUTABLE`
+
+On veut un index sur `compacter(nom || ' ' || marque || ' ' || reference)`. PostgreSQL n'accepte d'indexer une expression que si elle est **`IMMUTABLE`** : même entrée, même sortie, pour toujours. Sinon l'index pourrait mentir.
+
+```sql
+CREATE FUNCTION normaliser(t text) RETURNS text
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+    RETURN replace(lower(public.unaccent('public.unaccent'::regdictionary, t)), '-', '');
+
+CREATE FUNCTION compacter(t text) RETURNS text
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
+    RETURN regexp_replace(normaliser(t), '[^a-z0-9]+', '', 'g');
+```
+
+- `unaccent(t)` seule n'est que `STABLE` : elle lit un dictionnaire qu'on pourrait modifier. En nommant le dictionnaire et le schéma, et en déclarant notre fonction `IMMUTABLE`, **on prend l'engagement** à la place de PostgreSQL. Si on changeait le dictionnaire, il faudrait `REINDEX`.
+- `STRICT` : avec `NULL` en entrée, la fonction renvoie `NULL` sans s'exécuter.
+- `RETURN expression` (PostgreSQL 14+) : le corps est analysé à la création, donc une faute de frappe dans le SQL est détectée tout de suite, pas au premier appel.
+- **Le texte du client passe par les mêmes fonctions** (`func.compacter(mot)` côté SQLAlchemy). Si l'on avait réécrit la normalisation en Python, le moindre écart (le « œ », par exemple) ferait rater des correspondances.
+
+Ensuite, des index GIN de trigrammes :
+
+```sql
+CREATE INDEX produits_compact_idx ON produits
+    USING gin (compacter(nom || ' ' || coalesce(marque, '') || ' ' || reference) gin_trgm_ops);
+```
+
+`gin_trgm_ops` range chaque trigramme du texte. Il accélère `LIKE '%tplink%'` (impossible avec un index B-tree, à cause du `%` du début), les expressions régulières, et l'opérateur de ressemblance `<%`.
+
+## 4. Construire la condition morceau par morceau
+
+En SQLAlchemy, une condition est un objet : on peut la fabriquer dans une boucle, puis tout combiner.
+
+```python
+def _mot_present(mot: str):
+    compact = func.compacter(mot)
+    entier = func.concat(literal_column(r"'\m'"), compact, literal_column(r"'\M'"))
+    return and_(
+        func.length(compact) > 0,                        # « - » seul deviendrait '' : écarté
+        or_(TEXTE_COMPACT.contains(compact),             # LIKE '%tplink%' dans le nom
+            TEXTE_MOTS.op("~")(entier)),                 # mot entier dans la description
+    )
+
+par_mot = and_(*[_mot_present(m) for m in _mots(texte)])  # TOUS les mots
+condition = or_(plein_texte, par_mot, entiere)
+```
+
+- **`.op("~")`** et **`.op("<%")`** : pour un opérateur PostgreSQL que SQLAlchemy ne connaît pas, on le nomme. Le texte reste un paramètre.
+- **`\m` et `\M`** sont les bornes de mot des expressions régulières PostgreSQL : `\mwifi\M` trouve « connexion wifi » mais pas « wifistar ». C'est sans danger parce que `compacter()` ne laisse passer que `a-z0-9` : aucun caractère spécial ne peut entrer dans le motif.
+- **Le piège du `'%%'`** : un mot fait de ponctuation seule (`-`, `%`) se compacte en chaîne vide, et `LIKE '%' || '' || '%'` vaut `LIKE '%%'`, qui trouve **tout**. D'où `length(compact) > 0`, couvert par un test.
+
+Le niveau 2 n'est essayé que si le niveau 1 compte zéro :
+
+```python
+total = compter(requete.where(exacte))
+if total == 0:
+    _fixer_seuil(db)    # SET LOCAL pg_trgm.word_similarity_threshold = 0.55
+    total = compter(requete.where(condition_approchee(texte)))
+```
+
+`SET LOCAL` ne vaut que pour la transaction en cours : le réglage ne déborde pas sur les autres requêtes de la connexion, qui est réutilisée par d'autres visiteurs.
+
+## 5. Choisir un seuil avec des données, pas au feeling
+
+0,55 n'est pas sorti d'un chapeau. On a calculé, pour 25 recherches plausibles, la ressemblance avec chaque produit du catalogue, puis gardé le seuil qui laisse passer les vraies fautes (« imprimente » 0,57, « routeru » 0,63, « ondulleur » 0,73) et bloque les faux amis (« cable » ~ portable 0,50, « sol » ~ souris 0,50). On ajoute une longueur minimale de 4 lettres : sur 3 lettres, une faute de frappe ne se distingue plus d'un autre mot.
+
+Ces cas sont devenus des **tests** (`test_recherche_tolere_les_fautes_de_frappe`, `test_fautes_de_frappe_seulement_sans_resultat_exact`). Si quelqu'un modifie le seuil demain, les tests diront ce qu'il casse.
+
+## 6. Pertinence : classer, pas seulement filtrer
+
+Avec plus de résultats, l'ordre compte. Le tri « pertinence » enchaîne des critères, du plus fort au plus faible :
+
+```python
+ordre = (
+    TEXTE_COMPACT.contains(func.compacter(texte)).desc(),  # le NOM contient la recherche
+    plein_texte.desc(),                                    # correspondance plein texte
+    func.word_similarity(func.normaliser(texte), TEXTE_MOTS).desc(),
+    *ORDRES["recents"],                                    # départage stable
+)
+```
+
+Un booléen se trie : `true` passe devant `false` avec `.desc()`. Pour « wifi », le routeur et le point d'accès (Wi-Fi dans le nom) passent avant l'imprimante, qui ne le mentionne que dans sa description.
+
+## 7. Vérifier avec `EXPLAIN`
+
+Sur 11 produits, PostgreSQL lit la table entière, plus vite que l'index. Pour voir s'il **saurait** utiliser l'index, on lui interdit le parcours séquentiel :
+
+```sql
+SET enable_seqscan = off;
+EXPLAIN SELECT id FROM produits
+WHERE compacter(nom || ' ' || coalesce(marque, '') || ' ' || reference) LIKE '%tplink%';
+--  Bitmap Index Scan on produits_compact_idx
+```
+
+Détail instructif : le plan affiche `regexp_replace(normaliser(...))` au lieu de `compacter(...)`. PostgreSQL a **déplié** la fonction SQL, dans la requête comme dans la définition de l'index, et les deux correspondent toujours.
+
+## Exercices de l'intermède 6
+
+1. Que renvoie `compacter('Point d''accès Wi-Fi')` ?
+2. Pourquoi ne pas avoir mis la **description** dans le texte compacté, alors que « wifi » doit aussi être trouvé dans les descriptions ?
+3. Un client cherche « souris logitek ». Quel niveau trouve la souris Logitech, et pourquoi ?
+4. Écrivez un test qui vérifie qu'une recherche « 3d » seule ne renvoie rien sur un catalogue sans imprimante 3D, mais que « imprimante » trouve l'imprimante.
+5. Proposez une amélioration d'interface pour le cas où le niveau 2 a servi, et ce qu'il faudrait changer dans l'API pour la permettre.
+
+<details><summary>Correction de l'exercice 1</summary>
+
+`pointdacceswifi`. `normaliser` donne d'abord `point d'acces wifi` (minuscules, accent retiré, tiret retiré), puis `compacter` supprime tout ce qui n'est pas `a-z0-9` (espaces et apostrophe).
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+Une recherche de sous-chaîne sur un long texte fait des faux positifs avec les mots courts : « sol » est dans `solution`, `console`, `consolider`. Dans un nom de produit, court et précis, le risque est faible. Pour la description, on cherche donc des **mots entiers** (`\mwifi\M`) dans le texte normalisé, où « Wi-Fi » est devenu `wifi` grâce au retrait des tirets.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+Le niveau 2. Au niveau 1, « souris » est présent, mais « logitek » n'est ni dans le texte compacté ni un mot de la description : la condition « chaque mot » échoue, et le plein texte aussi. Le niveau 1 compte donc zéro. Au niveau 2, « souris » (6 lettres) ressemble à 1,0 et « logitek » ressemble à « logitech » au-dessus de 0,55 : la souris est trouvée.
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+```python
+def test_mot_court_exige_tel_quel(client, creer_produit):
+    creer_produit("Imprimante laser", categorie="imprimantes")
+    assert _noms(client, "3d") == []
+    assert _noms(client, "imprimante") == ["Imprimante laser"]
+```
+
+« 3d » fait 2 caractères : il passe le filtre de `_mots()` (2 au moins) mais n'a pas droit à la ressemblance (4 au moins). Il doit donc être présent tel quel, et il ne l'est nulle part.
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+Afficher « Aucun résultat exact pour « imprimente ». Voici les produits les plus proches. » au-dessus de la liste. Il faut que l'API dise quel niveau a servi : par exemple un champ `approchee: bool` dans la réponse paginée de `/api/produits` (le modèle `Page` deviendrait spécifique à la recherche), ou un en-tête HTTP `X-Recherche: approchee` lu par `rechercherProduits` dans `api.ts`. Le champ est plus simple à tester et à typer.
 </details>

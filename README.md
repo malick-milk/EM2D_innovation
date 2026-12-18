@@ -103,6 +103,7 @@ La boutique passe en premier, pour avoir des ventes réelles le plus tôt possib
 | 6 ✓ | Mise en production : HTTPS (Caddy), images de production, réseau interne, sauvegardes chiffrées et restauration testée, intégration continue, guide de déploiement (D-027) | **V1 prête à mettre en ligne** (serveur et domaine à louer) |
 | 6 bis ✓ | Parcours d'achat : en-tête mobile compact, 2 produits par ligne sur téléphone, tri et filtre « en stock », barre d'achat mobile, produits similaires, quantités « − n + », étapes de commande (D-028) | Boutique plus simple au téléphone |
 | 6 ter ✓ | Audience du site, sans cookie ni donnée personnelle : visites, sources, appareils, heures, entonnoir d'achat, produits vus et ajoutés, recherches sans résultat ; purge à 13 mois (D-029) | Savoir d'où viennent les clients et où ils s'arrêtent |
+| 6 quater ✓ | Recherche tolérante : « wifi » trouve « Wi-Fi », fautes de frappe pardonnées, références avec ou sans tiret, tri par pertinence (pg_trgm, D-030) | Moins de recherches sans résultat |
 
 ### V2 et suite
 
