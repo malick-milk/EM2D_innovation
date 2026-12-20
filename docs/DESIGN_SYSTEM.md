@@ -539,7 +539,12 @@ Sur l'accueil du back-office, une carte « Visites du site (7 jours) » rappelle
 
 - **Tri « Pertinence »** : première option de « Trier par », **choisie par défaut dès qu'il y a une recherche**. Elle n'est pas proposée sans recherche. Le choix par défaut n'apparaît pas dans l'URL (`/boutique?q=wifi`) ; un autre choix, si (`&tri=prix_asc`).
 - La recherche pardonne l'écriture (« wifi » / « Wi-Fi ») et les fautes de frappe. Le titre reste « Résultats pour « imprimente » » : on montre ce que le client a tapé, pas une correction imposée.
+- **Résultats approchés** (l'API renvoie `approchee: true`) : le compteur dit « 1 produit proche », et un encadré `sable-100` avec l'icône `ICONES.rechercheApprochee` (SpellCheck, `orange-700`) explique « Aucun produit ne correspond exactement à « … ». Voici les plus proches », avec un lien vers le contact. Jamais pour une recherche exacte, ni quand il n'y a aucun résultat (l'état vide habituel s'affiche).
 
 ![« wifi » trouve les produits Wi-Fi, ceux qui le portent dans leur nom d'abord](assets/recherche/wifi-pc.png)
 
 ![« imprimente » trouve l'imprimante, au téléphone](assets/recherche/imprimente-tel.png)
+
+![Résultats approchés : le compteur et l'encadré le disent, au téléphone](assets/recherche/approchee-tel.png)
+
+![Résultats approchés sur ordinateur](assets/recherche/approchee-pc.png)

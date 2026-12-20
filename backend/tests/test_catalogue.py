@@ -159,6 +159,19 @@ def test_recherche_tolere_les_fautes_de_frappe(client, creer_produit):
     assert _noms(client, "imprimante 3d") == []  # « 3d » est exigé tel quel (mot court)
 
 
+def test_recherche_approchee_est_signalee(client, creer_produit):
+    """La boutique doit pouvoir dire « voici les plus proches » (D-030)."""
+    creer_produit("Imprimante laser", categorie="imprimantes")
+
+    def approchee(**parametres):
+        return client.get("/api/produits", params=parametres).json()["approchee"]
+
+    assert approchee(q="imprimente") is True  # trouvée grâce à la tolérance
+    assert approchee(q="imprimante") is False  # correspondance exacte
+    assert approchee(q="tracteur") is False  # rien du tout : rien à signaler
+    assert approchee() is False  # pas de recherche
+
+
 def test_fautes_de_frappe_seulement_sans_resultat_exact(client, creer_produit):
     """Le niveau approché ne s'ajoute pas à une recherche juste : « cable » ne montre
     pas un produit « capable » de ceci ou cela."""

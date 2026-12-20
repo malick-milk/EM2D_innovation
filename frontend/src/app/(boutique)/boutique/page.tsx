@@ -9,6 +9,7 @@ import { lireCategories, rechercherProduits } from "@/lib/api";
 import { TRIS, triParDefaut, type Tri } from "@/lib/tris";
 import { parametre } from "@/lib/format";
 import { visuelCategorie } from "@/lib/rayons";
+import { ICONES } from "@/lib/icones";
 
 export const metadata: Metadata = { title: "Boutique" };
 
@@ -128,10 +129,23 @@ async function Resultats({ searchParams }: { searchParams: Recherche }) {
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
           <p className="text-ink-muted" aria-live="polite">
             {resultats.total} produit{resultats.total > 1 ? "s" : ""}
+            {resultats.approchee && ` proche${resultats.total > 1 ? "s" : ""}`}
             {disponible && " en stock"}
           </p>
           <BarreTri q={q} categorie={categorie} tri={tri} disponible={disponible} />
         </div>
+        {resultats.approchee && q && (
+          // Recherche approchée (D-030) : on montre des produits qui RESSEMBLENT à la
+          // recherche, il faut le dire, sinon le client croit à une erreur du site.
+          <p className="mt-6 flex items-start gap-3 rounded-xl bg-sable-100 p-4 text-sm">
+            <ICONES.rechercheApprochee aria-hidden className="mt-0.5 size-5 shrink-0 text-orange-700" />
+            <span>
+              Aucun produit ne correspond exactement à <strong>« {q} »</strong>. Voici les plus proches : vérifiez
+              l&apos;orthographe, ou <Link href="/contact" className="text-orange-700 underline">demandez-nous</Link> si
+              vous ne trouvez pas.
+            </span>
+          </p>
+        )}
         {resultats.elements.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-border bg-white p-8">
             <p className="font-semibold">Aucun produit ne correspond.</p>

@@ -2260,4 +2260,9 @@ def test_mot_court_exige_tel_quel(client, creer_produit):
 <details><summary>Correction de l'exercice 5</summary>
 
 Afficher « Aucun résultat exact pour « imprimente ». Voici les produits les plus proches. » au-dessus de la liste. Il faut que l'API dise quel niveau a servi : par exemple un champ `approchee: bool` dans la réponse paginée de `/api/produits` (le modèle `Page` deviendrait spécifique à la recherche), ou un en-tête HTTP `X-Recherche: approchee` lu par `rechercherProduits` dans `api.ts`. Le champ est plus simple à tester et à typer.
+
+C'est ce qui a été fait ensuite :
+- le service renvoie un `NamedTuple` `Resultats(produits, total, approchee)`. Les appels existants qui lisaient `[1]` (le total) continuent de marcher, puisqu'un NamedTuple reste un tuple ; ceux qui déballaient deux valeurs ont été adaptés (`produits, total, _ = …`) ;
+- la route renvoie `PageProduits`, une sous-classe de `Page[ProduitResume]` avec `approchee: bool = False`. L'héritage d'un modèle Pydantic générique garde tous les champs, et les autres listes paginées ne changent pas ;
+- côté boutique, le type `PageProduits = Page<ProduitResume> & { approchee: boolean }` (intersection TypeScript), un compteur « 1 produit proche » et un encadré explicatif (`test_recherche_approchee_est_signalee`).
 </details>

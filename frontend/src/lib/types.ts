@@ -41,6 +41,10 @@ export type ProduitAdmin = ProduitDetail & {
 
 export type Page<T> = { elements: T[]; total: number; page: number; taille: number };
 
+/** Produits de la boutique : `approchee` vaut true quand rien ne correspondait exactement
+ * à la recherche et que ce sont les produits les plus ressemblants (D-030). */
+export type PageProduits = Page<ProduitResume> & { approchee: boolean };
+
 export type Role = "administrateur" | "gestionnaire" | "comptable" | "client";
 
 export type Utilisateur = {
