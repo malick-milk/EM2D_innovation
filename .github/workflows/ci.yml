@@ -42,8 +42,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
@@ -59,9 +59,11 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
+          # Node de l'action (node24) ≠ Node du projet : ici, la même version que
+          # l'image Docker (node:22-alpine), pour tester ce qui tourne en production.
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
@@ -81,7 +83,7 @@ jobs:
     name: Production (images, Caddyfile, compose)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Images de production
         run: |
           docker build --target prod -t em2d-backend ./backend
@@ -112,5 +114,5 @@ jobs:
     name: Scripts de sauvegarde (shellcheck)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: shellcheck -s sh -x -P sauvegarde/scripts sauvegarde/scripts/*.sh
