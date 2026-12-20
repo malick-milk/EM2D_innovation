@@ -41,6 +41,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-029 | Mesure d'audience maison, sans cookie ni donnée personnelle | 2026-12-18 | Acceptée |
 | D-030 | Recherche tolérante : écriture et fautes de frappe (pg_trgm), tri par pertinence | 2026-12-18 | Acceptée |
 | D-031 | Politique de sécurité du contenu (CSP) sans nonce, compatible avec le prérendu partiel | 2026-12-20 | Acceptée |
+| D-032 | Sessions révocables : table des sessions, rotation du jeton de renouvellement et détection de réutilisation | 2026-12-20 | Acceptée |
 
 ---
 
@@ -634,3 +635,49 @@ upgrade-insecure-requests
 - + On saura en production si la CSP bloque quelque chose de légitime (journal du frontend).
 - − `'unsafe-inline'` laisse passer un script **en ligne** injecté. Cela suppose qu'une injection ait réussi malgré React, ce que `react/no-danger` rend très improbable. À revoir quand Next.js permettra les nonces avec le prérendu partiel, ou quand SRI ne sera plus expérimental.
 - − Ajouter un service extérieur (paiement en ligne, carte, statistiques tierces) demandera d'ajouter son domaine à la politique : c'est voulu, chaque ouverture doit être une décision.
+
+---
+
+## D-032 — Sessions révocables : table des sessions, rotation du jeton de renouvellement et détection de réutilisation
+
+**Contexte.** Depuis l'étape 1 (D-016), un jeton JWT restait valable jusqu'à son expiration, quoi qu'il arrive. « Se déconnecter » effaçait les cookies du navigateur, mais un jeton **copié** ailleurs (vol de cookie, poste partagé, sauvegarde d'un navigateur) continuait de fonctionner : 15 minutes pour le jeton d'accès, **7 jours** pour le jeton de renouvellement, qui en fabriquait d'autres. Le guide de sécurité le listait parmi les limites connues. Il fallait aussi pouvoir dire « mon téléphone a été volé : fermez tout ».
+
+**Options étudiées.**
+1. *Liste noire dans Redis* (les jetons révoqués jusqu'à leur expiration). Simple, mais ne permet pas de lister les sessions d'un compte ni de « tout fermer » ; et Redis n'est pas sauvegardé.
+2. *Table des sessions dans PostgreSQL* : chaque connexion est une ligne, les jetons portent son identifiant. **Retenue** : une requête par clé primaire est rapide, la session est sauvegardée avec le reste, et on peut tout révoquer d'un coup.
+
+**Décision.**
+1. **Table `sessions_connexion`** (migration `0008`). Chaque jeton porte `sid`, l'identifiant de sa session. `utilisateur_courant` vérifie à chaque requête que la session existe, n'est pas révoquée, n'a pas expiré et appartient bien au compte du jeton. Un jeton sans `sid` (émis avant D-032) est refusé : tout le monde se reconnecte une fois.
+2. **Rotation.** Le jeton de renouvellement porte aussi `jti`, son identifiant unique. La session ne retient que le `jti` **courant**. Chaque renouvellement en crée un nouveau, et l'ancien devient inutilisable : un jeton de renouvellement ne sert qu'**une** fois.
+3. **Détection de réutilisation.** Si un ancien jeton revient, deux personnes détiennent la même session : le propriétaire et un voleur. On ne sait pas qui est qui, donc on révoque **toute la session** (motif `reutilisation`) et on écrit `session.reutilisation` au journal d'audit. Seul le vrai propriétaire connaît le mot de passe pour revenir.
+4. **Délai de grâce de 60 secondes.** Deux pages ouvertes en même temps peuvent renouveler avec le même jeton, à quelques millisecondes d'écart. Ce n'est pas un vol.
+   - La ligne est verrouillée (`SELECT … FOR UPDATE`) : les deux renouvellements passent l'un après l'autre.
+   - Le second présente le jeton **précédent** : pendant 60 s, il reçoit les jetons **courants** au lieu de déclencher l'alarme.
+   - Ce sont exactement les mêmes jetons, parce que le jeton de renouvellement est reconstruit depuis la session (`jti`, dates). La signature HS256 est **déterministe** : même contenu, même jeton.
+5. **Durée.** Fenêtre glissante de 7 jours après le dernier renouvellement, avec un plafond de 30 jours après la connexion (`jwt_duree_session_max_jours`). Au-delà, on se reconnecte, même en visitant le site tous les jours.
+6. **Fermer une session.**
+   - `POST /api/auth/deconnexion` : le jeton de renouvellement suffit, inutile d'avoir encore un jeton d'accès valable. La réponse est toujours 204.
+   - `POST /api/auth/deconnexion-partout` : bouton « Déconnecter tous mes appareils » dans *Mon compte*, « Déconnecter partout » dans le back-office. L'action est journalisée.
+   - Désactiver un compte révoque aussi ses sessions (motif `desactivation`) : une réactivation ne les ressuscite pas.
+7. **Côté Next.js, un seul endroit renouvelle : `src/proxy.ts`.**
+   - Le proxy passe maintenant avant **toutes** les pages, Server Actions et Route Handlers, sauf fichiers, préchargements et routes de mesure.
+   - `jetonAcces()` ne renouvelle plus. Avec la rotation, renouveler pendant l'affichage d'une page serait un piège : Next.js y interdit d'écrire un cookie, le navigateur garderait l'ancien jeton et le présenterait plus tard. L'API conclurait alors à un vol et fermerait la session.
+8. **Purge** : `purger.sh` supprime les sessions terminées depuis plus de 30 jours. On les garde ce temps pour une enquête ; elles contiennent une adresse IP.
+
+**Vérifié :**
+- 13 nouveaux tests (209 au total) : déconnexion immédiate, autres appareils intacts, « partout », réutilisation après le délai (session révoquée, alerte au journal), renouvellements simultanés identiques, plafond de 30 jours, désactivation, jeton sans `sid`, `sid` d'un autre compte, inscription ;
+- 5 renouvellements **réellement parallèles** (curl) avec le même jeton : 5 réponses identiques ;
+- dans le navigateur (Playwright) :
+  - jeton d'accès expiré sur la boutique puis sur le back-office : le proxy fait la rotation ;
+  - après la déconnexion, le jeton d'accès copié avant répond 401 ;
+  - « Déconnecter tous mes appareils » sur un ordinateur renvoie le téléphone vers la connexion ;
+- aller-retour de la migration 0008 → 0007 → 0008.
+
+**Conséquences.**
+- + Se déconnecter coupe l'accès **tout de suite**, y compris pour un jeton copié.
+- + Un jeton de renouvellement volé est détecté dès que le voleur **ou** le propriétaire s'en sert après l'autre.
+- + Un téléphone perdu se règle en un clic.
+- − Une requête SQL de plus par appel authentifié : une lecture par clé primaire, de l'ordre de la milliseconde.
+- − Si la réponse d'un renouvellement se perd (coupure réseau) et que le navigateur réessaie plus de 60 s après, la session est fermée : il faut se reconnecter. C'est rare, et c'est le prix de la détection.
+- − Tous les comptes doivent se reconnecter une fois au déploiement (jetons sans `sid`).
+

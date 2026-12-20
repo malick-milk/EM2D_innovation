@@ -4,8 +4,8 @@
  * Les jetons JWT de l'API sont rangés dans deux cookies httpOnly : le JavaScript
  * du navigateur ne peut pas les lire, donc une faille XSS ne peut pas les voler.
  * - em2d_acces          : 15 min, envoyé à l'API à chaque appel ;
- * - em2d_renouvellement : 7 jours, échangé contre de nouveaux jetons
- *   (par src/proxy.ts avant une page, ou par jetonAcces() dans une Server Action).
+ * - em2d_renouvellement : 7 jours, à usage unique, échangé contre de nouveaux jetons
+ *   par src/proxy.ts, et SEULEMENT là (voir jetonAcces).
  *
  * Une seule paire de cookies pour tous : c'est l'API qui sait si la personne est
  * cliente ou membre de l'équipe (son rôle), et qui refuse ce qui n'est pas permis.
@@ -56,35 +56,48 @@ export async function enTeteAdresseVisiteur(): Promise<Record<string, string>> {
 }
 
 /**
- * Le jeton d'accès s'il y a une session. Dans une Server Action, un jeton expiré
- * est renouvelé au passage (une action PEUT écrire des cookies, une page non).
- * Exemple : la personne a mis 20 minutes à remplir le formulaire de commande.
+ * Le jeton d'accès s'il y a une session, sinon null. Ne renouvelle JAMAIS.
+ *
+ * Depuis D-032, chaque renouvellement remplace le jeton de renouvellement (rotation)
+ * et l'ancien devient inutilisable. Renouveler ici serait un piège : pendant
+ * l'affichage d'une page, Next.js interdit d'écrire un cookie. Le navigateur
+ * garderait l'ancien jeton, le présenterait plus tard... et l'API, y voyant une
+ * copie volée, fermerait la session. Le renouvellement est donc fait par
+ * src/proxy.ts, qui passe avant chaque page, Server Action et Route Handler, et
+ * peut toujours écrire les cookies.
  */
 export async function jetonAcces(): Promise<string | null> {
+  return (await cookies()).get(COOKIE_ACCES)?.value ?? null;
+}
+
+/**
+ * Déconnexion : l'API révoque la session (D-032), puis on efface les cookies.
+ * `partout` : toutes les sessions du compte (téléphone perdu, poste partagé).
+ * Si l'API ne répond pas, on efface quand même : la personne veut partir.
+ */
+export async function fermerSession(partout = false) {
   const magasin = await cookies();
   const acces = magasin.get(COOKIE_ACCES)?.value;
-  if (acces) return acces;
   const renouvellement = magasin.get(COOKIE_RENOUVELLEMENT)?.value;
-  if (!renouvellement) return null;
   try {
-    const reponse = await fetch(`${API_URL_SERVEUR}/api/auth/renouveler`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ jeton_renouvellement: renouvellement }),
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!reponse.ok) return null;
-    const jetons = (await reponse.json()) as Jetons;
-    try {
-      await enregistrerJetons(jetons);
-    } catch {
-      // Appelé pendant l'affichage d'une page : écrire un cookie y est interdit.
-      // Le jeton sert quand même pour cette requête ; src/proxy.ts fera le reste.
+    if (partout && acces) {
+      await fetch(`${API_URL_SERVEUR}/api/auth/deconnexion-partout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${acces}`, ...(await enTeteAdresseVisiteur()) },
+        signal: AbortSignal.timeout(3000),
+      });
+    } else if (renouvellement) {
+      await fetch(`${API_URL_SERVEUR}/api/auth/deconnexion`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jeton_renouvellement: renouvellement }),
+        signal: AbortSignal.timeout(3000),
+      });
     }
-    return jetons.jeton_acces;
   } catch {
-    return null;
+    // API injoignable : la session expirera d'elle-même (7 jours au plus)
   }
+  await effacerJetons();
 }
 
 /**

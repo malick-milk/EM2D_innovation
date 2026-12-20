@@ -7,7 +7,7 @@ import { utilisateurConnecte } from "@/lib/session";
 import { ICONES, type Rubrique } from "@/lib/icones";
 import type { Role } from "@/lib/types";
 import { LienMenu, LienMenuStatique } from "./lien-menu";
-import { seDeconnecter } from "../actions";
+import { seDeconnecter, seDeconnecterPartout } from "../actions";
 
 export const metadata: Metadata = { title: { default: "Back-office", template: "%s · Back-office EM2D" }, robots: { index: false } };
 
@@ -90,6 +90,15 @@ export default function GabaritAdmin({ children }: LayoutProps<"/admin">) {
           <Suspense fallback={<span className="text-sm text-ink-muted">…</span>}>
             <Utilisateur />
           </Suspense>
+          <form action={seDeconnecterPartout} className="hidden sm:block">
+            <button
+              type="submit"
+              title="Ferme vos sessions sur tous les appareils (téléphone perdu, poste partagé)"
+              className="inline-flex min-h-11 items-center rounded-full px-3 text-sm text-ink-muted hover:bg-creme hover:text-ink"
+            >
+              Déconnecter partout
+            </button>
+          </form>
           <form action={seDeconnecter}>
             <button
               type="submit"

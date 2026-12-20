@@ -110,6 +110,9 @@ Toute personne qui se connecte : équipe interne et clients ayant un compte.
 ### `journal_audit` — ajout seul
 Qui a fait quoi, quand, avec l'état avant/après (en JSON). `acteur` distingue un humain, le système et un agent IA (exigence IA-03). **Un déclencheur interdit toute modification ou suppression.**
 
+### `sessions_connexion` — sessions révocables (D-032)
+Une ligne par connexion ouverte (un navigateur). Détails au § 21.
+
 ---
 
 ## 4. Clients et CRM
@@ -600,3 +603,34 @@ La migration `0007_recherche_tolerante.py` active l'extension **pg_trgm** et ajo
 - `EXPLAIN` avec `enable_seqscan = off` : `Bitmap Index Scan` sur les deux index pour `LIKE`, `~` et `<%` ;
 - aller-retour de la migration 0007 → 0006 → 0007 ;
 - 6 nouveaux tests (195 au total).
+
+---
+
+## 21. Sessions révocables (D-032)
+
+La migration `0008_sessions_connexion.py` crée la table `sessions_connexion`. Les jetons JWT portent l'identifiant de leur session (`sid`) ; l'API relit la ligne à chaque appel.
+
+| Colonne | Type | Règle |
+|---|---|---|
+| `id` | uuid | Clé primaire, aléatoire : c'est le `sid` des jetons |
+| `utilisateur_id` | → `utilisateurs` | `ON DELETE CASCADE` |
+| `jeton_courant` | uuid | `jti` du **seul** jeton de renouvellement valable |
+| `jeton_precedent` | uuid | Le `jti` d'avant, toléré 60 s (renouvellements simultanés) |
+| `adresse_ip` | inet | Adresse à la connexion (enquête en cas de réutilisation) |
+| `cree_le`, `renouvelee_le` | timestamptz | Connexion, dernier renouvellement (= `iat` du jeton courant) |
+| `expire_le` | timestamptz | `min(renouvelee_le + 7 jours, cree_le + 30 jours)` ; `CHECK (expire_le > cree_le)` |
+| `revoquee_le`, `motif` | timestamptz, text | `motif` ∈ `deconnexion`, `deconnexion_partout`, `reutilisation`, `desactivation` ; `CHECK` : les deux sont remplis ensemble ou pas du tout |
+
+**Index.**
+- `sessions_connexion_actives_idx (utilisateur_id) WHERE revoquee_le IS NULL` : un index **partiel**. « Déconnecter partout » et la désactivation cherchent seulement les sessions actives d'un compte ; les sessions fermées, de loin les plus nombreuses avec le temps, n'y entrent pas.
+- `sessions_connexion_expire_idx (expire_le)` : sert la purge.
+
+**Ni ajout seul ni journal d'audit pour chaque renouvellement.** La table change toutes les 15 minutes par visiteur connecté ; seuls les événements de sécurité (réutilisation, « partout ») vont au journal d'audit.
+
+**Purge.** `sauvegarde/scripts/purger.sh` supprime les sessions terminées (expirées ou révoquées) depuis plus de 30 jours.
+
+**Vérifié :**
+- aller-retour de la migration 0008 → 0007 → 0008 ;
+- les deux `CHECK` ont arrêté un test mal écrit (une session expirée avant d'avoir été créée) ;
+- 13 nouveaux tests (209 au total).
+

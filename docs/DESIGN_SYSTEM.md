@@ -216,6 +216,7 @@ Les composants viennent de **Shadcn/UI** (cahier, section 7.1), recolorés avec 
 | État vide (D-026) | — | `EtatVide` : icône « boîte de réception » 32 px, trait 1,5, couleur `trait`, et une phrase |
 | Texte d'état (D-026) | `erreur` · `succes` | `TexteEtat` : icône (cercle alerte / cercle validé) + texte en `danger` ou `success` |
 | Menu du back-office (D-026) | actif · inactif | Groupes titrés ; actif = fond `brun-800`, barre `orange-clair` à gauche, icône `orange-clair`, `aria-current="page"` ; inactif = texte blanc à 80 % |
+| Actions de session (D-032) | principale · « partout » | Deux boutons côte à côte. « Se déconnecter » garde son style (contour dans *Mon compte*, texte `orange-700` + icône dans le back-office). « Déconnecter tous mes appareils » / « Déconnecter partout » est **discret** (bouton fantôme, texte `ink-muted` dans le back-office), avec une infobulle qui explique quand s'en servir ; masqué sur téléphone dans l'en-tête du back-office, faute de place |
 
 ---
 

@@ -10,7 +10,7 @@
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { API_URL_SERVEUR, messageErreur, TAG_CATALOGUE } from "@/lib/api";
-import { apiAdmin, effacerJetons, enregistrerJetons, enTeteAdresseVisiteur } from "@/lib/session";
+import { apiAdmin, enregistrerJetons, enTeteAdresseVisiteur, fermerSession } from "@/lib/session";
 import type { EtatFormulaire, ProduitAdmin } from "@/lib/types";
 
 const texte = (f: FormData, cle: string) => String(f.get(cle) ?? "").trim();
@@ -37,7 +37,13 @@ export async function seConnecter(_p: EtatFormulaire, f: FormData): Promise<Etat
 }
 
 export async function seDeconnecter() {
-  await effacerJetons();
+  await fermerSession();
+  redirect("/admin/connexion");
+}
+
+/** Ferme les sessions de TOUS les appareils du compte (D-032). */
+export async function seDeconnecterPartout() {
+  await fermerSession(true);
   redirect("/admin/connexion");
 }
 

@@ -1,8 +1,10 @@
-"""Tables du module Auth : rôles et utilisateurs (DATABASE.md §3)."""
+"""Tables du module Auth : rôles, utilisateurs et sessions (DATABASE.md §3)."""
 
+import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Text, Uuid, func
+from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -36,3 +38,27 @@ class Utilisateur(Base):
 
     # lazy="joined" : le rôle est chargé dans la même requête SQL que l'utilisateur
     role: Mapped[Role] = relationship(lazy="joined")
+
+
+class SessionConnexion(Base):
+    """Une connexion ouverte (un navigateur), révocable à tout moment (D-032).
+
+    Les jetons JWT portent l'identifiant de leur session (« sid ») : l'API vérifie
+    à chaque requête que la session existe encore. Se déconnecter, c'est donc
+    révoquer une ligne ici, et le jeton devient inutilisable immédiatement.
+    """
+
+    __tablename__ = "sessions_connexion"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    utilisateur_id: Mapped[int] = mapped_column(ForeignKey("utilisateurs.id", ondelete="CASCADE"))
+    # Identifiant (« jti ») du SEUL jeton de renouvellement valable en ce moment...
+    jeton_courant: Mapped[uuid.UUID] = mapped_column(Uuid)
+    # ... et celui d'avant, toléré quelques secondes (renouvellements simultanés)
+    jeton_precedent: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    adresse_ip: Mapped[str | None] = mapped_column(INET)
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    renouvelee_le: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expire_le: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoquee_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    motif: Mapped[str | None] = mapped_column(Text)

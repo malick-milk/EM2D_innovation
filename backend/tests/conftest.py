@@ -39,9 +39,10 @@ from app.core.config import get_settings  # noqa: E402
 from app.core.database import engine, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.modules.audience.routes import limiteur_mesure  # noqa: E402
+from app.modules.auth import sessions  # noqa: E402
 from app.modules.auth.routes import limiteur_connexion  # noqa: E402
 from app.modules.auth.schemas import UtilisateurCreation  # noqa: E402
-from app.modules.auth.service import creer_jeton, creer_utilisateur  # noqa: E402
+from app.modules.auth.service import creer_utilisateur  # noqa: E402
 from app.modules.catalogue.models import Categorie, Produit  # noqa: E402
 from app.modules.clients.routes import limiteur_inscription  # noqa: E402
 from app.modules.commandes.models import ZoneLivraison  # noqa: E402
@@ -142,11 +143,13 @@ def creer_compte(db):
 
 
 @pytest.fixture
-def entete(creer_compte):
-    """entete("gestionnaire") -> {"Authorization": "Bearer ..."} pour un nouveau compte."""
+def entete(db, creer_compte):
+    """entete("gestionnaire") -> {"Authorization": "Bearer ..."} pour un nouveau compte.
+
+    Le jeton vient d'une vraie session (D-032), comme après une connexion."""
 
     def fabriquer(role: str) -> dict[str, str]:
-        jeton = creer_jeton(creer_compte(role), "acces", get_settings())
+        jeton = sessions.ouvrir(db, creer_compte(role), get_settings()).jeton_acces
         return {"Authorization": f"Bearer {jeton}"}
 
     return fabriquer

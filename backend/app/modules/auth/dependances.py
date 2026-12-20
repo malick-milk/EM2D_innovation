@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.modules.auth import sessions
 from app.modules.auth.models import Utilisateur
 from app.modules.auth.service import ErreurAuthentification, decoder_jeton, utilisateur_actif
 
@@ -36,8 +37,11 @@ def utilisateur_courant(
     if identifiants is None:
         raise NON_CONNECTE
     try:
-        utilisateur_id = decoder_jeton(identifiants.credentials, "acces", settings)
-        return utilisateur_actif(db, utilisateur_id)
+        contenu = decoder_jeton(identifiants.credentials, "acces", settings)
+        # Une requête SQL de plus par appel : c'est le prix d'une déconnexion qui
+        # coupe l'accès tout de suite, au lieu d'attendre 15 minutes (D-032).
+        sessions.active(db, contenu.session_id, contenu.utilisateur_id)
+        return utilisateur_actif(db, contenu.utilisateur_id)
     except ErreurAuthentification:
         raise NON_CONNECTE from None
 

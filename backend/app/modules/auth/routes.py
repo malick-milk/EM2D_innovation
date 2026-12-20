@@ -2,13 +2,13 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.core.limiteur import Limiteur
-from app.modules.auth import service
+from app.core.limiteur import Limiteur, adresse_client
+from app.modules.auth import service, sessions
 from app.modules.auth.dependances import exiger_role, utilisateur_courant
 from app.modules.auth.models import Utilisateur
 from app.modules.auth.schemas import (
@@ -30,14 +30,6 @@ IDENTIFIANTS_INVALIDES = HTTPException(
 )
 
 
-def _jetons(utilisateur: Utilisateur, settings: Settings) -> Jetons:
-    return Jetons(
-        jeton_acces=service.creer_jeton(utilisateur, "acces", settings),
-        jeton_renouvellement=service.creer_jeton(utilisateur, "renouvellement", settings),
-        expire_dans=settings.jwt_duree_acces_minutes * 60,
-    )
-
-
 @router.post(
     "/auth/connexion",
     response_model=Jetons,
@@ -46,6 +38,7 @@ def _jetons(utilisateur: Utilisateur, settings: Settings) -> Jetons:
 )
 def connexion(
     identifiants: Identifiants,
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Jetons:
@@ -54,23 +47,46 @@ def connexion(
     except service.ErreurAuthentification:
         # Même message que l'e-mail existe ou non : on ne renseigne pas un attaquant
         raise IDENTIFIANTS_INVALIDES from None
-    return _jetons(utilisateur, settings)
+    return sessions.ouvrir(db, utilisateur, settings, adresse_client(request))
 
 
 @router.post("/auth/renouveler", response_model=Jetons, summary="Renouveler les jetons")
 def renouveler(
     demande: DemandeRenouvellement,
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Jetons:
+    """Échange le jeton de renouvellement contre de nouveaux jetons (rotation, D-032)."""
     try:
-        utilisateur_id = service.decoder_jeton(
-            demande.jeton_renouvellement, "renouvellement", settings
+        return sessions.renouveler(
+            db, demande.jeton_renouvellement, settings, adresse_client(request)
         )
-        utilisateur = service.utilisateur_actif(db, utilisateur_id)
     except service.ErreurAuthentification:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expirée") from None
-    return _jetons(utilisateur, settings)
+
+
+@router.post("/auth/deconnexion", status_code=status.HTTP_204_NO_CONTENT, summary="Se déconnecter")
+def deconnexion(
+    demande: DemandeRenouvellement,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> None:
+    """Révoque la session : ses jetons, même copiés ailleurs, ne valent plus rien."""
+    sessions.fermer(db, demande.jeton_renouvellement, settings)
+
+
+@router.post(
+    "/auth/deconnexion-partout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Se déconnecter de tous ses appareils",
+)
+def deconnexion_partout(
+    utilisateur: Annotated[Utilisateur, Depends(utilisateur_courant)],
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    sessions.fermer_toutes(db, utilisateur, adresse_client(request))
 
 
 @router.get("/auth/moi", response_model=UtilisateurLecture, summary="Mon profil")

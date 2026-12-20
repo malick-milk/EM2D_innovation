@@ -20,7 +20,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [Intermède 4](#intermède-4--un-parcours-dachat-pensé-pour-le-téléphone-d-028) | — | Audit mobile, tri sûr côté API, formulaires GET, boutons porteurs de valeur, IntersectionObserver, frontière client / serveur (D-028) |
 | [Intermède 5](#intermède-5--mesurer-laudience-sans-espionner-d-029) | — | Analyse du trafic sans cookie : empreinte salée du jour, sendBeacon, `after()`, entonnoir de conversion en SQL (`bool_or`, `FILTER`, `array_agg`), index BRIN, simulation reproductible (D-029) |
 | [Intermède 6](#intermède-6--une-recherche-qui-pardonne-d-030) | — | pg_trgm et trigrammes, fonctions IMMUTABLE indexables, recherche en deux niveaux, seuil choisi sur les données, tri par pertinence (D-030) |
-| [Intermède 7](#intermède-7--sécuriser-avant-la-mise-en-ligne-d-031-à-d-034) | — | Audit de sécurité, politique de sécurité du contenu (CSP) et prérendu partiel, défense en profondeur (D-031 à D-034) |
+| [Intermède 7](#intermède-7--sécuriser-avant-la-mise-en-ligne-d-031-à-d-034) | — | Audit de sécurité, politique de sécurité du contenu (CSP) et prérendu partiel, défense en profondeur, sessions révocables et rotation des jetons (D-031 à D-034) |
 
 ---
 
@@ -2358,4 +2358,112 @@ Cette directive demande au navigateur de transformer chaque adresse `http://` en
 <details><summary>Correction de l'exercice 3</summary>
 
 Non. C'est une **extension** installée dans le navigateur d'un client qui essaie d'injecter son propre script : la CSP fait son travail. Il faut s'inquiéter quand les blocages se répètent sur une même page avec une adresse de **notre** site ou d'un service que nous avons choisi : là, c'est la politique qui oublie une ressource légitime.
+</details>
+
+## 3. Chantier 2 : des sessions qu'on peut fermer (D-032)
+
+### Le problème des jetons « sans état »
+
+Un JWT est **autoporteur** : l'API le vérifie avec sa seule clé, sans rien chercher en base. C'est son avantage (rapide, pas de stockage) et son défaut : l'API n'a **aucun moyen** d'oublier un jeton qu'elle a signé. « Se déconnecter » effaçait les cookies de **ce** navigateur, mais un jeton recopié ailleurs restait valable jusqu'à son expiration, 7 jours pour le jeton de renouvellement.
+
+La solution consiste à réintroduire un peu d'état, juste assez :
+
+```
+jeton = { sub: 42, sid: "c44d…", type: "acces", exp: … }
+                    │
+                    └──► sessions_connexion (id = "c44d…", revoquee_le = NULL ?)
+```
+
+Le jeton reste signé et vérifié comme avant ; on ajoute seulement une lecture **par clé primaire** à chaque appel (`db.get(SessionConnexion, sid)`), de l'ordre de la milliseconde. Se déconnecter devient : remplir `revoquee_le`.
+
+### La rotation et le piège du voleur patient
+
+Révoquer ne suffit pas si personne ne sait qu'un jeton a été volé. La **rotation** le révèle :
+
+1. Le jeton de renouvellement porte un identifiant unique, `jti`.
+2. La session ne retient que le `jti` **courant**.
+3. Chaque renouvellement en crée un nouveau, et l'ancien ne sert plus.
+
+Si un ancien jeton revient, **deux** personnes ont le même jeton. Le serveur ne sait pas laquelle est le voleur, donc il ferme tout. Le vrai propriétaire se reconnecte avec son mot de passe ; le voleur, lui, ne le connaît pas.
+
+### Le cas difficile : deux requêtes à la même milliseconde
+
+Un client ouvre deux onglets juste après l'expiration de son jeton d'accès. Les deux renouvellent **avec le même jeton**, en même temps. Sans précaution :
+
+| Instant | Onglet A | Onglet B |
+|---|---|---|
+| t0 | lit la session : courant = R1 ✓ | lit la session : courant = R1 ✓ |
+| t1 | écrit courant = R2 | écrit courant = R3 |
+| t2 | garde R2… | garde R3 |
+| plus tard | présente R2 : **réutilisation !** session fermée | |
+
+C'est une **condition de course** (*race condition*), la même famille que « vendre deux fois le dernier article » (D-022). Même remède : verrouiller la ligne.
+
+```python
+session = db.scalars(
+    select(SessionConnexion).where(SessionConnexion.id == sid).with_for_update()
+).first()
+```
+
+B attend que A ait fini. Il lit alors « courant = R2, précédent = R1 » et présente R1 : c'est le jeton **précédent**, et il vient d'être remplacé il y a moins de 60 secondes. B reçoit donc **les mêmes jetons que A**. Comment les retrouver sans les stocker ? Le jeton de renouvellement est fabriqué **uniquement** à partir de la session (`jti`, `iat` = `renouvelee_le`, `exp` = `expire_le`), et HMAC-SHA256 est déterministe : même contenu + même clé = même signature, octet pour octet.
+
+Vérifié avec 5 requêtes `curl` lancées en parallèle : 5 réponses identiques.
+
+### Le piège côté Next.js : écrire un cookie au mauvais moment
+
+Avant D-032, `jetonAcces()` renouvelait aussi pendant l'**affichage** d'une page. Next.js y interdit d'écrire un cookie : le nouveau jeton servait pour la requête, puis était perdu, et ce n'était pas grave, on recommençait la fois suivante. Avec la rotation, c'est devenu une bombe :
+
+1. la page renouvelle R1 → R2, mais ne peut pas enregistrer R2 ;
+2. le navigateur garde R1 ;
+3. deux minutes plus tard, il présente R1, et l'API voit un voleur.
+
+La règle est donc devenue : **un seul endroit renouvelle**, celui qui peut toujours écrire les cookies, `src/proxy.ts`. Il passe désormais avant toutes les pages, Server Actions et Route Handlers. C'est un bon réflexe général : quand une opération a un effet de bord (ici, consommer un jeton à usage unique), on la fait à **un seul** endroit, et là où son résultat est sûr d'être gardé.
+
+### Les tests qui comptent
+
+Un test de sécurité vérifie ce que l'**attaquant** essaie, pas seulement le chemin normal. Quelques-uns des 13 tests de `test_sessions.py` :
+
+- le jeton d'accès copié **avant** la déconnexion répond 401 **après** ;
+- un ancien jeton de renouvellement présenté après le délai de grâce : 401, session révoquée, **et** le jeton le plus récent du propriétaire ne marche plus ;
+- un jeton bien signé mais sans `sid` (l'ancien format) est refusé ;
+- un `sid` valide placé dans le jeton d'**un autre** compte est refusé.
+
+Pour tester « 2 minutes plus tard » sans attendre 2 minutes, on recule la date dans la base : `session.renouvelee_le -= timedelta(minutes=2)`. En le faisant, un test a été arrêté par la base elle-même. Il créait une session expirée **avant** sa création, et la contrainte `CHECK (expire_le > cree_le)` l'a refusée. Une contrainte protège aussi des erreurs dans les tests.
+
+### Exercices du chantier 2
+
+1. Pourquoi la route `/api/auth/deconnexion` demande-t-elle le jeton de **renouvellement**, et pas le jeton d'accès ?
+2. Un client se plaint : « je suis déconnecté tout seul, sans raison, depuis le Wi-Fi de l'hôtel ». Le journal d'audit montre `session.reutilisation` pour son compte. Quelles sont les deux explications possibles, et comment les départager avec `sessions_connexion` ?
+3. Écrivez la requête SQL qui compte, par motif, les sessions révoquées au cours des 7 derniers jours.
+4. Pourquoi l'index `sessions_connexion_actives_idx` est-il **partiel** (`WHERE revoquee_le IS NULL`) ?
+
+<details><summary>Correction de l'exercice 1</summary>
+
+Le jeton d'accès expire au bout de 15 minutes, et le navigateur efface alors son cookie. Une personne qui clique « Se déconnecter » après une pause n'en a peut-être plus. Le jeton de renouvellement, lui, est là tant que la session vit, et le posséder prouve qu'on détient la session. La route répond toujours 204, même avec un jeton invalide : il n'y a rien à apprendre à un curieux, et la personne veut partir de toute façon.
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+1. **Un vrai vol** : quelqu'un d'autre a utilisé une copie du jeton (poste partagé, cookie volé).
+2. **Une réponse perdue** : le Wi-Fi a coupé pendant un renouvellement. L'API a fait la rotation, mais la réponse n'est jamais arrivée, et le navigateur a réessayé plus de 60 s après avec l'ancien jeton. C'est la limite connue de D-032.
+
+Pour départager, on compare l'`adresse_ip` de la session (celle de la connexion) avec l'adresse notée dans l'entrée `session.reutilisation` du journal d'audit. Une même adresse, à l'hôtel, oriente vers la coupure ; une adresse d'un autre pays oriente vers un vol, et on conseille alors de changer le mot de passe.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+```sql
+SELECT motif, count(*) AS sessions
+FROM sessions_connexion
+WHERE revoquee_le >= now() - interval '7 days'
+GROUP BY motif
+ORDER BY sessions DESC;
+```
+
+Les sessions actives ont `motif` NULL et `revoquee_le` NULL : la condition du `WHERE` les écarte déjà.
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+Les deux recherches par utilisateur (« déconnecter partout », désactivation d'un compte) ne visent que les sessions **actives**. Avec le temps, les sessions fermées deviennent l'immense majorité de la table, jusqu'à leur purge à 30 jours. Un index partiel ne contient que les lignes utiles : il est plus petit, plus rapide à parcourir et à mettre à jour. PostgreSQL l'utilise dès que la requête reprend la même condition (`revoquee_le IS NULL`), ce que fait `revoquer_sessions()`.
 </details>

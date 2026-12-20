@@ -1,6 +1,6 @@
 # Guide de sécurité — EM2D Innovation
 
-Ce guide décrit comment la plateforme protège les comptes, les données et le back-office. Il répond à la section 6.3 du cahier des charges et sera complété à chaque étape. Décisions liées : D-007, D-016.
+Ce guide décrit comment la plateforme protège les comptes, les données et le back-office. Il répond à la section 6.3 du cahier des charges et sera complété à chaque étape. Décisions liées : D-007, D-016, D-031, D-032.
 
 ---
 
@@ -23,7 +23,7 @@ sequenceDiagram
     F-->>N: page HTML
 ```
 
-**Quand le jeton d'accès expire** (le navigateur efface le cookie après 15 minutes), `frontend/src/proxy.ts` s'exécute avant la page : il échange le jeton de renouvellement contre deux nouveaux jetons et les enregistre. L'utilisateur ne voit rien. Sans jeton de renouvellement valide, il est renvoyé vers la page de connexion.
+**Quand le jeton d'accès expire** (le navigateur efface le cookie après 15 minutes), `frontend/src/proxy.ts` s'exécute avant la page : il échange le jeton de renouvellement contre deux nouveaux jetons et les enregistre. L'utilisateur ne voit rien. Sans jeton de renouvellement valide, il est renvoyé vers la page de connexion. Le proxy est le **seul** endroit qui renouvelle (D-032) : voir « Sessions révocables » ci-dessous.
 
 ### Pourquoi deux jetons ?
 
@@ -34,6 +34,41 @@ sequenceDiagram
 | Si on le vole | Utilisable 15 minutes au plus | Ne donne pas accès aux données directement |
 
 Un jeton contient un champ `type` : l'API refuse un jeton de renouvellement utilisé comme jeton d'accès, et inversement (testé dans `test_auth.py`).
+
+### Sessions révocables (D-032)
+
+Chaque connexion crée une ligne dans `sessions_connexion`, et les deux jetons portent son identifiant (`sid`). L'API vérifie cette ligne **à chaque appel** :
+
+| Événement | Effet |
+|---|---|
+| « Se déconnecter » | La session est révoquée : ses jetons, même copiés ailleurs, répondent 401 aussitôt |
+| « Déconnecter tous mes appareils » / « Déconnecter partout » | Toutes les sessions du compte sont révoquées (journal d'audit) |
+| Compte désactivé | Ses sessions sont révoquées (une réactivation ne les rouvre pas) |
+| Renouvellement | **Rotation** : nouveau jeton de renouvellement, l'ancien ne vaut plus rien |
+| Ancien jeton de renouvellement présenté plus de 60 s après sa rotation | Copie détectée : **toute la session** est révoquée, alerte `session.reutilisation` au journal d'audit |
+| 7 jours sans visite, ou 30 jours après la connexion | La session expire |
+
+```mermaid
+sequenceDiagram
+    participant P as Propriétaire
+    participant V as Voleur (a copié R1)
+    participant A as API
+    P->>A: renouveler(R1)
+    A-->>P: R2 (R1 devient « précédent »)
+    V->>A: renouveler(R1), 10 minutes plus tard
+    A->>A: R1 n'est plus le jeton courant : réutilisation
+    A-->>V: 401, session révoquée
+    P->>A: renouveler(R2)
+    A-->>P: 401 : se reconnecter (le voleur n'a pas le mot de passe)
+```
+
+![Mon compte : « Déconnecter tous mes appareils » à côté de « Se déconnecter »](assets/sessions/compte.png)
+
+![En-tête du back-office : « Déconnecter partout »](assets/sessions/entete-admin.png)
+
+**Pourquoi 60 secondes de grâce ?** Deux onglets peuvent renouveler avec le même jeton au même instant. La ligne de la session est verrouillée (`FOR UPDATE`) : le second attend, puis reçoit **les mêmes jetons** que le premier, au lieu d'une alarme.
+
+**Pourquoi `jetonAcces()` ne renouvelle plus.** Pendant l'affichage d'une page, Next.js interdit d'écrire un cookie. Un renouvellement fait à ce moment-là serait perdu pour le navigateur : il garderait l'ancien jeton, et la détection de réutilisation le prendrait pour un voleur. Seul le proxy renouvelle, et il passe avant chaque page, Server Action et Route Handler.
 
 ### Pourquoi des cookies httpOnly et pas `localStorage` ?
 
@@ -91,6 +126,8 @@ Dans le back-office, un `403` affiche une page claire au lieu d'une erreur techn
 | Deviner un mot de passe (force brute) | 10 tentatives par IP et par quart d'heure ; 12 caractères minimum | `auth/routes.py`, `core/limiteur.py` |
 | Savoir si un e-mail a un compte | Même message et **même durée** de réponse, que l'e-mail existe ou non | `auth/service.py` (`_HACHAGE_FACTICE`) |
 | Jeton falsifié ou expiré | Signature HS256 vérifiée, algorithme imposé, expiration contrôlée | `auth/service.py` (`decoder_jeton`) |
+| Jeton copié qui reste valable après la déconnexion | Chaque jeton porte sa session (`sid`), vérifiée à chaque appel ; la déconnexion la révoque ; « déconnecter partout » ferme tous les appareils (D-032) | `auth/sessions.py`, `auth/dependances.py` |
+| Jeton de renouvellement volé et rejoué | Rotation à chaque usage ; un ancien jeton qui revient révoque toute la session et alerte le journal d'audit ; renouvellements simultanés sérialisés par `FOR UPDATE` (D-032) | `auth/sessions.py` (`renouveler`) |
 | Compte d'un employé parti | Désactivation : effet **immédiat**, l'API recharge l'utilisateur à chaque appel | `auth/service.py` (`utilisateur_actif`) |
 | Clé de signature oubliée en production | L'API refuse de démarrer avec la clé de développement | `core/config.py` |
 | Vol de jeton par un script (XSS) | Jetons en cookies `httpOnly` ; React échappe tout texte affiché (un message de contact ne peut pas injecter de HTML) | `frontend/src/lib/session.ts` |
@@ -158,7 +195,8 @@ Le mot de passe est saisi sans s'afficher (`getpass`) : il n'apparaît ni à l'�
 
 | Limite | Risque | Piste |
 |---|---|---|
-| La déconnexion ne révoque pas le jeton de renouvellement côté serveur | S'il a été copié, il reste utilisable jusqu'à 7 jours | Liste de révocation dans Redis, ou rotation avec détection de réutilisation |
+| Réponse de renouvellement perdue (coupure réseau), puis nouvel essai plus de 60 s après | La session est fermée comme si le jeton avait été volé : il faut se reconnecter | Accepté : rare, et c'est le prix de la détection de réutilisation (D-032) |
+| Pas de liste des sessions ouvertes dans l'interface | On ferme tout, ou rien, sauf la session en cours | Page « Mes appareils » (adresse IP, date) si le besoin apparaît : les données sont déjà dans `sessions_connexion` |
 | Pas de double authentification | Un mot de passe volé suffit | TOTP (application d'authentification) pour les administrateurs, après la V1 |
 | Sauvegarde une fois par nuit | Une panne grave fait perdre la journée en cours | Archivage continu des journaux PostgreSQL si le volume le justifie |
 | Pas de réinitialisation de mot de passe par e-mail | Un administrateur doit le faire | Avec l'envoi d'e-mails (service d'envoi à choisir) |
@@ -181,6 +219,7 @@ Le guide complet est [DEPLOIEMENT.md](DEPLOIEMENT.md). Liste de contrôle de sé
 - [x] Sauvegardes chiffrées, restauration testée (vérifiée de bout en bout, D-027).
 - [x] Dépendances sans faille connue : `npm audit --omit=dev` et `pip-audit -r requirements.txt` (0 le 2026-12-20). À relancer avant chaque mise à jour.
 - [x] Politique de sécurité du contenu (CSP), vérifiée en build de production (D-031).
+- [x] Sessions révocables : déconnexion immédiate, rotation du jeton de renouvellement, détection de réutilisation (D-032). Au déploiement, tous les comptes se reconnectent une fois.
 - [ ] Sur le serveur : connexion SSH par clé seulement, root interdit, pare-feu, mises à jour automatiques (DEPLOIEMENT.md §4).
 - [ ] Clé privée age en deux exemplaires hors du serveur (DEPLOIEMENT.md §5.3).
 - [ ] Premier test de restauration sur le vrai serveur, puis chaque trimestre (DEPLOIEMENT.md §6.3).

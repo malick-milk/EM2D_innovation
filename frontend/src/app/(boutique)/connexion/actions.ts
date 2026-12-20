@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { API_URL_SERVEUR, messageErreur } from "@/lib/api";
-import { effacerJetons, enregistrerJetons, enTeteAdresseVisiteur, type Jetons } from "@/lib/session";
+import { enregistrerJetons, enTeteAdresseVisiteur, fermerSession, type Jetons } from "@/lib/session";
 import type { EtatFormulaire, Utilisateur } from "@/lib/types";
 
 const texte = (f: FormData, cle: string) => String(f.get(cle) ?? "").trim();
@@ -70,6 +70,12 @@ export async function creerCompte(_p: EtatFormulaire, f: FormData): Promise<Etat
 }
 
 export async function deconnecterClient() {
-  await effacerJetons();
+  await fermerSession();
   redirect("/");
+}
+
+/** Ferme les sessions de TOUS les appareils du compte (D-032). */
+export async function deconnecterClientPartout() {
+  await fermerSession(true);
+  redirect("/connexion");
 }
