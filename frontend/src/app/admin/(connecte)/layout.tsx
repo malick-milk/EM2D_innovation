@@ -7,7 +7,7 @@ import { utilisateurConnecte } from "@/lib/session";
 import { ICONES, type Rubrique } from "@/lib/icones";
 import type { Role } from "@/lib/types";
 import { LienMenu, LienMenuStatique } from "./lien-menu";
-import { seDeconnecter } from "../actions";
+import { seDeconnecter, seDeconnecterPartout } from "../actions";
 
 export const metadata: Metadata = { title: { default: "Back-office", template: "%s · Back-office EM2D" }, robots: { index: false } };
 
@@ -53,6 +53,8 @@ const GROUPES: readonly Groupe[] = [
     liens: [
       { href: "/admin/messages", libelle: "Messages" },
       { href: "/admin/utilisateurs", libelle: "Utilisateurs" },
+      { href: "/admin/securite", libelle: "Sécurité", roles: ["administrateur"] },
+      { href: "/admin/compte", libelle: "Mon compte" },
     ],
   },
 ];
@@ -90,6 +92,15 @@ export default function GabaritAdmin({ children }: LayoutProps<"/admin">) {
           <Suspense fallback={<span className="text-sm text-ink-muted">…</span>}>
             <Utilisateur />
           </Suspense>
+          <form action={seDeconnecterPartout} className="hidden sm:block">
+            <button
+              type="submit"
+              title="Ferme vos sessions sur tous les appareils (téléphone perdu, poste partagé)"
+              className="inline-flex min-h-11 items-center rounded-full px-3 text-sm text-ink-muted hover:bg-creme hover:text-ink"
+            >
+              Déconnecter partout
+            </button>
+          </form>
           <form action={seDeconnecter}>
             <button
               type="submit"
@@ -142,14 +153,19 @@ async function Utilisateur() {
     .map((mot) => mot.charAt(0).toUpperCase())
     .join("");
   return (
-    <span className="flex items-center gap-3">
+    <Link href="/admin/compte" className="flex items-center gap-3 rounded-full py-1 pr-3 pl-1 hover:bg-creme">
       <span aria-hidden className="grid size-9 place-items-center rounded-full bg-sable text-sm font-bold text-brun">
         {initiales}
       </span>
       <span className="text-sm leading-tight">
         <span className="block font-semibold">{moi.nom_complet}</span>
-        <span className="block text-ink-muted capitalize">{moi.role}</span>
+        {/* Sans double authentification : un rappel discret, jusqu'à l'activation (D-034) */}
+        {moi.double_authentification ? (
+          <span className="block text-ink-muted capitalize">{moi.role}</span>
+        ) : (
+          <span className="block font-semibold text-danger">Protéger mon compte</span>
+        )}
       </span>
-    </span>
+    </Link>
   );
 }

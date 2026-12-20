@@ -8,7 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { formatDate, formatPrix, parametre } from "@/lib/format";
 import { apiCompteJson, sessionFacultative } from "@/lib/session";
 import type { CommandeResume, Page } from "@/lib/types";
-import { deconnecterClient } from "../connexion/actions";
+import { deconnecterClient, deconnecterClientPartout } from "../connexion/actions";
 
 export const metadata: Metadata = { title: "Mon compte", robots: { index: false } };
 
@@ -37,11 +37,18 @@ async function Compte({ searchParams }: Pick<PageProps<"/compte">, "searchParams
           <h1 className="text-3xl font-bold">Bonjour {moi.nom_complet}</h1>
           <p className="text-ink-muted">{moi.email}</p>
         </div>
-        <form action={deconnecterClient}>
-          <Button type="submit" variant="outline">
-            Se déconnecter
-          </Button>
-        </form>
+        <div className="flex flex-wrap items-center gap-2">
+          <form action={deconnecterClientPartout}>
+            <Button type="submit" variant="ghost" title="Téléphone perdu, ordinateur partagé : fermez toutes vos sessions">
+              Déconnecter tous mes appareils
+            </Button>
+          </form>
+          <form action={deconnecterClient}>
+            <Button type="submit" variant="outline">
+              Se déconnecter
+            </Button>
+          </form>
+        </div>
       </div>
 
       <h2 className="mt-10 text-xl font-semibold">Mes commandes</h2>

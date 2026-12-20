@@ -8,7 +8,8 @@ from sqlalchemy import select, text
 
 from app.core.audit import JournalAudit
 from app.core.config import CLE_JWT_DEVELOPPEMENT, Settings, get_settings
-from app.modules.auth.service import creer_jeton, hacher_mot_de_passe, verifier_mot_de_passe
+from app.modules.auth import sessions
+from app.modules.auth.service import hacher_mot_de_passe, verifier_mot_de_passe
 from tests.conftest import MOT_DE_PASSE
 
 
@@ -52,7 +53,7 @@ def test_meme_message_email_inconnu_ou_mauvais_mot_de_passe(client, creer_compte
 
 def test_compte_desactive_perd_l_acces_immediatement(client, db, creer_compte):
     utilisateur = creer_compte("gestionnaire")
-    jeton = creer_jeton(utilisateur, "acces", get_settings())
+    jeton = sessions.ouvrir(db, utilisateur, get_settings()).jeton_acces
     utilisateur.actif = False
     db.commit()
     assert client.get("/api/auth/moi", headers=bearer(jeton)).status_code == 401
@@ -64,15 +65,15 @@ def test_sans_jeton_ou_jeton_falsifie(client):
     assert client.get("/api/auth/moi", headers=bearer("abc.def.ghi")).status_code == 401
 
 
-def test_jeton_signe_avec_une_autre_cle_refuse(client, creer_compte):
+def test_jeton_signe_avec_une_autre_cle_refuse(client, db, creer_compte):
     pirate = Settings(jwt_cle="une-autre-cle-inconnue-du-serveur-xxxxxxxx")
-    jeton = creer_jeton(creer_compte("administrateur"), "acces", pirate)
+    jeton = sessions.ouvrir(db, creer_compte("administrateur"), pirate).jeton_acces
     assert client.get("/api/auth/moi", headers=bearer(jeton)).status_code == 401
 
 
-def test_jeton_expire_refuse(client, creer_compte):
+def test_jeton_expire_refuse(client, db, creer_compte):
     expire = get_settings().model_copy(update={"jwt_duree_acces_minutes": -1})
-    jeton = creer_jeton(creer_compte("gestionnaire"), "acces", expire)
+    jeton = sessions.ouvrir(db, creer_compte("gestionnaire"), expire).jeton_acces
     assert client.get("/api/auth/moi", headers=bearer(jeton)).status_code == 401
 
 
@@ -133,7 +134,7 @@ def test_administrateur_cree_un_compte_journalise(client, db, entete):
         json={
             "email": "fatou@em2d.sn",
             "nom_complet": "Autre",
-            "mot_de_passe": "x" * 12,
+            "mot_de_passe": "la-pluie-arrive-en-juillet",
             "role": "client",
         },
     )
@@ -154,9 +155,9 @@ def test_mot_de_passe_trop_court_refuse(client, entete):
     assert reponse.status_code == 422
 
 
-def test_administrateur_ne_peut_pas_se_desactiver(client, creer_compte):
+def test_administrateur_ne_peut_pas_se_desactiver(client, db, creer_compte):
     admin = creer_compte("administrateur")
-    jeton = creer_jeton(admin, "acces", get_settings())
+    jeton = sessions.ouvrir(db, admin, get_settings()).jeton_acces
     reponse = client.patch(
         f"/api/admin/utilisateurs/{admin.id}", headers=bearer(jeton), json={"actif": False}
     )

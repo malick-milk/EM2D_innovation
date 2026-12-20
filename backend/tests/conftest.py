@@ -39,9 +39,10 @@ from app.core.config import get_settings  # noqa: E402
 from app.core.database import engine, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.modules.audience.routes import limiteur_mesure  # noqa: E402
-from app.modules.auth.routes import limiteur_connexion  # noqa: E402
+from app.modules.auth import sessions  # noqa: E402
+from app.modules.auth.routes import echecs_par_compte, limiteur_connexion  # noqa: E402
 from app.modules.auth.schemas import UtilisateurCreation  # noqa: E402
-from app.modules.auth.service import creer_jeton, creer_utilisateur  # noqa: E402
+from app.modules.auth.service import creer_utilisateur  # noqa: E402
 from app.modules.catalogue.models import Categorie, Produit  # noqa: E402
 from app.modules.clients.routes import limiteur_inscription  # noqa: E402
 from app.modules.commandes.models import ZoneLivraison  # noqa: E402
@@ -51,7 +52,8 @@ from app.modules.erp import stock as stock_service  # noqa: E402
 
 get_settings.cache_clear()
 DOSSIER_BACKEND = Path(__file__).resolve().parent.parent
-MOT_DE_PASSE = "mot-de-passe-de-test-123"
+# Assez robuste pour passer les règles de D-033 (ni nom, ni e-mail, ni mot courant)
+MOT_DE_PASSE = "le-baobab-fleurit-en-mai-42"
 
 
 @pytest.fixture(scope="session")
@@ -95,6 +97,35 @@ def abonnements_preserves():
     yield
     events._abonnes.clear()
     events._abonnes.update(sauvegarde)
+
+
+class CompteurMemoire:
+    """Un Redis réduit à un dictionnaire, pour les compteurs des tests."""
+
+    def __init__(self):
+        self.valeurs: dict[str, int] = {}
+
+    def incr(self, cle):
+        self.valeurs[cle] = self.valeurs.get(cle, 0) + 1
+        return self.valeurs[cle]
+
+    def expire(self, cle, secondes):
+        return True
+
+    def get(self, cle):
+        return self.valeurs.get(cle)
+
+    def delete(self, cle):
+        self.valeurs.pop(cle, None)
+
+
+@pytest.fixture(autouse=True)
+def echecs_en_memoire(monkeypatch):
+    """Les échecs de connexion par compte (D-033) sont comptés en mémoire, remis à
+    zéro à chaque test : sinon ils s'accumuleraient dans le vrai Redis."""
+    compteur = CompteurMemoire()
+    monkeypatch.setattr(echecs_par_compte, "client", compteur)
+    return compteur
 
 
 @pytest.fixture
@@ -142,11 +173,13 @@ def creer_compte(db):
 
 
 @pytest.fixture
-def entete(creer_compte):
-    """entete("gestionnaire") -> {"Authorization": "Bearer ..."} pour un nouveau compte."""
+def entete(db, creer_compte):
+    """entete("gestionnaire") -> {"Authorization": "Bearer ..."} pour un nouveau compte.
+
+    Le jeton vient d'une vraie session (D-032), comme après une connexion."""
 
     def fabriquer(role: str) -> dict[str, str]:
-        jeton = creer_jeton(creer_compte(role), "acces", get_settings())
+        jeton = sessions.ouvrir(db, creer_compte(role), get_settings()).jeton_acces
         return {"Authorization": f"Bearer {jeton}"}
 
     return fabriquer

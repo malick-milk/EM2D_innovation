@@ -82,7 +82,7 @@ em2d_innovation/
 │   │   │   └── telephone.py    # format unique des numéros : +221…
 │   │   └── modules/
 │   │       ├── systeme/        # santé de la plateforme (étape 0)
-│   │       ├── auth/           # connexion, rôles, journal d'audit (étape 1)
+│   │       ├── auth/           # connexion, rôles, journal d'audit (étape 1) ; sessions.py : sessions révocables (D-032) ; mots_de_passe.py, securite.py : connexion renforcée (D-033) ; totp.py (RFC 6238, chiffrement du secret), double_auth.py, reinitialiser_double_auth.py : double authentification (D-034)
 │   │       ├── catalogue/      # catégories, produits, photos, stock (étape 1)
 │   │       ├── contact/        # formulaire de contact (étape 1)
 │   │       ├── clients/        # fiche client unique (étape 2)
@@ -103,7 +103,8 @@ em2d_innovation/
 │       │   ├── layout.tsx      # gabarit racine (police, langue)
 │       │   ├── (boutique)/     # site public : accueil, boutique, fiche produit, contact
 │       │   ├── mesure/         # Route Handler : reçoit la balise d'audience, relaie à l'API (D-029)
-│       │   └── admin/          # back-office : connexion, produits, messages, comptes
+│       │   ├── csp-rapport/    # Route Handler : journalise les violations de la CSP (D-031)
+│       │   └── admin/          # back-office : connexion (+ connexion/code, D-034), produits, messages, comptes, compte (Mon compte)
 │       ├── components/         # carte produit, commande, pagination, ui/ (composants shadcn)
 │       └── lib/
 │           ├── api.ts          # appels à l'API publique (mis en cache)
@@ -250,8 +251,9 @@ Le détail (parcours de connexion, matrice des rôles, protections) est dans [SE
 | Erreurs sans fuite d'informations | `/api/sante` ne renvoie jamais le détail technique d'une panne | 0 ✓ |
 | Validation des entrées | Schémas Pydantic sur chaque route | 1 ✓ |
 | Protection contre les injections SQL | Requêtes SQLAlchemy paramétrées, jamais de SQL construit avec des f-strings | 1 ✓ |
-| Mots de passe hachés | Argon2id | 1 ✓ |
-| Authentification JWT avec expiration et renouvellement | Jeton d'accès court (15 min) + jeton de renouvellement (7 jours) en cookies `httpOnly` posés par Next.js (D-016) | 1 ✓ |
+| Mots de passe hachés | Argon2id ; mots de passe courants refusés (D-033) | 1 ✓, sécurité ✓ |
+| Double authentification | TOTP (application d'authentification) pour l'équipe, codes de secours, réinitialisation par l'administrateur (D-034) | sécurité ✓ |
+| Authentification JWT avec expiration et renouvellement | Jeton d'accès court (15 min) + jeton de renouvellement (7 jours) en cookies `httpOnly` posés par Next.js (D-016) ; chaque jeton porte sa session, révocable ; rotation du jeton de renouvellement avec détection de réutilisation, faite par `src/proxy.ts` seulement (D-032) | 1 ✓, sécurité ✓ |
 | Contrôle d'accès par rôle | Dépendance FastAPI `exiger_role("gestionnaire")` sur chaque route du back-office (l'administrateur passe toujours). Matrice rôle × action : [SECURITY_GUIDE.md](SECURITY_GUIDE.md) | 1 ✓ |
 | Journal d'audit | Table `journal_audit` (qui, quoi, quand, avant/après), en ajout seul | 1 ✓ |
 | Fichiers privés | Pièces justificatives hors du dossier public, type vérifié par les premiers octets, servies au seul rôle comptable avec `nosniff` et `no-store` | 5 ✓ |

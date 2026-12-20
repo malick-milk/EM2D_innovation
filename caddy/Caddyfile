@@ -28,6 +28,10 @@
 	handle_path /media/* {
 		root * /srv/media
 		header Cache-Control "public, max-age=604800"
+		# D-031 : une photo n'exécute jamais rien. Si un fichier déguisé passait le
+		# contrôle d'envoi (format lu dans les premiers octets), le navigateur
+		# refuserait quand même tout script et le traiterait comme une page isolée.
+		header Content-Security-Policy "default-src 'none'; img-src 'self'; sandbox"
 		file_server
 	}
 

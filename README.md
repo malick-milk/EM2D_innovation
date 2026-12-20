@@ -60,7 +60,7 @@ Tests : `docker compose exec backend pytest` (171 tests, sur une base PostgreSQL
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Services, organisation du code, modules, événements, conventions d'API |
 | [DATABASE.md](docs/DATABASE.md) | Modèle de données : 31 tables, règles protégées par la base, script de vérification |
-| [SECURITY_GUIDE.md](docs/SECURITY_GUIDE.md) | Connexion, rôles, protections en place (production comprise), liste de contrôle de mise en ligne |
+| [SECURITY_GUIDE.md](docs/SECURITY_GUIDE.md) | Connexion (sessions révocables, double authentification), rôles, protections en place (production comprise), liste de contrôle de mise en ligne |
 | [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Analyse des palettes, couleurs, typographie, composants shadcn/ui adaptés |
 | [DECISIONS.md](docs/DECISIONS.md) | Les choix importants et leurs raisons |
 | [EM2D_ACADEMY.md](docs/EM2D_ACADEMY.md) | Leçons pédagogiques, étape par étape |
@@ -104,6 +104,7 @@ La boutique passe en premier, pour avoir des ventes réelles le plus tôt possib
 | 6 bis ✓ | Parcours d'achat : en-tête mobile compact, 2 produits par ligne sur téléphone, tri et filtre « en stock », barre d'achat mobile, produits similaires, quantités « − n + », étapes de commande (D-028) | Boutique plus simple au téléphone |
 | 6 ter ✓ | Audience du site, sans cookie ni donnée personnelle : visites, sources, appareils, heures, entonnoir d'achat, produits vus et ajoutés, recherches sans résultat ; purge à 13 mois (D-029) | Savoir d'où viennent les clients et où ils s'arrêtent |
 | 6 quater ✓ | Recherche tolérante : « wifi » trouve « Wi-Fi », fautes de frappe pardonnées, références avec ou sans tiret, tri par pertinence (pg_trgm, D-030) | Moins de recherches sans résultat |
+| 6 quinquies ✓ | Sécurité avant la mise en ligne : politique de sécurité du contenu (D-031), sessions révocables avec rotation des jetons (D-032), échecs comptés par compte, mots de passe courants refusés, page Sécurité (D-033), double authentification TOTP pour l'équipe avec codes de secours (D-034) | Un mot de passe deviné, volé ou une session copiée ne suffit plus |
 
 ### V2 et suite
 

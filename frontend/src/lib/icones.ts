@@ -74,6 +74,15 @@ import {
   Wallet,
   Warehouse,
   X,
+  KeyRound,
+  Lock,
+  LogIn,
+  ShieldOff,
+  ListRestart,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldX,
+  UserPlus,
 } from "lucide-react";
 import type { AppareilVisite, SourceVisite, StatutBon, StatutCommande, StatutDevis } from "@/lib/types";
 
@@ -186,6 +195,24 @@ export const ICONES_RUBRIQUES = {
   "/admin/depenses": HandCoins,
   "/admin/revenus": Banknote,
   "/admin/utilisateurs": UserCog,
+  "/admin/securite": ShieldCheck,
+  "/admin/compte": UserRound,
+} as const satisfies Record<string, LucideIcon>;
+
+/** Journal de sécurité (D-033) : une icône par type d'événement, avec le mot. */
+export const ICONES_SECURITE = {
+  "connexion.echec": ShieldX,
+  "connexion.blocage": Lock,
+  "connexion.reussie": LogIn,
+  "session.reutilisation": ShieldAlert,
+  "session.deconnexion_partout": LogOut,
+  "utilisateur.cree": UserPlus,
+  "utilisateur.modifie": UserCog,
+  "double_auth.activee": ShieldCheck,
+  "double_auth.desactivee": ShieldOff,
+  "double_auth.reinitialisee": RotateCcw,
+  "double_auth.code_secours_utilise": KeyRound,
+  "double_auth.codes_regeneres": ListRestart,
 } as const satisfies Record<string, LucideIcon>;
 
 export type Rubrique = keyof typeof ICONES_RUBRIQUES;

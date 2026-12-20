@@ -40,6 +40,10 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-028 | Parcours d'achat : mobile d'abord, tri, barre d'achat, étapes | 2026-12-18 | Acceptée |
 | D-029 | Mesure d'audience maison, sans cookie ni donnée personnelle | 2026-12-18 | Acceptée |
 | D-030 | Recherche tolérante : écriture et fautes de frappe (pg_trgm), tri par pertinence | 2026-12-18 | Acceptée |
+| D-031 | Politique de sécurité du contenu (CSP) sans nonce, compatible avec le prérendu partiel | 2026-12-20 | Acceptée |
+| D-032 | Sessions révocables : table des sessions, rotation du jeton de renouvellement et détection de réutilisation | 2026-12-20 | Acceptée |
+| D-033 | Connexion renforcée : échecs par compte, mots de passe faibles refusés, journal de sécurité | 2026-12-20 | Acceptée |
+| D-034 | Double authentification (TOTP) pour l'équipe, codes de secours, réinitialisation par l'administrateur | 2026-12-20 | Acceptée |
 
 ---
 
@@ -591,3 +595,192 @@ Options :
 - − Une recherche sans résultat exact coûte deux requêtes de comptage au lieu d'une : négligeable à cette échelle.
 - + Quand le niveau 2 a servi, l'API le signale (`approchee: true` dans la réponse de `/api/produits`) et la boutique l'annonce : « 1 produit proche », puis « Aucun produit ne correspond exactement à « imprimente ». Voici les plus proches ». Sans cela, le client croirait à une erreur du site.
 - − Les mesures d'audience déjà enregistrées gardent le nombre de résultats **de leur époque** : une recherche « wifi » d'hier reste « sans résultat » dans l'historique, c'est voulu (c'est ce que le client a vu).
+
+---
+
+## D-031 — Politique de sécurité du contenu (CSP) sans nonce, compatible avec le prérendu partiel
+
+**Contexte.** L'audit de sécurité avant la mise en ligne (2026-12-20) a montré que les dépendances étaient saines (`npm audit`, `pip-audit` : 0 faille connue) et que HTTPS, HSTS et les cookies étaient bien réglés. Il manquait en revanche une **politique de sécurité du contenu** (CSP) : la liste, envoyée dans un en-tête HTTP, de ce que le navigateur a le droit de charger et d'exécuter. Sans elle, un script injecté dans une page s'exécuterait sans limite : il pourrait charger un programme depuis un autre site, envoyer les données de la page ailleurs, détourner les liens avec une balise `<base>`.
+
+La CSP la plus stricte repose sur un **nonce** : un jeton aléatoire, différent à chaque requête, que seuls les scripts légitimes portent. La documentation de Next.js 16 est claire : un nonce exige que **toutes** les pages soient rendues à chaque requête, et il est **incompatible avec le prérendu partiel**. Or le site l'utilise (`cacheComponents`) : l'enveloppe statique des pages est produite au build, avant toute requête, donc sans nonce. Ses scripts seraient bloqués et le site ne fonctionnerait plus. L'autre piste, l'intégrité des sous-ressources (SRI), est encore expérimentale et ne couvre pas les scripts en ligne que Next.js écrit dans chaque page.
+
+**Décision.** Une CSP **sans nonce**, envoyée par Next.js (`next.config.ts`, donc active aussi en développement, où les erreurs se voient tout de suite) :
+
+```
+default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';
+img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none';
+base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none';
+worker-src 'self'; manifest-src 'self'; report-uri /csp-rapport; report-to csp;
+upgrade-insecure-requests
+```
+
+1. **`script-src` garde `'unsafe-inline'`**, c'est le prix du prérendu partiel. Tout le reste est verrouillé :
+   - aucun script, image ou connexion vers un autre domaine ;
+   - pas de `<base>` détournée ;
+   - formulaires vers le site seulement ;
+   - le site ne peut pas être affiché dans un cadre ;
+   - pas de plugin.
+   Même si une injection passait, elle ne pourrait ni charger un programme d'ailleurs ni envoyer les données à un autre site.
+2. **La défense principale contre l'injection de script reste l'échappement de React.** Elle est verrouillée par la règle ESLint **`react/no-danger`** : `dangerouslySetInnerHTML` est interdit partout, et l'intégration continue échoue s'il apparaît.
+3. **Photos servies par Caddy** : leur propre CSP, `default-src 'none'; img-src 'self'; sandbox`. Si un fichier déguisé passait le contrôle d'envoi (format lu dans les premiers octets), il ne pourrait rien exécuter.
+4. **Rapports de violation** : le navigateur signale chaque blocage à `/csp-rapport`, un Route Handler qui écrit une ligne dans le journal (`CSP bloquée : …`). Il accepte les deux formats (ancien `report-uri`, nouveau `report-to`), limite la taille à 8 ko et ne stocke rien.
+5. En développement seulement : `'unsafe-eval'` (rechargement à chaud de React), l'origine de l'API dans `img-src` (les photos viennent de `http://localhost:8000`), pas de `upgrade-insecure-requests`.
+
+**Vérifié :**
+- en développement **et** avec la build de production : boutique, recherche, fiche avec photo, ajout au panier, panier, commande, connexion et 9 pages du back-office, avec **0 violation** ;
+- injection simulée : un script de `https://pirate.example` est **bloqué**, un `fetch` vers ce domaine est **bloqué**, une balise `<base>` vers ce domaine est **ignorée** ;
+- `/csp-rapport` lit les deux formats, ignore un corps invalide et refuse plus de 8 ko (413).
+
+**Conséquences.**
+- + Une injection de script, si elle arrivait, ne pourrait ni charger un programme d'ailleurs ni envoyer de données ailleurs.
+- + Le prérendu partiel et le cache sont conservés : aucune perte de vitesse.
+- + On saura en production si la CSP bloque quelque chose de légitime (journal du frontend).
+- − `'unsafe-inline'` laisse passer un script **en ligne** injecté. Cela suppose qu'une injection ait réussi malgré React, ce que `react/no-danger` rend très improbable. À revoir quand Next.js permettra les nonces avec le prérendu partiel, ou quand SRI ne sera plus expérimental.
+- − Ajouter un service extérieur (paiement en ligne, carte, statistiques tierces) demandera d'ajouter son domaine à la politique : c'est voulu, chaque ouverture doit être une décision.
+
+---
+
+## D-032 — Sessions révocables : table des sessions, rotation du jeton de renouvellement et détection de réutilisation
+
+**Contexte.** Depuis l'étape 1 (D-016), un jeton JWT restait valable jusqu'à son expiration, quoi qu'il arrive. « Se déconnecter » effaçait les cookies du navigateur, mais un jeton **copié** ailleurs (vol de cookie, poste partagé, sauvegarde d'un navigateur) continuait de fonctionner : 15 minutes pour le jeton d'accès, **7 jours** pour le jeton de renouvellement, qui en fabriquait d'autres. Le guide de sécurité le listait parmi les limites connues. Il fallait aussi pouvoir dire « mon téléphone a été volé : fermez tout ».
+
+**Options étudiées.**
+1. *Liste noire dans Redis* (les jetons révoqués jusqu'à leur expiration). Simple, mais ne permet pas de lister les sessions d'un compte ni de « tout fermer » ; et Redis n'est pas sauvegardé.
+2. *Table des sessions dans PostgreSQL* : chaque connexion est une ligne, les jetons portent son identifiant. **Retenue** : une requête par clé primaire est rapide, la session est sauvegardée avec le reste, et on peut tout révoquer d'un coup.
+
+**Décision.**
+1. **Table `sessions_connexion`** (migration `0008`). Chaque jeton porte `sid`, l'identifiant de sa session. `utilisateur_courant` vérifie à chaque requête que la session existe, n'est pas révoquée, n'a pas expiré et appartient bien au compte du jeton. Un jeton sans `sid` (émis avant D-032) est refusé : tout le monde se reconnecte une fois.
+2. **Rotation.** Le jeton de renouvellement porte aussi `jti`, son identifiant unique. La session ne retient que le `jti` **courant**. Chaque renouvellement en crée un nouveau, et l'ancien devient inutilisable : un jeton de renouvellement ne sert qu'**une** fois.
+3. **Détection de réutilisation.** Si un ancien jeton revient, deux personnes détiennent la même session : le propriétaire et un voleur. On ne sait pas qui est qui, donc on révoque **toute la session** (motif `reutilisation`) et on écrit `session.reutilisation` au journal d'audit. Seul le vrai propriétaire connaît le mot de passe pour revenir.
+4. **Délai de grâce de 60 secondes.** Deux pages ouvertes en même temps peuvent renouveler avec le même jeton, à quelques millisecondes d'écart. Ce n'est pas un vol.
+   - La ligne est verrouillée (`SELECT … FOR UPDATE`) : les deux renouvellements passent l'un après l'autre.
+   - Le second présente le jeton **précédent** : pendant 60 s, il reçoit les jetons **courants** au lieu de déclencher l'alarme.
+   - Ce sont exactement les mêmes jetons, parce que le jeton de renouvellement est reconstruit depuis la session (`jti`, dates). La signature HS256 est **déterministe** : même contenu, même jeton.
+5. **Durée.** Fenêtre glissante de 7 jours après le dernier renouvellement, avec un plafond de 30 jours après la connexion (`jwt_duree_session_max_jours`). Au-delà, on se reconnecte, même en visitant le site tous les jours.
+6. **Fermer une session.**
+   - `POST /api/auth/deconnexion` : le jeton de renouvellement suffit, inutile d'avoir encore un jeton d'accès valable. La réponse est toujours 204.
+   - `POST /api/auth/deconnexion-partout` : bouton « Déconnecter tous mes appareils » dans *Mon compte*, « Déconnecter partout » dans le back-office. L'action est journalisée.
+   - Désactiver un compte révoque aussi ses sessions (motif `desactivation`) : une réactivation ne les ressuscite pas.
+7. **Côté Next.js, un seul endroit renouvelle : `src/proxy.ts`.**
+   - Le proxy passe maintenant avant **toutes** les pages, Server Actions et Route Handlers, sauf fichiers, préchargements et routes de mesure.
+   - `jetonAcces()` ne renouvelle plus. Avec la rotation, renouveler pendant l'affichage d'une page serait un piège : Next.js y interdit d'écrire un cookie, le navigateur garderait l'ancien jeton et le présenterait plus tard. L'API conclurait alors à un vol et fermerait la session.
+8. **Purge** : `purger.sh` supprime les sessions terminées depuis plus de 30 jours. On les garde ce temps pour une enquête ; elles contiennent une adresse IP.
+
+**Vérifié :**
+- 13 nouveaux tests (209 au total) : déconnexion immédiate, autres appareils intacts, « partout », réutilisation après le délai (session révoquée, alerte au journal), renouvellements simultanés identiques, plafond de 30 jours, désactivation, jeton sans `sid`, `sid` d'un autre compte, inscription ;
+- 5 renouvellements **réellement parallèles** (curl) avec le même jeton : 5 réponses identiques ;
+- dans le navigateur (Playwright) :
+  - jeton d'accès expiré sur la boutique puis sur le back-office : le proxy fait la rotation ;
+  - après la déconnexion, le jeton d'accès copié avant répond 401 ;
+  - « Déconnecter tous mes appareils » sur un ordinateur renvoie le téléphone vers la connexion ;
+- aller-retour de la migration 0008 → 0007 → 0008.
+
+**Conséquences.**
+- + Se déconnecter coupe l'accès **tout de suite**, y compris pour un jeton copié.
+- + Un jeton de renouvellement volé est détecté dès que le voleur **ou** le propriétaire s'en sert après l'autre.
+- + Un téléphone perdu se règle en un clic.
+- − Une requête SQL de plus par appel authentifié : une lecture par clé primaire, de l'ordre de la milliseconde.
+- − Si la réponse d'un renouvellement se perd (coupure réseau) et que le navigateur réessaie plus de 60 s après, la session est fermée : il faut se reconnecter. C'est rare, et c'est le prix de la détection.
+- − Tous les comptes doivent se reconnecter une fois au déploiement (jetons sans `sid`).
+
+---
+
+## D-033 — Connexion renforcée : échecs par compte, mots de passe faibles refusés, journal de sécurité
+
+**Contexte.** L'audit (intermède 7) a relevé trois faiblesses :
+- le limiteur de connexion ne compte que **par adresse IP** (10 essais par quart d'heure). Un réseau de machines piratées, avec une adresse chacune, peut essayer des milliers de mots de passe sur le compte de l'administrateur sans jamais atteindre la limite ;
+- la seule règle sur le mot de passe est sa longueur : « 123456789012 », « azertyuiop12 » ou « Mamadou2026!! » étaient acceptés ;
+- les connexions refusées ne laissaient **aucune trace** visible : personne ne pouvait savoir qu'un compte était attaqué.
+
+**Décision.**
+1. **5 échecs par compte en 15 minutes**, toutes adresses IP confondues (`CompteurEchecs`, dans `core/limiteur.py`), en plus des 10 essais par IP.
+   - On compte par e-mail **visé**, qu'il existe ou non : la réponse (429) est la même dans les deux cas, elle ne révèle pas qui a un compte.
+   - Un compte bloqué est refusé **avant** la vérification du mot de passe : même le bon mot de passe reçoit 429, l'attaquant ne peut pas le reconnaître.
+   - Seuls les échecs comptent, et une connexion réussie remet le compteur à zéro.
+   - La clé Redis contient une empreinte SHA-256 de l'e-mail, pas l'e-mail.
+2. **Mots de passe faibles refusés** (`auth/mots_de_passe.py`), à la création d'un compte de l'équipe comme à l'inscription d'un client :
+   - présents dans les listes publiques de fuites (SecLists, licence MIT : entrées de 12 caractères et plus du « top 100 000 », mots de 4 lettres et plus du « top 10 000 »), complétées de prénoms, villes et expressions courants au Sénégal et en France : 9 566 entrées, 80 ko ;
+   - un mot courant suivi seulement de chiffres ou de symboles (« Soleil2026!! ») ;
+   - contenant le nom, la partie locale de l'e-mail (4 caractères et plus) ou le nom du site ;
+   - suites de clavier ou d'alphabet, répétitions (3 caractères différents ou moins).
+   On n'impose **pas** de majuscule, chiffre et symbole : ces règles poussent vers « Motdepasse1! ». On conseille une phrase de passe (recommandations de l'ANSSI et du NIST SP 800-63B). La vérification est un validateur de **modèle** Pydantic, qui voit à la fois le mot de passe, le nom et l'e-mail ; le formulaire d'inscription affiche le message sous le champ.
+3. **Journal de sécurité** dans le journal d'audit (ajout seul), visible dans une page **Sécurité** du back-office (administrateur seulement) :
+   - `connexion.echec` avec son motif (`compte_inconnu`, `mot_de_passe`, `compte_desactive`) et l'adresse IP. Pour un compte inconnu, l'e-mail tapé n'est **pas** gardé : souvent la faute de frappe d'un vrai client ;
+   - `connexion.blocage`, une seule fois par fenêtre (pas une ligne par essai bloqué) ;
+   - `connexion.reussie` pour l'**équipe** seulement : les connexions des clients n'apprendraient rien et rempliraient le journal de leurs adresses IP ;
+   - les alertes de session de D-032, les créations et modifications de comptes.
+   La page montre quatre compteurs (refus et blocages sur 24 h, jetons réutilisés sur 7 jours, sessions ouvertes), un filtre (tout, connexions refusées, alertes), le tableau paginé et « Que faire en cas d'alerte ? ».
+
+**Vérifié :**
+- 28 nouveaux tests (237 au total) :
+  - blocage au 6ᵉ essai même avec le bon mot de passe ;
+  - même comportement pour un compte inconnu, sans e-mail gardé ;
+  - remise à zéro après une réussite ;
+  - motifs ; réussites notées pour l'équipe seulement ;
+  - 9 mots de passe faibles refusés, 3 phrases de passe acceptées ;
+  - page réservée à l'administrateur, filtre inconnu refusé (422) ;
+  - compteur sans Redis : il ne bloque jamais ;
+- avec `curl` sur l'API réelle : 5 × 401 puis 429 ;
+- dans le navigateur (Playwright) : message sous le champ à l'inscription avec « Soleil2026!! » ; page Sécurité avec les bons compteurs (7 refus, 1 blocage), filtre « Alertes », pas de débordement sur téléphone.
+
+**Conséquences.**
+- + Une attaque répartie sur des milliers d'adresses est freinée à 5 essais par quart d'heure et par compte, soit 480 par jour au lieu de millions.
+- + Les mots de passe que les attaquants essaient en premier sont refusés dès la création.
+- + L'administrateur **voit** les attaques et sait quoi faire.
+- − Un attaquant peut **bloquer volontairement** un compte en tapant 5 faux mots de passe toutes les 15 minutes (déni de service ciblé). Le blocage reste court et visible dans le journal. La double authentification (D-034) permettra plus tard de relâcher cette limite pour les comptes protégés.
+- − Le journal grandit avec les attaques (une ligne par échec). Le limiteur par IP en borne le rythme ; à surveiller.
+- − Les comptes existants ne sont pas vérifiés rétroactivement : la règle s'applique aux nouveaux mots de passe.
+
+## D-034 — Double authentification (TOTP) pour l'équipe
+
+**Contexte.** Après D-031 à D-033, un mot de passe volé (faux e-mail, réutilisation sur un site piraté, logiciel espion) reste suffisant pour entrer dans le back-office et voir les clients, les factures et les finances. Les limites de D-033 freinent la devinette, pas le vol. Il faut un **second facteur** : quelque chose que l'on *possède* en plus de ce que l'on *sait*.
+
+**Options étudiées.**
+- **Code par SMS** : rejeté. Il faut un fournisseur payant, les SMS arrivent mal ou en retard, et l'échange de carte SIM (fraude courante) les détourne.
+- **Code par e-mail** : rejeté. Le site n'envoie pas encore d'e-mails, et la boîte mail est souvent protégée par… le même mot de passe.
+- **Clés matérielles / passkeys (WebAuthn)** : la meilleure protection (résistante à l'hameçonnage), mais il faut acheter des clés ou des appareils récents, et le code est bien plus complexe. À reconsidérer plus tard.
+- **TOTP (RFC 6238)** : retenu. Gratuit, fonctionne hors ligne avec Google Authenticator, Microsoft Authenticator, 2FAS ou Aegis, standard depuis 2011.
+
+**Décision.**
+1. **Pour qui.** Les comptes de l'équipe (administrateur, gestionnaire, comptable), qui peuvent l'activer depuis la nouvelle page **Mon compte**. Facultative, mais rappelée en rouge (« Protéger mon compte ») dans l'en-tête tant qu'elle est désactivée. Les clients n'y ont pas accès (403) : leur compte contient peu de données sensibles.
+2. **TOTP écrit à la main** (`auth/totp.py`, une cinquantaine de lignes avec `hmac`, `struct`, `base64`, `secrets`), plutôt qu'avec `pyotp` : l'algorithme est court, et le comprendre est le but pédagogique. Il est vérifié par les vecteurs de test officiels de la RFC 6238.
+   - Secret de 160 bits, pas de 30 secondes, 6 chiffres, SHA-1 (le seul réglage que toutes les applications comprennent).
+   - Tolérance de **±1 pas** (±30 s) pour l'horloge du téléphone.
+   - **Anti-rejeu** : le dernier pas accepté est enregistré (`totp_dernier_pas`) ; un code déjà utilisé, ou plus ancien, est refusé, même pendant ses 30 secondes de validité.
+3. **Secret chiffré en base** (Fernet : AES-128 + HMAC), avec une clé **dérivée** de `JWT_CLE` par HKDF (`info = "em2d:totp:v1"`). Une copie volée de la base ne suffit pas pour générer les codes. Pas de nouvelle variable d'environnement à gérer, et la dérivation empêche d'utiliser la même clé pour deux usages différents.
+4. **Activation en 3 étapes** : installer l'application, scanner le QR code (généré par `segno`, en SVG, affiché comme image `data:` : la CSP de D-031 l'autorise déjà et aucun HTML n'est injecté), confirmer avec un premier code. Tant que le code n'est pas confirmé, rien ne change pour la connexion.
+5. **10 codes de secours** (`XXXXX-XXXXX`, alphabet sans 0/O ni 1/I/L), montrés **une seule fois** et stockés en empreinte SHA-256 (table `codes_secours`). Chacun sert une fois. On peut en régénérer (avec un code de l'application), ce qui annule les anciens.
+6. **Connexion en deux étapes.**
+   - Mot de passe correct → l'API ne donne pas de session mais un **jeton d'étape** (JWT signé, 5 minutes, type `etape_double_auth`), qu'aucune autre route n'accepte.
+   - Le frontend le garde dans un cookie `httpOnly` et affiche la page **Code de vérification**, qui accepte le code à 6 chiffres ou un code de secours dans le même champ.
+   - **5 codes faux par compte en 15 minutes**, comme les mots de passe (`CompteurEchecs`, clé `double-auth:<id>`), motif `code_double_auth` dans le journal. La connexion réussie n'est journalisée qu'après le code.
+7. **Activer ferme les autres sessions** (motif `double_auth`) : si quelqu'un était déjà entré avec le mot de passe volé, il est mis dehors.
+8. **Désactiver** demande le mot de passe **et** un code : une session laissée ouverte sur un poste ne suffit pas.
+9. **Téléphone et codes perdus** : l'administrateur **réinitialise** depuis la page Utilisateurs (pas pour lui-même : 400). Les sessions de la personne sont fermées, l'action est journalisée comme **alerte** ; elle se reconnecte avec son seul mot de passe et réactive. Pour l'administrateur lui-même (s'il est seul), une commande lancée **sur le serveur** fait la même chose : `python -m app.modules.auth.reinitialiser_double_auth <e-mail>`. L'accès au serveur sert alors de preuve d'identité.
+10. **Verrou de ligne** (`SELECT … FOR UPDATE OF utilisateurs`) pendant chaque vérification : deux requêtes simultanées avec le même code ne peuvent pas passer toutes les deux. `OF utilisateurs` est nécessaire car le rôle est chargé par une jointure externe, que PostgreSQL refuse de verrouiller.
+
+**Vérifié :**
+- 26 nouveaux tests (263 au total) :
+  - les 5 vecteurs de la RFC 6238, la tolérance d'horloge, le rejeu, les codes mal formés, le chiffrement et le QR code ;
+  - l'activation, la fermeture des autres sessions, le refus pour les clients ;
+  - la connexion en deux étapes, le rejeu refusé, le code de secours à usage unique ;
+  - 5 codes faux → 429, jeton d'étape invalide → 401 ;
+  - la désactivation, la régénération des codes, la réinitialisation par l'administrateur, son refus sur soi-même, et la commande du serveur ;
+- migration 0009 aller-retour (0009 → 0008 → 0009) ;
+- `pip-audit` : la première version choisie, `cryptography` 46.0.7, avait **7 failles connues** (certificats X.509, PKCS#7, OpenSSL embarqué : aucune dans Fernet ni HKDF). Passage à 51.0.1, puis 0 faille. C'est pour cela qu'on relance l'audit à chaque nouvelle dépendance ;
+- build de production : `/admin/compte` en prérendu partiel, `/admin/connexion/code` statique ; parcours complet rejoué sur la build ;
+- dans le navigateur (Playwright), avec un téléphone simulé qui calcule les codes en JavaScript : activation, mauvais code, codes de secours, reconnexion avec code, connexion par code de secours, réinitialisation par l'administrateur (session fermée), connexion à nouveau en une étape, journal ; pas de débordement sur téléphone.
+
+**Conséquences.**
+- + Un mot de passe volé ne suffit plus pour les comptes protégés.
+- + Aucun service payant, aucune donnée personnelle (numéro de téléphone) à conserver.
+- + Toutes les actions (activation, code de secours utilisé, réinitialisation) apparaissent dans la page Sécurité.
+- − **Changer `JWT_CLE` rend les secrets illisibles** : tous les comptes protégés devront être réinitialisés, par l'administrateur ou par la commande du serveur. Le guide de sécurité le signale.
+- − Le TOTP ne protège pas de l'**hameçonnage en temps réel** (un faux site qui relaie aussitôt le mot de passe et le code). Seules les passkeys le font.
+- − Facultative : un membre de l'équipe peut ne jamais l'activer. Le rappel dans l'en-tête et la colonne de la page Utilisateurs rendent ce choix visible ; la rendre obligatoire est une ligne à ajouter plus tard.
+- − Deux dépendances de plus (`segno`, `cryptography`) : l'image du backend doit être reconstruite au déploiement.
+
+![Activation : QR code et clé](assets/double-auth/activation.png)
+![Les 10 codes de secours, montrés une seule fois](assets/double-auth/codes.png)
+![Page Code de vérification](assets/double-auth/page-code.png)
+![Colonne Double authentification, page Utilisateurs](assets/double-auth/utilisateurs.png)

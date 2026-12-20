@@ -5,6 +5,8 @@ import { formatDate } from "@/lib/format";
 import { apiAdmin, utilisateurConnecte } from "@/lib/session";
 import type { Utilisateur } from "@/lib/types";
 import { basculerUtilisateur } from "../../actions";
+import { reinitialiserDoubleAuth } from "../../actions-compte";
+import { ICONES_SECURITE } from "@/lib/icones";
 import { FormulaireUtilisateur } from "./formulaire-utilisateur";
 import { EnTetePage } from "@/components/en-tete-page";
 
@@ -38,6 +40,7 @@ async function Contenu() {
               <th scope="col" className="px-4 py-3">Nom</th>
               <th scope="col" className="px-4 py-3">Rôle</th>
               <th scope="col" className="px-4 py-3">Dernière connexion</th>
+              <th scope="col" className="px-4 py-3">Double authentification</th>
               <th scope="col" className="px-4 py-3">Compte</th>
             </tr>
           </thead>
@@ -50,6 +53,9 @@ async function Contenu() {
                 </td>
                 <td className="px-4 py-3">{u.role}</td>
                 <td className="px-4 py-3">{u.derniere_connexion ? formatDate(u.derniere_connexion) : "Jamais"}</td>
+                <td className="px-4 py-3">
+                  <DoubleAuth u={u} moi={moi.id} />
+                </td>
                 <td className="px-4 py-3">
                   {u.id === moi.id ? (
                     <span className="text-ink-muted">Vous</span>
@@ -75,6 +81,41 @@ async function Contenu() {
           <FormulaireUtilisateur />
         </div>
       </section>
+    </div>
+  );
+}
+
+/** Le mot d'abord, l'icône en renfort ; réinitialiser : jamais pour soi-même (D-034). */
+function DoubleAuth({ u, moi }: { u: Utilisateur; moi: number }) {
+  if (u.role === "client") return <span className="text-ink-muted">—</span>;
+  if (!u.double_authentification) {
+    const Icone = ICONES_SECURITE["connexion.echec"];
+    return (
+      <span className="inline-flex items-center gap-1 font-semibold text-danger">
+        <Icone aria-hidden className="size-4" />
+        Non activée
+      </span>
+    );
+  }
+  const Icone = ICONES_SECURITE["double_auth.activee"];
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="inline-flex items-center gap-1 font-semibold text-success">
+        <Icone aria-hidden className="size-4" />
+        Activée
+      </span>
+      {u.id !== moi && (
+        <form action={reinitialiserDoubleAuth}>
+          <input type="hidden" name="id" value={u.id} />
+          <button
+            type="submit"
+            className={classesBouton("secondaire", true)}
+            title="Téléphone et codes de secours perdus : efface la double authentification et ferme ses sessions"
+          >
+            Réinitialiser
+          </button>
+        </form>
+      )}
     </div>
   );
 }

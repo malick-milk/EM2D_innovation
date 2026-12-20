@@ -4,20 +4,23 @@ Deux jetons JWT (ARCHITECTURE.md §6) :
 - le jeton d'ACCÈS (15 min) accompagne chaque requête : Authorization: Bearer <jeton> ;
 - le jeton de RENOUVELLEMENT (7 jours) sert seulement à obtenir un nouveau jeton d'accès.
 Un jeton volé ne sert donc que peu de temps, et l'utilisateur ne se reconnecte pas
-toutes les 15 minutes.
+toutes les 15 minutes. Les deux portent l'identifiant de leur session (sessions.py,
+D-032) : se déconnecter les rend inutilisables aussitôt.
 """
 
+import uuid
 from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.audit import journaliser
 from app.core.config import Settings
-from app.modules.auth.models import Role, Utilisateur
+from app.modules.auth.models import Role, SessionConnexion, Utilisateur
 from app.modules.auth.schemas import UtilisateurCreation, UtilisateurLecture
 
 _hacheur = PasswordHasher()  # paramètres Argon2id recommandés par défaut
@@ -30,6 +33,16 @@ ALGORITHME = "HS256"
 
 class ErreurAuthentification(Exception):
     """Identifiants ou jeton invalides. Le message reste volontairement vague."""
+
+
+class EchecConnexion(ErreurAuthentification):
+    """Connexion refusée. Le motif sert au journal de sécurité (D-033), jamais à la
+    réponse : le visiteur reçoit le même message dans tous les cas."""
+
+    def __init__(self, motif: str, utilisateur_id: int | None = None):
+        super().__init__(motif)
+        self.motif = motif  # compte_inconnu, mot_de_passe, compte_desactive
+        self.utilisateur_id = utilisateur_id
 
 
 class ConflitEmail(Exception):
@@ -53,33 +66,110 @@ def verifier_mot_de_passe(hachage: str, mot_de_passe: str) -> bool:
 # --- Jetons JWT --------------------------------------------------------------
 
 
-def creer_jeton(utilisateur: Utilisateur, type_jeton: str, settings: Settings) -> str:
+class ContenuJeton(NamedTuple):
+    """Ce qu'un jeton valide nous apprend. jti n'existe que pour le renouvellement."""
+
+    utilisateur_id: int
+    session_id: uuid.UUID
+    jti: uuid.UUID | None
+
+
+def creer_jeton_acces(utilisateur: Utilisateur, session_id: uuid.UUID, settings: Settings) -> str:
     maintenant = datetime.now(UTC)
-    if type_jeton == "acces":
-        duree = timedelta(minutes=settings.jwt_duree_acces_minutes)
-    else:
-        duree = timedelta(days=settings.jwt_duree_renouvellement_jours)
     contenu = {
         "sub": str(utilisateur.id),  # « subject » : à qui appartient le jeton
         "role": utilisateur.role.code,
-        "type": type_jeton,
+        "type": "acces",
+        "sid": str(session_id),  # sa session : révoquée, le jeton ne vaut plus rien (D-032)
         "iat": maintenant,  # émis le
-        "exp": maintenant + duree,  # expire le : vérifié automatiquement par PyJWT
+        "exp": maintenant + timedelta(minutes=settings.jwt_duree_acces_minutes),
     }
     return jwt.encode(contenu, settings.jwt_cle, algorithm=ALGORITHME)
 
 
-def decoder_jeton(jeton: str, type_attendu: str, settings: Settings) -> int:
-    """Renvoie l'identifiant de l'utilisateur, ou lève ErreurAuthentification."""
+def creer_jeton_renouvellement(
+    utilisateur: Utilisateur, session: SessionConnexion, settings: Settings
+) -> str:
+    """Le jeton de renouvellement COURANT de la session.
+
+    Tout vient de la session (jti, dates) : appeler deux fois cette fonction donne
+    exactement le même jeton (HS256 est déterministe). C'est ce qui permet de
+    renvoyer le même jeton à deux renouvellements simultanés (voir sessions.py).
+    """
+    contenu = {
+        "sub": str(utilisateur.id),
+        "role": utilisateur.role.code,
+        "type": "renouvellement",
+        "sid": str(session.id),
+        "jti": str(session.jeton_courant),  # « JWT ID » : identifie CE jeton-là
+        "iat": session.renouvelee_le,
+        "exp": session.expire_le,
+    }
+    return jwt.encode(contenu, settings.jwt_cle, algorithm=ALGORITHME)
+
+
+def decoder_jeton(jeton: str, type_attendu: str, settings: Settings) -> ContenuJeton:
+    """Lit un jeton signé par nous, ou lève ErreurAuthentification."""
     try:
         # algorithms=[...] est obligatoire : sinon un attaquant pourrait choisir « none »
         contenu = jwt.decode(jeton, settings.jwt_cle, algorithms=[ALGORITHME])
-    except jwt.PyJWTError as erreur:  # signature fausse, jeton expiré, mal formé...
+        if contenu.get("type") != type_attendu:
+            # Empêche d'utiliser un jeton de renouvellement comme jeton d'accès
+            raise ErreurAuthentification
+        jti = contenu.get("jti")
+        # Un jeton sans « sid » date d'avant D-032 : refusé (KeyError ci-dessous)
+        return ContenuJeton(
+            int(contenu["sub"]), uuid.UUID(contenu["sid"]), uuid.UUID(jti) if jti else None
+        )
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError) as erreur:
+        # signature fausse, jeton expiré, mal formé, ancien format...
         raise ErreurAuthentification from erreur
-    if contenu.get("type") != type_attendu:
-        # Empêche d'utiliser un jeton de renouvellement comme jeton d'accès
-        raise ErreurAuthentification
-    return int(contenu["sub"])
+
+
+DUREE_ETAPE = timedelta(minutes=5)
+
+
+def creer_jeton_etape(utilisateur: Utilisateur, settings: Settings) -> str:
+    """Preuve que le mot de passe était bon, en attendant le code (D-034).
+
+    Ce n'est PAS un jeton de session : son type « etape_double_auth » est refusé
+    partout ailleurs, il n'a pas de « sid », et il expire en 5 minutes.
+    """
+    maintenant = datetime.now(UTC)
+    contenu = {
+        "sub": str(utilisateur.id),
+        "type": "etape_double_auth",
+        "iat": maintenant,
+        "exp": maintenant + DUREE_ETAPE,
+    }
+    return jwt.encode(contenu, settings.jwt_cle, algorithm=ALGORITHME)
+
+
+def decoder_jeton_etape(jeton: str, settings: Settings) -> int:
+    try:
+        contenu = jwt.decode(jeton, settings.jwt_cle, algorithms=[ALGORITHME])
+        if contenu.get("type") != "etape_double_auth":
+            raise ErreurAuthentification
+        return int(contenu["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError) as erreur:
+        raise ErreurAuthentification from erreur
+
+
+def revoquer_sessions(
+    db: Session, utilisateur_id: int, motif: str, sauf: uuid.UUID | None = None
+) -> int:
+    """Révoque toutes les sessions actives d'un compte (sauf une). Renvoie leur nombre."""
+    requete = (
+        update(SessionConnexion)
+        .where(
+            SessionConnexion.utilisateur_id == utilisateur_id,
+            SessionConnexion.revoquee_le.is_(None),
+        )
+        .values(revoquee_le=func.now(), motif=motif)
+    )
+    if sauf is not None:
+        requete = requete.where(SessionConnexion.id != sauf)
+    return db.execute(requete).rowcount
 
 
 # --- Utilisateurs ------------------------------------------------------------
@@ -96,11 +186,11 @@ def authentifier(db: Session, email: str, mot_de_passe: str) -> Utilisateur:
         # On calcule quand même un hachage : la réponse prend le même temps, et un
         # attaquant ne peut pas deviner quels e-mails existent en mesurant le délai.
         verifier_mot_de_passe(_HACHAGE_FACTICE, mot_de_passe)
-        raise ErreurAuthentification
+        raise EchecConnexion("compte_inconnu")
     if not verifier_mot_de_passe(utilisateur.mot_de_passe_hash, mot_de_passe):
-        raise ErreurAuthentification
+        raise EchecConnexion("mot_de_passe", utilisateur.id)
     if not utilisateur.actif:
-        raise ErreurAuthentification
+        raise EchecConnexion("compte_desactive", utilisateur.id)
     utilisateur.derniere_connexion = datetime.now(UTC)
     db.commit()
     return utilisateur
@@ -123,6 +213,7 @@ def lire(utilisateur: Utilisateur) -> UtilisateurLecture:
         role=utilisateur.role.code,
         actif=utilisateur.actif,
         derniere_connexion=utilisateur.derniere_connexion,
+        double_authentification=utilisateur.totp_active_le is not None,
     )
 
 
@@ -181,6 +272,10 @@ def modifier_utilisateur(
         utilisateur.role = role_par_code(db, role)
     if actif is not None:
         utilisateur.actif = actif
+        if not actif:
+            # Le compte perdait déjà l'accès (utilisateur_actif) ; on ferme aussi ses
+            # sessions, pour qu'une réactivation ne les ressuscite pas.
+            revoquer_sessions(db, utilisateur.id, "desactivation")
     apres = {"role": utilisateur.role.code, "actif": utilisateur.actif}
     if avant != apres:
         journaliser(

@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     jwt_cle: str = CLE_JWT_DEVELOPPEMENT
     jwt_duree_acces_minutes: int = 15
     jwt_duree_renouvellement_jours: int = 7
+    # Une session se prolonge à chaque renouvellement, mais jamais au-delà (D-032)
+    jwt_duree_session_max_jours: int = 30
 
     # Intermédiaires de confiance (serveur Next.js, reverse proxy) : seuls eux peuvent
     # indiquer la vraie adresse IP du visiteur dans l'en-tête X-Forwarded-For.

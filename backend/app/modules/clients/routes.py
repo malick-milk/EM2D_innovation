@@ -2,13 +2,14 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.core.limiteur import Limiteur
+from app.core.limiteur import Limiteur, adresse_client
 from app.modules.auth import service as auth_service
+from app.modules.auth import sessions
 from app.modules.auth.dependances import exiger_role
 from app.modules.auth.models import Utilisateur
 from app.modules.auth.schemas import Jetons
@@ -36,7 +37,10 @@ Lecteur = Annotated[Utilisateur, Depends(exiger_role("gestionnaire", "comptable"
     summary="Créer un compte client (connecté aussitôt)",
 )
 def inscription(
-    donnees: Inscription, db: Db, settings: Annotated[Settings, Depends(get_settings)]
+    donnees: Inscription,
+    request: Request,
+    db: Db,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> Jetons:
     try:
         utilisateur = service.inscrire(db, donnees)
@@ -49,11 +53,7 @@ def inscription(
             status.HTTP_409_CONFLICT,
             "Ce numéro est déjà enregistré. Laissez-le vide ou contactez-nous.",
         ) from None
-    return Jetons(
-        jeton_acces=auth_service.creer_jeton(utilisateur, "acces", settings),
-        jeton_renouvellement=auth_service.creer_jeton(utilisateur, "renouvellement", settings),
-        expire_dans=settings.jwt_duree_acces_minutes * 60,
-    )
+    return sessions.ouvrir(db, utilisateur, settings, adresse_client(request))
 
 
 @router.get("/admin/clients", response_model=Page[ClientLecture], tags=["Back-office"])

@@ -41,7 +41,7 @@ export function FormulaireInscription({ suite }: { suite?: string }) {
         required
         minLength={12}
         erreur={erreurs.mot_de_passe}
-        aide="12 caractères minimum. Astuce : une courte phrase, facile à retenir."
+        aide="12 caractères minimum, sans votre nom. Une courte phrase, facile à retenir, vaut mieux que « Motdepasse1! »."
       />
       <label className="flex items-start gap-3">
         <input type="checkbox" name="consentement_marketing" className="mt-0.5 size-5 shrink-0 accent-orange-700" />

@@ -10,7 +10,8 @@
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { API_URL_SERVEUR, messageErreur, TAG_CATALOGUE } from "@/lib/api";
-import { apiAdmin, effacerJetons, enregistrerJetons, enTeteAdresseVisiteur } from "@/lib/session";
+import { cookies } from "next/headers";
+import { apiAdmin, COOKIE_ETAPE, enregistrerJetons, enTeteAdresseVisiteur, fermerSession, suiteConnexion } from "@/lib/session";
 import type { EtatFormulaire, ProduitAdmin } from "@/lib/types";
 
 const texte = (f: FormData, cle: string) => String(f.get(cle) ?? "").trim();
@@ -32,12 +33,49 @@ export async function seConnecter(_p: EtatFormulaire, f: FormData): Promise<Etat
   if (reponse.status === 429) return { erreur: "Trop de tentatives. Réessayez dans 15 minutes." };
   if (reponse.status === 422) return { erreur: "Saisissez une adresse e-mail valide." };
   if (!reponse.ok) return { erreur: "E-mail ou mot de passe incorrect." };
+  // Avec la double authentification, on passe d'abord par la page du code (D-034)
+  redirect(await suiteConnexion(await reponse.json(), "/admin")); // exception spéciale : hors d'un try/catch
+}
+
+/** 2e étape de la connexion : le code de l'application, ou un code de secours (D-034). */
+export async function verifierCode(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
+  const magasin = await cookies();
+  const etape = magasin.get(COOKIE_ETAPE)?.value;
+  if (!etape) redirect("/admin/connexion");
+  let reponse: Response;
+  try {
+    reponse = await fetch(`${API_URL_SERVEUR}/api/auth/connexion/code`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(await enTeteAdresseVisiteur()) },
+      body: JSON.stringify({ jeton_etape: etape, code: texte(f, "code") }),
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch {
+    return { erreur: "Le service est indisponible. Réessayez dans quelques minutes." };
+  }
+  if (reponse.status === 429) return { erreur: "Trop d'essais. Réessayez dans 15 minutes." };
+  if (reponse.status === 422) return { erreur: "Saisissez les 6 chiffres affichés par l'application, ou un code de secours." };
+  if (!reponse.ok) {
+    const message = await messageErreur(reponse);
+    if (message.startsWith("Étape expirée")) {
+      magasin.delete(COOKIE_ETAPE);
+      redirect("/admin/connexion");
+    }
+    return { erreur: "Code incorrect. Vérifiez que l'heure de votre téléphone est juste." };
+  }
+  magasin.delete(COOKIE_ETAPE);
   await enregistrerJetons(await reponse.json());
-  redirect("/admin"); // lance une exception spéciale : à appeler hors d'un try/catch
+  redirect("/admin");
 }
 
 export async function seDeconnecter() {
-  await effacerJetons();
+  await fermerSession();
+  redirect("/admin/connexion");
+}
+
+/** Ferme les sessions de TOUS les appareils du compte (D-032). */
+export async function seDeconnecterPartout() {
+  await fermerSession(true);
   redirect("/admin/connexion");
 }
 
