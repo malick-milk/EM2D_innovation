@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from sqlalchemy import and_, false, func, literal_column, or_, select, text
 from sqlalchemy.orm import Session
@@ -266,6 +266,16 @@ ORDRES: dict[Tri, Sequence] = {
 }
 
 
+class Resultats(NamedTuple):
+    """Le résultat d'une recherche. NamedTuple : on lit `r.total` ou `r[1]`."""
+
+    produits: list[Produit]
+    total: int
+    # Vrai quand rien ne correspondait exactement et que ce sont les produits
+    # « ressemblants » (fautes de frappe, niveau 2) : la boutique le dit au client.
+    approchee: bool = False
+
+
 def rechercher_produits(
     db: Session,
     *,
@@ -276,8 +286,8 @@ def rechercher_produits(
     page: int = 1,
     taille: int = 20,
     boutique: bool = True,
-) -> tuple[list[Produit], int]:
-    """Renvoie (produits de la page, nombre total).
+) -> Resultats:
+    """Renvoie les produits de la page, le nombre total, et si la recherche est approchée.
 
     boutique=True : seulement les produits publiés et actifs (visiteurs).
     boutique=False : tout le catalogue, archivés compris (back-office).
@@ -292,7 +302,7 @@ def rechercher_produits(
     if categorie:
         ids = _ids_categorie_et_enfants(db, categorie)
         if ids is None:
-            return [], 0
+            return Resultats([], 0)
         requete = requete.where(Produit.categorie_id.in_(ids))
     if disponible:
         requete = requete.where(Produit.stock_actuel > 0)
@@ -300,6 +310,7 @@ def rechercher_produits(
     def compter(r) -> int:
         return db.scalar(select(func.count()).select_from(r.subquery())) or 0
 
+    approchee = False
     if texte:
         # Plein texte en français (ECO-03), plus la tolérance d'écriture (niveau 1) ;
         # les fautes de frappe seulement si rien n'est trouvé (niveau 2, D-030).
@@ -311,6 +322,7 @@ def rechercher_produits(
             _fixer_seuil(db)
             filtree = requete.where(condition_approchee(texte))
             total = compter(filtree)
+            approchee = total > 0
         requete = filtree
         if tri == "pertinence":
             # D'abord les produits dont le NOM (ou la marque, la référence) contient la
@@ -327,7 +339,7 @@ def rechercher_produits(
         total = compter(requete)
 
     produits = db.scalars(requete.order_by(*ordre).offset((page - 1) * taille).limit(taille))
-    return list(produits.unique()), total
+    return Resultats(list(produits.unique()), total, approchee)
 
 
 def produit_publie_par_slug(db: Session, slug: str) -> Produit | None:

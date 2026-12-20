@@ -15,11 +15,11 @@ from app.modules.catalogue.schemas import (
     CategorieLecture,
     ImageLecture,
     Page,
+    PageProduits,
     ProduitAdmin,
     ProduitCreation,
     ProduitDetail,
     ProduitModification,
-    ProduitResume,
 )
 
 router = APIRouter(prefix="/api")
@@ -37,7 +37,7 @@ def lister_categories(db: Db) -> list[CategorieLecture]:
     return [CategorieLecture.model_validate(c) for c in service.lister_categories(db)]
 
 
-@router.get("/produits", response_model=Page[ProduitResume], tags=["Boutique"])
+@router.get("/produits", response_model=PageProduits, tags=["Boutique"])
 def lister_produits(
     db: Db,
     q: Annotated[str | None, Query(max_length=100, description="Recherche")] = None,
@@ -49,8 +49,8 @@ def lister_produits(
     ] = None,
     page: NumeroPage = 1,
     taille: TaillePage = 20,
-) -> Page[ProduitResume]:
-    produits, total = service.rechercher_produits(
+) -> PageProduits:
+    resultats = service.rechercher_produits(
         db,
         texte=q,
         categorie=categorie,
@@ -59,8 +59,12 @@ def lister_produits(
         page=page,
         taille=taille,
     )
-    return Page(
-        elements=[service.resume(p) for p in produits], total=total, page=page, taille=taille
+    return PageProduits(
+        elements=[service.resume(p) for p in resultats.produits],
+        total=resultats.total,
+        page=page,
+        taille=taille,
+        approchee=resultats.approchee,
     )
 
 
@@ -95,7 +99,7 @@ def admin_lister_produits(
     page: NumeroPage = 1,
     taille: TaillePage = 20,
 ) -> Page[ProduitAdmin]:
-    produits, total = service.rechercher_produits(
+    produits, total, _ = service.rechercher_produits(
         db, texte=q, categorie=categorie, page=page, taille=taille, boutique=False
     )
     return Page(

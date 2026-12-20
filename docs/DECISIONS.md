@@ -589,5 +589,5 @@ Options :
 - + Ce que la boutique n'a pas reste introuvable (« tracteur », « imprimante 3d ») : pas de résultats au hasard. Le tableau des recherches sans résultat garde donc tout son sens.
 - + Rien à installer : pg_trgm fait partie de PostgreSQL.
 - − Une recherche sans résultat exact coûte deux requêtes de comptage au lieu d'une : négligeable à cette échelle.
-- − La boutique ne dit pas encore « résultats approchants pour… » quand le niveau 2 a servi.
+- + Quand le niveau 2 a servi, l'API le signale (`approchee: true` dans la réponse de `/api/produits`) et la boutique l'annonce : « 1 produit proche », puis « Aucun produit ne correspond exactement à « imprimente ». Voici les plus proches ». Sans cela, le client croirait à une erreur du site.
 - − Les mesures d'audience déjà enregistrées gardent le nombre de résultats **de leur époque** : une recherche « wifi » d'hier reste « sans résultat » dans l'historique, c'est voulu (c'est ce que le client a vu).

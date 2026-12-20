@@ -63,6 +63,7 @@ import {
   RotateCcw,
   Search,
   Send,
+  SpellCheck,
   ShoppingBag,
   Trash2,
   TrendingUp,
@@ -148,6 +149,7 @@ export const ICONES = {
   conversion: Target,
   rebond: Undo2,
   rechercheVide: SearchX,
+  rechercheApprochee: SpellCheck,
 } as const satisfies Record<string, LucideIcon>;
 
 /** D'où viennent les visites : une icône par source (avec le mot, toujours). */

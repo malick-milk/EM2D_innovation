@@ -9,7 +9,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { connection } from "next/server";
-import type { Categorie, Page, ProduitDetail, ProduitResume, Suivi } from "@/lib/types";
+import type { Categorie, PageProduits, ProduitDetail, Suivi } from "@/lib/types";
 import type { Tri } from "@/lib/tris";
 
 export const API_URL_SERVEUR = process.env.API_URL_INTERNE ?? "http://localhost:8000";
@@ -89,7 +89,7 @@ export async function lireCategoriesSiPossible(): Promise<Categorie[] | null> {
 }
 
 /** Même principe pour les nouveautés de l'accueil : null si l'API ne répond pas. */
-export async function rechercherProduitsSiPossible(filtres: FiltresProduits): Promise<Page<ProduitResume> | null> {
+export async function rechercherProduitsSiPossible(filtres: FiltresProduits): Promise<PageProduits | null> {
   return siPossible(() => rechercherProduits(filtres));
 }
 
@@ -113,7 +113,7 @@ export type FiltresProduits = {
   taille?: number;
 };
 
-async function produitsEnCache(filtres: FiltresProduits): Promise<Page<ProduitResume>> {
+async function produitsEnCache(filtres: FiltresProduits): Promise<PageProduits> {
   "use cache";
   cacheTag(TAG_CATALOGUE);
   cacheLife("minutes");
@@ -122,10 +122,10 @@ async function produitsEnCache(filtres: FiltresProduits): Promise<Page<ProduitRe
     // false et "" sont les valeurs par défaut de l'API : inutile de les envoyer
     if (valeur !== undefined && valeur !== "" && valeur !== false) params.set(cle, String(valeur));
   }
-  return lireJson<Page<ProduitResume>>(`/api/produits?${params}`);
+  return lireJson<PageProduits>(`/api/produits?${params}`);
 }
 
-export async function rechercherProduits(filtres: FiltresProduits): Promise<Page<ProduitResume>> {
+export async function rechercherProduits(filtres: FiltresProduits): Promise<PageProduits> {
   await attendreUneVisiteSiBuild();
   return produitsEnCache(filtres);
 }

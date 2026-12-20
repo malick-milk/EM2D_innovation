@@ -73,6 +73,14 @@ class Page[T](BaseModel):
     taille: int
 
 
+class PageProduits(Page[ProduitResume]):
+    """Les produits de la boutique, avec un drapeau pour la recherche approchée (D-030)."""
+
+    # Vrai si aucun produit ne correspondait exactement à la recherche et que ce sont
+    # les plus ressemblants (fautes de frappe) : la boutique l'annonce au client.
+    approchee: bool = False
+
+
 class ProduitCreation(BaseModel):
     reference: Reference
     nom: Texte
