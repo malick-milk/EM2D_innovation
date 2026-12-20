@@ -35,6 +35,16 @@ class ErreurAuthentification(Exception):
     """Identifiants ou jeton invalides. Le message reste volontairement vague."""
 
 
+class EchecConnexion(ErreurAuthentification):
+    """Connexion refusée. Le motif sert au journal de sécurité (D-033), jamais à la
+    réponse : le visiteur reçoit le même message dans tous les cas."""
+
+    def __init__(self, motif: str, utilisateur_id: int | None = None):
+        super().__init__(motif)
+        self.motif = motif  # compte_inconnu, mot_de_passe, compte_desactive
+        self.utilisateur_id = utilisateur_id
+
+
 class ConflitEmail(Exception):
     """Un utilisateur utilise déjà cette adresse e-mail."""
 
@@ -147,11 +157,11 @@ def authentifier(db: Session, email: str, mot_de_passe: str) -> Utilisateur:
         # On calcule quand même un hachage : la réponse prend le même temps, et un
         # attaquant ne peut pas deviner quels e-mails existent en mesurant le délai.
         verifier_mot_de_passe(_HACHAGE_FACTICE, mot_de_passe)
-        raise ErreurAuthentification
+        raise EchecConnexion("compte_inconnu")
     if not verifier_mot_de_passe(utilisateur.mot_de_passe_hash, mot_de_passe):
-        raise ErreurAuthentification
+        raise EchecConnexion("mot_de_passe", utilisateur.id)
     if not utilisateur.actif:
-        raise ErreurAuthentification
+        raise EchecConnexion("compte_desactive", utilisateur.id)
     utilisateur.derniere_connexion = datetime.now(UTC)
     db.commit()
     return utilisateur

@@ -1,9 +1,11 @@
 """Formats d'entrée et de sortie de l'API Auth (Pydantic)."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+
+from app.modules.auth import mots_de_passe
 
 CodeRole = Literal["administrateur", "gestionnaire", "comptable", "client"]
 
@@ -43,7 +45,39 @@ class UtilisateurCreation(BaseModel):
     mot_de_passe: str = Field(min_length=12, max_length=200)
     role: CodeRole
 
+    @model_validator(mode="after")  # après les champs : on connaît l'e-mail et le nom
+    def mot_de_passe_robuste(self) -> "UtilisateurCreation":
+        mots_de_passe.valider(self.mot_de_passe, self.email, self.nom_complet)
+        return self
+
 
 class UtilisateurModification(BaseModel):
     role: CodeRole | None = None
     actif: bool | None = None
+
+
+class EvenementSecurite(BaseModel):
+    """Une ligne du journal de sécurité (D-033)."""
+
+    id: int
+    action: str  # connexion.echec, connexion.blocage, connexion.reussie, session.…
+    cree_le: datetime
+    adresse_ip: str | None
+    email: str | None  # compte visé, s'il existe
+    nom: str | None
+    details: dict[str, Any] | None
+
+
+class ResumeSecurite(BaseModel):
+    echecs_24h: int
+    blocages_24h: int
+    reutilisations_7j: int
+    sessions_actives: int
+
+
+class JournalSecurite(BaseModel):
+    resume: ResumeSecurite
+    evenements: list[EvenementSecurite]
+    total: int
+    page: int
+    taille: int

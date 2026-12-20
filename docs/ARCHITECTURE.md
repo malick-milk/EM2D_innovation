@@ -82,7 +82,7 @@ em2d_innovation/
 │   │   │   └── telephone.py    # format unique des numéros : +221…
 │   │   └── modules/
 │   │       ├── systeme/        # santé de la plateforme (étape 0)
-│   │       ├── auth/           # connexion, rôles, journal d'audit (étape 1) ; sessions.py : sessions révocables (D-032)
+│   │       ├── auth/           # connexion, rôles, journal d'audit (étape 1) ; sessions.py : sessions révocables (D-032) ; mots_de_passe.py, securite.py : connexion renforcée (D-033)
 │   │       ├── catalogue/      # catégories, produits, photos, stock (étape 1)
 │   │       ├── contact/        # formulaire de contact (étape 1)
 │   │       ├── clients/        # fiche client unique (étape 2)

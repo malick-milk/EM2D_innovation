@@ -47,6 +47,21 @@ export async function connecterClient(_p: EtatFormulaire, f: FormData): Promise<
   redirect(role === "client" ? retourSur(f) : "/admin");
 }
 
+/**
+ * Mot de passe trop faible (D-033) : l'API le refuse dans un validateur de MODÈLE
+ * (il compare le mot de passe au nom et à l'e-mail). Son erreur n'a donc pas de nom
+ * de champ (`loc: ["body"]`), contrairement à un e-mail mal formé (`["body", "email"]`).
+ */
+async function erreurMotDePasse(reponse: Response): Promise<string | null> {
+  try {
+    const corps = (await reponse.json()) as { detail?: { loc?: unknown[]; msg?: string }[] };
+    const erreur = Array.isArray(corps.detail) ? corps.detail.find((e) => e.loc?.length === 1) : undefined;
+    return erreur?.msg ? erreur.msg.replace(/^Value error, /, "") : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function creerCompte(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
   const motDePasse = String(f.get("mot_de_passe") ?? "");
   const champs: Record<string, string> = {};
@@ -64,6 +79,8 @@ export async function creerCompte(_p: EtatFormulaire, f: FormData): Promise<Etat
   });
   if (!reponse) return { erreur: "Le service est indisponible. Réessayez dans quelques minutes." };
   if (reponse.status === 429) return { erreur: "Trop de comptes créés depuis cette connexion. Réessayez plus tard." };
+  const motDePasseRefuse = reponse.status === 422 ? await erreurMotDePasse(reponse.clone()) : null;
+  if (motDePasseRefuse) return { champs: { mot_de_passe: motDePasseRefuse } };
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
   await enregistrerJetons((await reponse.json()) as Jetons);
   redirect(retourSur(f));

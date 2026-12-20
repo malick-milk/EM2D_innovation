@@ -5,6 +5,7 @@ module ne doit pas dépendre d'un autre pour cela (ARCHITECTURE.md §2.3).
 Un déclencheur PostgreSQL interdit toute modification ou suppression (ajout seul).
 """
 
+import ipaddress
 from datetime import datetime
 from typing import Any
 
@@ -13,6 +14,18 @@ from sqlalchemy.dialects.postgresql import INET, JSONB
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.core.database import Base
+
+
+def ip_valide(adresse: str | None) -> str | None:
+    """L'adresse si c'en est une, sinon None.
+
+    Les colonnes d'adresse sont de type inet : PostgreSQL refuserait « inconnue »
+    (adresse_client sans connexion) ou « testclient » (client de test de FastAPI).
+    """
+    try:
+        return str(ipaddress.ip_address(adresse.strip())) if adresse else None
+    except ValueError:
+        return None
 
 
 class JournalAudit(Base):
@@ -57,6 +70,6 @@ def journaliser(
             entite_id=entite_id,
             avant=avant,
             apres=apres,
-            adresse_ip=adresse_ip,
+            adresse_ip=ip_valide(adresse_ip),
         )
     )

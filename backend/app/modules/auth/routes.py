@@ -1,20 +1,21 @@
 """Routes du module Auth : connexion, renouvellement, profil, gestion des comptes."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.core.limiteur import Limiteur, adresse_client
-from app.modules.auth import service, sessions
+from app.core.limiteur import CompteurEchecs, Limiteur, adresse_client
+from app.modules.auth import securite, service, sessions
 from app.modules.auth.dependances import exiger_role, utilisateur_courant
 from app.modules.auth.models import Utilisateur
 from app.modules.auth.schemas import (
     DemandeRenouvellement,
     Identifiants,
     Jetons,
+    JournalSecurite,
     UtilisateurCreation,
     UtilisateurLecture,
     UtilisateurModification,
@@ -24,6 +25,13 @@ router = APIRouter(prefix="/api", tags=["Authentification"])
 
 # 10 tentatives de connexion par IP et par quart d'heure : freine la force brute
 limiteur_connexion = Limiteur("connexion", maximum=10, fenetre_secondes=15 * 60)
+# ... et 5 ÉCHECS par compte visé, toutes IP confondues : freine un botnet (D-033)
+echecs_par_compte = CompteurEchecs(maximum=5, fenetre_secondes=15 * 60)
+
+COMPTE_BLOQUE = HTTPException(
+    status.HTTP_429_TOO_MANY_REQUESTS,
+    "Trop de tentatives sur ce compte. Réessayez dans 15 minutes.",
+)
 
 IDENTIFIANTS_INVALIDES = HTTPException(
     status.HTTP_401_UNAUTHORIZED, "E-mail ou mot de passe incorrect"
@@ -42,12 +50,27 @@ def connexion(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Jetons:
+    adresse = adresse_client(request)
+    # Compte bloqué : on refuse AVANT de vérifier le mot de passe, sinon l'attaquant
+    # pourrait continuer d'essayer et reconnaître le bon à une réponse différente.
+    if echecs_par_compte.bloque(identifiants.email):
+        raise COMPTE_BLOQUE
     try:
         utilisateur = service.authentifier(db, identifiants.email, identifiants.mot_de_passe)
-    except service.ErreurAuthentification:
+    except service.EchecConnexion as echec:
+        nombre = echecs_par_compte.echec(identifiants.email)
+        securite.noter_echec(
+            db,
+            echec.motif,
+            echec.utilisateur_id,
+            adresse,
+            bloque=nombre == echecs_par_compte.maximum,  # une seule alerte par fenêtre
+        )
         # Même message que l'e-mail existe ou non : on ne renseigne pas un attaquant
         raise IDENTIFIANTS_INVALIDES from None
-    return sessions.ouvrir(db, utilisateur, settings, adresse_client(request))
+    echecs_par_compte.effacer(identifiants.email)
+    securite.noter_reussite(db, utilisateur, adresse)
+    return sessions.ouvrir(db, utilisateur, settings, adresse)
 
 
 @router.post("/auth/renouveler", response_model=Jetons, summary="Renouveler les jetons")
@@ -143,3 +166,22 @@ def modifier_utilisateur(
         db, cible, donnees.role, donnees.actif, auteur_id=admin.id
     )
     return service.lire(utilisateur)
+
+
+@router.get("/admin/securite", response_model=JournalSecurite, tags=["Back-office"])
+def journal_securite(
+    _: Administrateur,
+    db: Annotated[Session, Depends(get_db)],
+    filtre: Literal["tout", "echecs", "alertes"] = "tout",
+    page: Annotated[int, Query(ge=1)] = 1,
+    taille: Annotated[int, Query(ge=1, le=100)] = 30,
+) -> JournalSecurite:
+    """Connexions refusées, comptes bloqués, alertes de session (D-033)."""
+    elements, total = securite.evenements(db, filtre, page, taille)
+    return JournalSecurite(
+        resume=securite.resume(db),
+        evenements=elements,
+        total=total,
+        page=page,
+        taille=taille,
+    )

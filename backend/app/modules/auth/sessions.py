@@ -25,14 +25,13 @@ reçoit les jetons COURANTS (les mêmes que la première requête, voir
 creer_jeton_renouvellement), au lieu de déclencher l'alarme.
 """
 
-import ipaddress
 import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.audit import journaliser
+from app.core.audit import ip_valide, journaliser
 from app.core.config import Settings
 from app.modules.auth.models import SessionConnexion, Utilisateur
 from app.modules.auth.schemas import Jetons
@@ -47,14 +46,6 @@ from app.modules.auth.service import (
 )
 
 DELAI_GRACE = timedelta(seconds=60)
-
-
-def _ip_valide(adresse: str | None) -> str | None:
-    """La colonne est de type inet : « testclient » ou « inconnue » n'y entrent pas."""
-    try:
-        return str(ipaddress.ip_address(adresse)) if adresse else None
-    except ValueError:
-        return None
 
 
 def _expiration(session: SessionConnexion, maintenant: datetime, settings: Settings) -> datetime:
@@ -80,7 +71,7 @@ def ouvrir(
     session = SessionConnexion(
         utilisateur_id=utilisateur.id,
         jeton_courant=uuid.uuid4(),
-        adresse_ip=_ip_valide(adresse_ip),
+        adresse_ip=ip_valide(adresse_ip),
         cree_le=maintenant,
         renouvelee_le=maintenant,
     )
@@ -151,7 +142,7 @@ def _signaler_reutilisation(
         entite="utilisateurs",
         entite_id=session.utilisateur_id,
         apres={"session": str(session.id), "jeton": str(contenu.jti)},
-        adresse_ip=_ip_valide(adresse_ip),
+        adresse_ip=adresse_ip,
         acteur="systeme",
     )
     db.commit()  # AVANT de lever l'erreur : la révocation doit être enregistrée
@@ -184,7 +175,7 @@ def fermer_toutes(db: Session, utilisateur: Utilisateur, adresse_ip: str | None 
         entite_id=utilisateur.id,
         apres={"sessions_revoquees": nombre},
         utilisateur_id=utilisateur.id,
-        adresse_ip=_ip_valide(adresse_ip),
+        adresse_ip=adresse_ip,
     )
     db.commit()
     return nombre

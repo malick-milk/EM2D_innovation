@@ -449,3 +449,21 @@ export type Audience = {
   recherches: { recherche: string; nombre: number; resultats: number }[];
   recherches_sans_resultat: { recherche: string; nombre: number; resultats: number }[];
 };
+
+/** Journal de sécurité du back-office (D-033). */
+export type EvenementSecurite = {
+  id: number;
+  action: string;
+  cree_le: string;
+  adresse_ip: string | null;
+  email: string | null;
+  nom: string | null;
+  details: Record<string, unknown> | null;
+};
+export type JournalSecurite = {
+  resume: { echecs_24h: number; blocages_24h: number; reutilisations_7j: number; sessions_actives: number };
+  evenements: EvenementSecurite[];
+  total: number;
+  page: number;
+  taille: number;
+};

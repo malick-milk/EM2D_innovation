@@ -20,7 +20,9 @@ from app.modules.clients import models as _clients  # noqa: F401 (table liée à
 def main() -> int:
     email = input("E-mail de l'administrateur : ").strip()
     nom = input("Nom complet : ").strip()
-    mot_de_passe = getpass.getpass("Mot de passe (12 caractères minimum) : ")
+    mot_de_passe = getpass.getpass(
+        "Mot de passe (12 caractères minimum, une phrase de plusieurs mots conseillée) : "
+    )
     if mot_de_passe != getpass.getpass("Confirmer le mot de passe : "):
         print("Les mots de passe ne correspondent pas.")
         return 1
@@ -30,7 +32,9 @@ def main() -> int:
         )
     except ValidationError as erreur:
         for e in erreur.errors():
-            print(f"- {e['loc'][0]} : {e['msg']}")
+            # Une erreur du validateur de modèle (mot de passe faible, D-033) n'a pas de champ
+            champ = e["loc"][0] if e["loc"] else "mot_de_passe"
+            print(f"- {champ} : {e['msg'].removeprefix('Value error, ')}")
         return 1
     with SessionLocal() as db:
         try:

@@ -1,6 +1,6 @@
 # Guide de sécurité — EM2D Innovation
 
-Ce guide décrit comment la plateforme protège les comptes, les données et le back-office. Il répond à la section 6.3 du cahier des charges et sera complété à chaque étape. Décisions liées : D-007, D-016, D-031, D-032.
+Ce guide décrit comment la plateforme protège les comptes, les données et le back-office. Il répond à la section 6.3 du cahier des charges et sera complété à chaque étape. Décisions liées : D-007, D-016, D-031, D-032, D-033.
 
 ---
 
@@ -70,6 +70,19 @@ sequenceDiagram
 
 **Pourquoi `jetonAcces()` ne renouvelle plus.** Pendant l'affichage d'une page, Next.js interdit d'écrire un cookie. Un renouvellement fait à ce moment-là serait perdu pour le navigateur : il garderait l'ancien jeton, et la détection de réutilisation le prendrait pour un voleur. Seul le proxy renouvelle, et il passe avant chaque page, Server Action et Route Handler.
 
+### Connexion renforcée (D-033)
+
+| Règle | Valeur |
+|---|---|
+| Essais par adresse IP | 10 par quart d'heure (tous essais) |
+| Échecs par compte visé | 5 par quart d'heure, toutes IP confondues ; une réussite remet à zéro |
+| Compte bloqué | 429 « Trop de tentatives sur ce compte. Réessayez dans 15 minutes. », même avec le bon mot de passe, même pour un compte qui n'existe pas |
+| Mot de passe | 12 caractères minimum, et ni courant, ni mot courant + chiffres, ni nom ou e-mail, ni suite |
+
+![Inscription refusée : le message apparaît sous le champ](assets/connexion/inscription-faible.png)
+
+![Page Sécurité du back-office](assets/connexion/securite.png)
+
 ### Pourquoi des cookies httpOnly et pas `localStorage` ?
 
 Un cookie `httpOnly` est **invisible pour le JavaScript de la page**. Si un jour une faille XSS permet d'injecter un script, ce script ne pourra pas lire les jetons pour les envoyer ailleurs. Avec `localStorage`, il le pourrait.
@@ -124,6 +137,9 @@ Dans le back-office, un `403` affiche une page claire au lieu d'une erreur techn
 |---|---|---|
 | Vol de la base de données | Mots de passe hachés avec **Argon2id** (lent exprès), jamais stockés ni journalisés en clair | `auth/service.py` |
 | Deviner un mot de passe (force brute) | 10 tentatives par IP et par quart d'heure ; 12 caractères minimum | `auth/routes.py`, `core/limiteur.py` |
+| Force brute répartie sur des milliers d'adresses (botnet) | 5 **échecs par compte** visé en 15 minutes, toutes IP confondues ; compte bloqué refusé avant même de vérifier le mot de passe ; même réponse pour un compte inconnu (D-033) | `core/limiteur.py` (`CompteurEchecs`), `auth/routes.py` |
+| Mot de passe trop facile à deviner | Refus des mots de passe des listes de fuites, d'un mot courant suivi de chiffres, du nom ou de l'e-mail, des suites et répétitions ; phrase de passe conseillée (D-033) | `auth/mots_de_passe.py` |
+| Attaque qui passe inaperçue | Connexions refusées, blocages, jetons réutilisés écrits au journal d'audit et montrés dans la page **Sécurité** du back-office (D-033) | `auth/securite.py`, `/admin/securite` |
 | Savoir si un e-mail a un compte | Même message et **même durée** de réponse, que l'e-mail existe ou non | `auth/service.py` (`_HACHAGE_FACTICE`) |
 | Jeton falsifié ou expiré | Signature HS256 vérifiée, algorithme imposé, expiration contrôlée | `auth/service.py` (`decoder_jeton`) |
 | Jeton copié qui reste valable après la déconnexion | Chaque jeton porte sa session (`sid`), vérifiée à chaque appel ; la déconnexion la révoque ; « déconnecter partout » ferme tous les appareils (D-032) | `auth/sessions.py`, `auth/dependances.py` |
@@ -196,6 +212,7 @@ Le mot de passe est saisi sans s'afficher (`getpass`) : il n'apparaît ni à l'�
 | Limite | Risque | Piste |
 |---|---|---|
 | Réponse de renouvellement perdue (coupure réseau), puis nouvel essai plus de 60 s après | La session est fermée comme si le jeton avait été volé : il faut se reconnecter | Accepté : rare, et c'est le prix de la détection de réutilisation (D-032) |
+| Blocage volontaire d'un compte (5 faux mots de passe toutes les 15 min) | Le vrai titulaire ne peut plus se connecter pendant l'attaque | Visible dans la page Sécurité ; relâcher la limite pour les comptes protégés par la double authentification (D-034) (D-033) |
 | Pas de liste des sessions ouvertes dans l'interface | On ferme tout, ou rien, sauf la session en cours | Page « Mes appareils » (adresse IP, date) si le besoin apparaît : les données sont déjà dans `sessions_connexion` |
 | Pas de double authentification | Un mot de passe volé suffit | TOTP (application d'authentification) pour les administrateurs, après la V1 |
 | Sauvegarde une fois par nuit | Une panne grave fait perdre la journée en cours | Archivage continu des journaux PostgreSQL si le volume le justifie |
@@ -219,6 +236,7 @@ Le guide complet est [DEPLOIEMENT.md](DEPLOIEMENT.md). Liste de contrôle de sé
 - [x] Sauvegardes chiffrées, restauration testée (vérifiée de bout en bout, D-027).
 - [x] Dépendances sans faille connue : `npm audit --omit=dev` et `pip-audit -r requirements.txt` (0 le 2026-12-20). À relancer avant chaque mise à jour.
 - [x] Politique de sécurité du contenu (CSP), vérifiée en build de production (D-031).
+- [x] Connexion renforcée : échecs par compte, mots de passe faibles refusés, page Sécurité (D-033). Après le déploiement, consulter la page Sécurité chaque semaine.
 - [x] Sessions révocables : déconnexion immédiate, rotation du jeton de renouvellement, détection de réutilisation (D-032). Au déploiement, tous les comptes se reconnectent une fois.
 - [ ] Sur le serveur : connexion SSH par clé seulement, root interdit, pare-feu, mises à jour automatiques (DEPLOIEMENT.md §4).
 - [ ] Clé privée age en deux exemplaires hors du serveur (DEPLOIEMENT.md §5.3).

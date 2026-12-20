@@ -14,6 +14,7 @@ from pydantic import (
 )
 
 from app.core.telephone import normaliser_telephone
+from app.modules.auth import mots_de_passe
 
 TypeClient = Literal["particulier", "entreprise"]
 Texte = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
@@ -80,3 +81,9 @@ class Inscription(BaseModel):
     @classmethod
     def valider_telephone(cls, valeur: str | None) -> str | None:
         return normaliser_telephone(valeur) if valeur else None
+
+    @model_validator(mode="after")
+    def mot_de_passe_robuste(self) -> "Inscription":
+        # Mêmes règles que les comptes de l'équipe (D-033)
+        mots_de_passe.valider(self.mot_de_passe, self.email, self.nom_complet)
+        return self

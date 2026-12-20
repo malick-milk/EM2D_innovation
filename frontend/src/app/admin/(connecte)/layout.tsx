@@ -53,6 +53,7 @@ const GROUPES: readonly Groupe[] = [
     liens: [
       { href: "/admin/messages", libelle: "Messages" },
       { href: "/admin/utilisateurs", libelle: "Utilisateurs" },
+      { href: "/admin/securite", libelle: "Sécurité", roles: ["administrateur"] },
     ],
   },
 ];

@@ -42,6 +42,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-030 | Recherche tolérante : écriture et fautes de frappe (pg_trgm), tri par pertinence | 2026-12-18 | Acceptée |
 | D-031 | Politique de sécurité du contenu (CSP) sans nonce, compatible avec le prérendu partiel | 2026-12-20 | Acceptée |
 | D-032 | Sessions révocables : table des sessions, rotation du jeton de renouvellement et détection de réutilisation | 2026-12-20 | Acceptée |
+| D-033 | Connexion renforcée : échecs par compte, mots de passe faibles refusés, journal de sécurité | 2026-12-20 | Acceptée |
 
 ---
 
@@ -680,4 +681,52 @@ upgrade-insecure-requests
 - − Une requête SQL de plus par appel authentifié : une lecture par clé primaire, de l'ordre de la milliseconde.
 - − Si la réponse d'un renouvellement se perd (coupure réseau) et que le navigateur réessaie plus de 60 s après, la session est fermée : il faut se reconnecter. C'est rare, et c'est le prix de la détection.
 - − Tous les comptes doivent se reconnecter une fois au déploiement (jetons sans `sid`).
+
+---
+
+## D-033 — Connexion renforcée : échecs par compte, mots de passe faibles refusés, journal de sécurité
+
+**Contexte.** L'audit (intermède 7) a relevé trois faiblesses :
+- le limiteur de connexion ne compte que **par adresse IP** (10 essais par quart d'heure). Un réseau de machines piratées, avec une adresse chacune, peut essayer des milliers de mots de passe sur le compte de l'administrateur sans jamais atteindre la limite ;
+- la seule règle sur le mot de passe est sa longueur : « 123456789012 », « azertyuiop12 » ou « Mamadou2026!! » étaient acceptés ;
+- les connexions refusées ne laissaient **aucune trace** visible : personne ne pouvait savoir qu'un compte était attaqué.
+
+**Décision.**
+1. **5 échecs par compte en 15 minutes**, toutes adresses IP confondues (`CompteurEchecs`, dans `core/limiteur.py`), en plus des 10 essais par IP.
+   - On compte par e-mail **visé**, qu'il existe ou non : la réponse (429) est la même dans les deux cas, elle ne révèle pas qui a un compte.
+   - Un compte bloqué est refusé **avant** la vérification du mot de passe : même le bon mot de passe reçoit 429, l'attaquant ne peut pas le reconnaître.
+   - Seuls les échecs comptent, et une connexion réussie remet le compteur à zéro.
+   - La clé Redis contient une empreinte SHA-256 de l'e-mail, pas l'e-mail.
+2. **Mots de passe faibles refusés** (`auth/mots_de_passe.py`), à la création d'un compte de l'équipe comme à l'inscription d'un client :
+   - présents dans les listes publiques de fuites (SecLists, licence MIT : entrées de 12 caractères et plus du « top 100 000 », mots de 4 lettres et plus du « top 10 000 »), complétées de prénoms, villes et expressions courants au Sénégal et en France : 9 566 entrées, 80 ko ;
+   - un mot courant suivi seulement de chiffres ou de symboles (« Soleil2026!! ») ;
+   - contenant le nom, la partie locale de l'e-mail (4 caractères et plus) ou le nom du site ;
+   - suites de clavier ou d'alphabet, répétitions (3 caractères différents ou moins).
+   On n'impose **pas** de majuscule, chiffre et symbole : ces règles poussent vers « Motdepasse1! ». On conseille une phrase de passe (recommandations de l'ANSSI et du NIST SP 800-63B). La vérification est un validateur de **modèle** Pydantic, qui voit à la fois le mot de passe, le nom et l'e-mail ; le formulaire d'inscription affiche le message sous le champ.
+3. **Journal de sécurité** dans le journal d'audit (ajout seul), visible dans une page **Sécurité** du back-office (administrateur seulement) :
+   - `connexion.echec` avec son motif (`compte_inconnu`, `mot_de_passe`, `compte_desactive`) et l'adresse IP. Pour un compte inconnu, l'e-mail tapé n'est **pas** gardé : souvent la faute de frappe d'un vrai client ;
+   - `connexion.blocage`, une seule fois par fenêtre (pas une ligne par essai bloqué) ;
+   - `connexion.reussie` pour l'**équipe** seulement : les connexions des clients n'apprendraient rien et rempliraient le journal de leurs adresses IP ;
+   - les alertes de session de D-032, les créations et modifications de comptes.
+   La page montre quatre compteurs (refus et blocages sur 24 h, jetons réutilisés sur 7 jours, sessions ouvertes), un filtre (tout, connexions refusées, alertes), le tableau paginé et « Que faire en cas d'alerte ? ».
+
+**Vérifié :**
+- 28 nouveaux tests (237 au total) :
+  - blocage au 6ᵉ essai même avec le bon mot de passe ;
+  - même comportement pour un compte inconnu, sans e-mail gardé ;
+  - remise à zéro après une réussite ;
+  - motifs ; réussites notées pour l'équipe seulement ;
+  - 9 mots de passe faibles refusés, 3 phrases de passe acceptées ;
+  - page réservée à l'administrateur, filtre inconnu refusé (422) ;
+  - compteur sans Redis : il ne bloque jamais ;
+- avec `curl` sur l'API réelle : 5 × 401 puis 429 ;
+- dans le navigateur (Playwright) : message sous le champ à l'inscription avec « Soleil2026!! » ; page Sécurité avec les bons compteurs (7 refus, 1 blocage), filtre « Alertes », pas de débordement sur téléphone.
+
+**Conséquences.**
+- + Une attaque répartie sur des milliers d'adresses est freinée à 5 essais par quart d'heure et par compte, soit 480 par jour au lieu de millions.
+- + Les mots de passe que les attaquants essaient en premier sont refusés dès la création.
+- + L'administrateur **voit** les attaques et sait quoi faire.
+- − Un attaquant peut **bloquer volontairement** un compte en tapant 5 faux mots de passe toutes les 15 minutes (déni de service ciblé). Le blocage reste court et visible dans le journal. La double authentification (D-034) permettra plus tard de relâcher cette limite pour les comptes protégés.
+- − Le journal grandit avec les attaques (une ligne par échec). Le limiteur par IP en borne le rythme ; à surveiller.
+- − Les comptes existants ne sont pas vérifiés rétroactivement : la règle s'applique aux nouveaux mots de passe.
 

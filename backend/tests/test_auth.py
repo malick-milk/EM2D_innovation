@@ -134,7 +134,7 @@ def test_administrateur_cree_un_compte_journalise(client, db, entete):
         json={
             "email": "fatou@em2d.sn",
             "nom_complet": "Autre",
-            "mot_de_passe": "x" * 12,
+            "mot_de_passe": "la-pluie-arrive-en-juillet",
             "role": "client",
         },
     )

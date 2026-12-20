@@ -20,7 +20,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [Intermède 4](#intermède-4--un-parcours-dachat-pensé-pour-le-téléphone-d-028) | — | Audit mobile, tri sûr côté API, formulaires GET, boutons porteurs de valeur, IntersectionObserver, frontière client / serveur (D-028) |
 | [Intermède 5](#intermède-5--mesurer-laudience-sans-espionner-d-029) | — | Analyse du trafic sans cookie : empreinte salée du jour, sendBeacon, `after()`, entonnoir de conversion en SQL (`bool_or`, `FILTER`, `array_agg`), index BRIN, simulation reproductible (D-029) |
 | [Intermède 6](#intermède-6--une-recherche-qui-pardonne-d-030) | — | pg_trgm et trigrammes, fonctions IMMUTABLE indexables, recherche en deux niveaux, seuil choisi sur les données, tri par pertinence (D-030) |
-| [Intermède 7](#intermède-7--sécuriser-avant-la-mise-en-ligne-d-031-à-d-034) | — | Audit de sécurité, politique de sécurité du contenu (CSP) et prérendu partiel, défense en profondeur, sessions révocables et rotation des jetons (D-031 à D-034) |
+| [Intermède 7](#intermède-7--sécuriser-avant-la-mise-en-ligne-d-031-à-d-034) | — | Audit de sécurité, politique de sécurité du contenu (CSP) et prérendu partiel, défense en profondeur, sessions révocables et rotation des jetons, force brute répartie et mots de passe faibles (D-031 à D-034) |
 
 ---
 
@@ -2466,4 +2466,101 @@ Les sessions actives ont `motif` NULL et `revoquee_le` NULL : la condition du `W
 <details><summary>Correction de l'exercice 4</summary>
 
 Les deux recherches par utilisateur (« déconnecter partout », désactivation d'un compte) ne visent que les sessions **actives**. Avec le temps, les sessions fermées deviennent l'immense majorité de la table, jusqu'à leur purge à 30 jours. Un index partiel ne contient que les lignes utiles : il est plus petit, plus rapide à parcourir et à mettre à jour. PostgreSQL l'utilise dès que la requête reprend la même condition (`revoquee_le IS NULL`), ce que fait `revoquer_sessions()`.
+</details>
+
+## 4. Chantier 3 : une connexion plus difficile à forcer (D-033)
+
+### Le botnet et le limiteur par IP
+
+Le limiteur de l'étape 1 compte les essais **par adresse IP** : 10 par quart d'heure. Contre un attaquant seul sur sa machine, c'est efficace. Mais un **botnet** (des milliers d'ordinateurs ou de caméras piratés) dispose de milliers d'adresses :
+
+| | 1 machine | 5 000 machines |
+|---|---|---|
+| Essais par quart d'heure, limite par IP | 10 | 50 000 |
+| Essais par quart d'heure, limite par compte | 5 | **5** |
+
+D'où un second compteur, par **compte visé**. Les deux se complètent : le premier freine celui qui essaie **beaucoup de comptes** depuis une adresse, le second celui qui vise **un compte** depuis beaucoup d'adresses.
+
+### Trois détails qui font la différence
+
+1. **Compter aussi les comptes qui n'existent pas.** Si seul un vrai compte pouvait être bloqué, la réponse 429 dirait à l'attaquant « ce compte existe ». C'est le même principe que le hachage factice de l'étape 1 : la réponse ne doit rien révéler.
+2. **Refuser avant de vérifier.** Un compte bloqué reçoit 429 même avec le **bon** mot de passe. Sinon, l'attaquant continuerait d'essayer et reconnaîtrait le bon à sa réponse différente (200 au lieu de 429).
+3. **Ne compter que les échecs, et remettre à zéro après une réussite.** La personne qui se trompe deux fois, puis réussit, repart de zéro.
+
+Le revers est un **déni de service ciblé** : 5 faux mots de passe toutes les 15 minutes bloquent le vrai titulaire. Aucune limite n'y échappe ; on l'accepte parce que le blocage est court et visible dans la page Sécurité, et que la double authentification (chantier 4) permettra de relâcher la limite.
+
+### Ce qui rend un mot de passe faible
+
+Les outils de cassage ne tirent pas au hasard. Dans l'ordre, ils essaient :
+1. les mots de passe déjà volés ailleurs : des milliards, publiés ;
+2. des mots courants, avec des variantes (« soleil » → « Soleil2026!! ») ;
+3. ce qui concerne la victime : son nom, son e-mail, le site.
+
+`mots_de_passe.py` refuse exactement ces trois familles, plus les suites de clavier. Et il ne demande **pas** « une majuscule, un chiffre, un symbole » : cette règle produit « Motdepasse1! », dans toutes les listes, et pénible à retenir. Quatre mots au hasard (« baobab mamie fleurit mai ») font plus de 25 caractères et résistent bien mieux. C'est aussi la position de l'ANSSI et du NIST.
+
+Une technique Python utile ici :
+
+```python
+@cache                       # functools : le résultat est gardé après le 1er appel
+def mots_courants() -> frozenset[str]:
+    with LISTE.open(encoding="utf-8") as fichier:
+        return frozenset(l.strip() for l in fichier if l.strip() and not l.startswith("#"))
+```
+
+La liste (9 566 mots) n'est lue qu'une fois. Un `frozenset` répond à `mot in courants` en temps constant, même avec un million d'entrées, alors qu'une liste Python serait parcourue du début à la fin.
+
+### Un validateur qui voit plusieurs champs
+
+Pour refuser « fatou.diop.2026 » quand on s'appelle Fatou Diop, il faut comparer **deux** champs. Un `@field_validator` ne voit que le sien ; un `@model_validator(mode="after")` s'exécute une fois tous les champs validés :
+
+```python
+@model_validator(mode="after")
+def mot_de_passe_robuste(self) -> "Inscription":
+    mots_de_passe.valider(self.mot_de_passe, self.email, self.nom_complet)
+    return self
+```
+
+Conséquence côté Next.js : l'erreur n'est rattachée à aucun champ (`"loc": ["body"]`). Le formulaire s'en sert pour la placer sous le mot de passe.
+
+### Voir les attaques
+
+Un contrôle silencieux protège, mais n'apprend rien à personne. Chaque refus va au journal d'audit, en ajout seul, et la page **Sécurité** les montre avec ce qu'il faut faire. Deux choix de **minimisation des données** :
+- pour un compte inconnu, l'e-mail tapé n'est **pas** gardé : c'est souvent la faute de frappe d'un vrai client ;
+- les connexions réussies ne sont notées que pour l'équipe.
+
+### Exercices du chantier 3
+
+1. Avec les deux limiteurs (10 essais par IP, 5 échecs par compte, par quart d'heure), combien de mots de passe un attaquant disposant de **3 adresses IP** peut-il essayer en une heure sur le compte `admin@em2d.sn` ? Et sur 100 comptes différents ?
+2. Pourquoi « Passw0rd2026! » est-il refusé alors que « Passw0rd » ne figure pas tel quel dans la liste ? Suivez le code de `probleme()`.
+3. Un collègue propose : « Bloquons le compte jusqu'à ce que l'administrateur le débloque, c'est plus sûr. » Que répondez-vous ?
+4. Écrivez la requête SQL qui liste les 5 adresses IP ayant le plus d'échecs de connexion sur les 7 derniers jours.
+
+<details><summary>Correction de l'exercice 1</summary>
+
+Sur **un** compte : 5 échecs par quart d'heure quel que soit le nombre d'adresses, soit **20 par heure**. Les 3 adresses n'y changent rien : c'est tout l'intérêt du compteur par compte.
+
+Sur **100** comptes : c'est la limite par IP qui joue, 10 essais par adresse et par quart d'heure, soit 3 × 10 × 4 = **120 essais par heure** au total, répartis sur les comptes. Chaque compte reste sous ses 5 échecs.
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+`_simplifier` met en minuscules : `passw0rd2026!`. Puis `base = re.sub(r"[^a-z]+$", "", compact)` retire ce qui n'est pas une lettre **à la fin** : `2026!` disparaît, il reste `passw0rd` (le `0` est au milieu, il reste). `passw0rd` figure dans la liste des mots courants : refusé. C'est le « mot courant + chiffres et symboles » que les outils essaient en premier.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+C'est offrir à n'importe qui un bouton « bloquer le compte de l'administrateur pour de bon » : 5 essais suffiraient, et l'administrateur bloqué ne pourrait plus débloquer personne, lui compris. Un blocage court et automatique ralentit l'attaquant autant (20 essais par heure, c'est des siècles pour une phrase de passe), sans donner ce pouvoir.
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+```sql
+SELECT adresse_ip, count(*) AS echecs
+FROM journal_audit
+WHERE action = 'connexion.echec'
+  AND cree_le >= now() - interval '7 days'
+GROUP BY adresse_ip
+ORDER BY echecs DESC
+LIMIT 5;
+```
 </details>

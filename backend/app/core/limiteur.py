@@ -6,8 +6,11 @@ requêtes ; elle expire automatiquement à la fin de la fenêtre.
     limite:contact:203.0.113.7 -> 3   (expire dans 2 840 s)
 
 Utilisé par le formulaire de contact et la connexion (force brute).
+CompteurEchecs complète le limiteur pour la connexion : il compte les échecs par
+COMPTE, quelle que soit l'adresse IP (D-033).
 """
 
+import hashlib
 import ipaddress
 from typing import Protocol
 
@@ -22,6 +25,8 @@ class ClientCompteur(Protocol):
 
     def incr(self, cle: str) -> int: ...
     def expire(self, cle: str, secondes: int) -> object: ...
+    def get(self, cle: str) -> object: ...
+    def delete(self, cle: str) -> object: ...
 
 
 class Limiteur:
@@ -49,6 +54,56 @@ class Limiteur:
     # Utilisable directement comme dépendance FastAPI : Depends(limiteur_contact)
     def __call__(self, request: Request) -> None:
         self.verifier(adresse_client(request))
+
+
+class CompteurEchecs:
+    """Échecs de connexion par compte, toutes adresses IP confondues (D-033).
+
+    Le limiteur par IP arrête un attaquant qui essaie depuis UNE machine. Un réseau
+    de machines piratées (botnet) essaie depuis des milliers d'adresses : chacune
+    reste sous la limite, mais toutes visent le même compte. On compte donc aussi
+    les échecs par e-mail visé, qu'il existe ou non (sinon la réponse trahirait
+    les comptes existants).
+
+    Seuls les ÉCHECS comptent, et une connexion réussie remet le compteur à zéro :
+    la personne qui se trompe deux fois puis réussit n'est pas pénalisée.
+
+    La clé contient une empreinte de l'e-mail, pas l'e-mail : Redis n'a pas à
+    garder la liste des adresses visées.
+    """
+
+    def __init__(self, maximum: int, fenetre_secondes: int, client=None):
+        self.maximum = maximum
+        self.fenetre_secondes = fenetre_secondes
+        self.client: ClientCompteur = client or client_redis
+
+    def _cle(self, email: str) -> str:
+        empreinte = hashlib.sha256(email.strip().lower().encode()).hexdigest()[:32]
+        return f"limite:echecs-compte:{empreinte}"
+
+    def bloque(self, email: str) -> bool:
+        try:
+            valeur = self.client.get(self._cle(email))
+        except Exception:
+            return False  # Redis en panne : le limiteur par IP reste la protection
+        return valeur is not None and int(valeur) >= self.maximum
+
+    def echec(self, email: str) -> int:
+        """Compte un échec ; renvoie le nombre d'échecs de la fenêtre (0 si Redis en panne)."""
+        cle = self._cle(email)
+        try:
+            nombre = self.client.incr(cle)
+            if nombre == 1:
+                self.client.expire(cle, self.fenetre_secondes)
+        except Exception:
+            return 0
+        return nombre
+
+    def effacer(self, email: str) -> None:
+        try:
+            self.client.delete(self._cle(email))
+        except Exception:
+            return
 
 
 def _de_confiance(adresse: str, reseaux: list[str]) -> bool:

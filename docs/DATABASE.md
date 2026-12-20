@@ -110,6 +110,8 @@ Toute personne qui se connecte : équipe interne et clients ayant un compte.
 ### `journal_audit` — ajout seul
 Qui a fait quoi, quand, avec l'état avant/après (en JSON). `acteur` distingue un humain, le système et un agent IA (exigence IA-03). **Un déclencheur interdit toute modification ou suppression.**
 
+Actions de sécurité (D-032, D-033), lues par la page Sécurité du back-office : `connexion.echec` (`apres.motif` : `compte_inconnu`, `mot_de_passe`, `compte_desactive` ; `entite_id` vide pour un compte inconnu, l'e-mail tapé n'est jamais gardé), `connexion.blocage`, `connexion.reussie` (équipe seulement), `session.reutilisation`, `session.deconnexion_partout`. Aucune migration : ce sont de nouvelles valeurs de `action`.
+
 ### `sessions_connexion` — sessions révocables (D-032)
 Une ligne par connexion ouverte (un navigateur). Détails au § 21.
 

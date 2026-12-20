@@ -217,6 +217,7 @@ Les composants viennent de **Shadcn/UI** (cahier, section 7.1), recolorés avec 
 | Texte d'état (D-026) | `erreur` · `succes` | `TexteEtat` : icône (cercle alerte / cercle validé) + texte en `danger` ou `success` |
 | Menu du back-office (D-026) | actif · inactif | Groupes titrés ; actif = fond `brun-800`, barre `orange-clair` à gauche, icône `orange-clair`, `aria-current="page"` ; inactif = texte blanc à 80 % |
 | Actions de session (D-032) | principale · « partout » | Deux boutons côte à côte. « Se déconnecter » garde son style (contour dans *Mon compte*, texte `orange-700` + icône dans le back-office). « Déconnecter tous mes appareils » / « Déconnecter partout » est **discret** (bouton fantôme, texte `ink-muted` dans le back-office), avec une infobulle qui explique quand s'en servir ; masqué sur téléphone dans l'en-tête du back-office, faute de place |
+| Compteur de sécurité (D-033) | normal · alerte | Comme la tuile d'indicateur, sans évolution : libellé, icône, valeur, période. En alerte (comptes bloqués, jetons réutilisés, valeur > 0) : valeur et carré d'icône en `danger`. Dans le journal, les lignes d'alerte ont l'icône et le libellé en `danger` : jamais la couleur seule (icônes `ICONES_SECURITE`) |
 
 ---
 
