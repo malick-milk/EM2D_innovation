@@ -33,6 +33,11 @@ class Utilisateur(Base):
     client_id: Mapped[int | None] = mapped_column(ForeignKey("clients.id"), unique=True)
     actif: Mapped[bool] = mapped_column(Boolean, default=True)
     derniere_connexion: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Double authentification (D-034). Le secret est CHIFFRÉ (totp.chiffrer) ; il est
+    # rempli dès la préparation, mais ne compte qu'une fois l'activation confirmée.
+    totp_secret: Mapped[str | None] = mapped_column(Text)
+    totp_active_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    totp_dernier_pas: Mapped[int | None] = mapped_column(BigInteger)  # anti-rejeu
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     modifie_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -62,3 +67,20 @@ class SessionConnexion(Base):
     expire_le: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoquee_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     motif: Mapped[str | None] = mapped_column(Text)
+
+
+class CodeSecours(Base):
+    """Codes de secours de la double authentification (téléphone perdu), D-034.
+
+    Dix codes à usage unique, montrés UNE fois. On n'en garde que l'empreinte
+    SHA-256 : ils sont aléatoires (50 bits), donc un hachage lent comme Argon2,
+    indispensable pour un mot de passe choisi par un humain, n'apporterait rien.
+    """
+
+    __tablename__ = "codes_secours"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    utilisateur_id: Mapped[int] = mapped_column(ForeignKey("utilisateurs.id", ondelete="CASCADE"))
+    empreinte: Mapped[str] = mapped_column(Text)
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    utilise_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

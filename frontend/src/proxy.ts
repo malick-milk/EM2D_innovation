@@ -38,7 +38,8 @@ function pageConnexion(chemin: string): string | null {
 }
 
 export async function proxy(request: NextRequest) {
-  const surPageConnexion = request.nextUrl.pathname === "/admin/connexion";
+  // /admin/connexion et /admin/connexion/code (double authentification, D-034)
+  const surPageConnexion = request.nextUrl.pathname.startsWith("/admin/connexion");
   if (surPageConnexion || request.cookies.has(ACCES)) return NextResponse.next();
   const connexion = pageConnexion(request.nextUrl.pathname);
 

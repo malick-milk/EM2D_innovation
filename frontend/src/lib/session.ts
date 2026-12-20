@@ -18,8 +18,25 @@ import type { Utilisateur } from "@/lib/types";
 
 export const COOKIE_ACCES = "em2d_acces";
 export const COOKIE_RENOUVELLEMENT = "em2d_renouvellement";
+/** Double authentification (D-034) : mot de passe bon, code attendu (5 minutes). */
+export const COOKIE_ETAPE = "em2d_etape";
 
 export type Jetons = { jeton_acces: string; jeton_renouvellement: string; expire_dans: number };
+export type EtapeDoubleAuth = { double_authentification: true; jeton_etape: string; expire_dans: number };
+
+/**
+ * Après un mot de passe correct : soit des jetons (session ouverte), soit une étape
+ * de double authentification. Renvoie la page où aller ensuite.
+ */
+export async function suiteConnexion(reponse: Jetons | EtapeDoubleAuth, suite: string): Promise<string> {
+  if ("double_authentification" in reponse) {
+    // Le jeton d'étape reste côté serveur (cookie httpOnly), comme les jetons de session
+    (await cookies()).set(COOKIE_ETAPE, reponse.jeton_etape, optionsCookie(reponse.expire_dans));
+    return "/admin/connexion/code";
+  }
+  await enregistrerJetons(reponse);
+  return suite;
+}
 
 /** Options communes aux cookies de session. */
 export function optionsCookie(maxAgeSecondes: number) {

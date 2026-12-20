@@ -43,6 +43,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-031 | Politique de sécurité du contenu (CSP) sans nonce, compatible avec le prérendu partiel | 2026-12-20 | Acceptée |
 | D-032 | Sessions révocables : table des sessions, rotation du jeton de renouvellement et détection de réutilisation | 2026-12-20 | Acceptée |
 | D-033 | Connexion renforcée : échecs par compte, mots de passe faibles refusés, journal de sécurité | 2026-12-20 | Acceptée |
+| D-034 | Double authentification (TOTP) pour l'équipe, codes de secours, réinitialisation par l'administrateur | 2026-12-20 | Acceptée |
 
 ---
 
@@ -730,3 +731,56 @@ upgrade-insecure-requests
 - − Le journal grandit avec les attaques (une ligne par échec). Le limiteur par IP en borne le rythme ; à surveiller.
 - − Les comptes existants ne sont pas vérifiés rétroactivement : la règle s'applique aux nouveaux mots de passe.
 
+## D-034 — Double authentification (TOTP) pour l'équipe
+
+**Contexte.** Après D-031 à D-033, un mot de passe volé (faux e-mail, réutilisation sur un site piraté, logiciel espion) reste suffisant pour entrer dans le back-office et voir les clients, les factures et les finances. Les limites de D-033 freinent la devinette, pas le vol. Il faut un **second facteur** : quelque chose que l'on *possède* en plus de ce que l'on *sait*.
+
+**Options étudiées.**
+- **Code par SMS** : rejeté. Il faut un fournisseur payant, les SMS arrivent mal ou en retard, et l'échange de carte SIM (fraude courante) les détourne.
+- **Code par e-mail** : rejeté. Le site n'envoie pas encore d'e-mails, et la boîte mail est souvent protégée par… le même mot de passe.
+- **Clés matérielles / passkeys (WebAuthn)** : la meilleure protection (résistante à l'hameçonnage), mais il faut acheter des clés ou des appareils récents, et le code est bien plus complexe. À reconsidérer plus tard.
+- **TOTP (RFC 6238)** : retenu. Gratuit, fonctionne hors ligne avec Google Authenticator, Microsoft Authenticator, 2FAS ou Aegis, standard depuis 2011.
+
+**Décision.**
+1. **Pour qui.** Les comptes de l'équipe (administrateur, gestionnaire, comptable), qui peuvent l'activer depuis la nouvelle page **Mon compte**. Facultative, mais rappelée en rouge (« Protéger mon compte ») dans l'en-tête tant qu'elle est désactivée. Les clients n'y ont pas accès (403) : leur compte contient peu de données sensibles.
+2. **TOTP écrit à la main** (`auth/totp.py`, une cinquantaine de lignes avec `hmac`, `struct`, `base64`, `secrets`), plutôt qu'avec `pyotp` : l'algorithme est court, et le comprendre est le but pédagogique. Il est vérifié par les vecteurs de test officiels de la RFC 6238.
+   - Secret de 160 bits, pas de 30 secondes, 6 chiffres, SHA-1 (le seul réglage que toutes les applications comprennent).
+   - Tolérance de **±1 pas** (±30 s) pour l'horloge du téléphone.
+   - **Anti-rejeu** : le dernier pas accepté est enregistré (`totp_dernier_pas`) ; un code déjà utilisé, ou plus ancien, est refusé, même pendant ses 30 secondes de validité.
+3. **Secret chiffré en base** (Fernet : AES-128 + HMAC), avec une clé **dérivée** de `JWT_CLE` par HKDF (`info = "em2d:totp:v1"`). Une copie volée de la base ne suffit pas pour générer les codes. Pas de nouvelle variable d'environnement à gérer, et la dérivation empêche d'utiliser la même clé pour deux usages différents.
+4. **Activation en 3 étapes** : installer l'application, scanner le QR code (généré par `segno`, en SVG, affiché comme image `data:` : la CSP de D-031 l'autorise déjà et aucun HTML n'est injecté), confirmer avec un premier code. Tant que le code n'est pas confirmé, rien ne change pour la connexion.
+5. **10 codes de secours** (`XXXXX-XXXXX`, alphabet sans 0/O ni 1/I/L), montrés **une seule fois** et stockés en empreinte SHA-256 (table `codes_secours`). Chacun sert une fois. On peut en régénérer (avec un code de l'application), ce qui annule les anciens.
+6. **Connexion en deux étapes.**
+   - Mot de passe correct → l'API ne donne pas de session mais un **jeton d'étape** (JWT signé, 5 minutes, type `etape_double_auth`), qu'aucune autre route n'accepte.
+   - Le frontend le garde dans un cookie `httpOnly` et affiche la page **Code de vérification**, qui accepte le code à 6 chiffres ou un code de secours dans le même champ.
+   - **5 codes faux par compte en 15 minutes**, comme les mots de passe (`CompteurEchecs`, clé `double-auth:<id>`), motif `code_double_auth` dans le journal. La connexion réussie n'est journalisée qu'après le code.
+7. **Activer ferme les autres sessions** (motif `double_auth`) : si quelqu'un était déjà entré avec le mot de passe volé, il est mis dehors.
+8. **Désactiver** demande le mot de passe **et** un code : une session laissée ouverte sur un poste ne suffit pas.
+9. **Téléphone et codes perdus** : l'administrateur **réinitialise** depuis la page Utilisateurs (pas pour lui-même : 400). Les sessions de la personne sont fermées, l'action est journalisée comme **alerte** ; elle se reconnecte avec son seul mot de passe et réactive. Pour l'administrateur lui-même (s'il est seul), une commande lancée **sur le serveur** fait la même chose : `python -m app.modules.auth.reinitialiser_double_auth <e-mail>`. L'accès au serveur sert alors de preuve d'identité.
+10. **Verrou de ligne** (`SELECT … FOR UPDATE OF utilisateurs`) pendant chaque vérification : deux requêtes simultanées avec le même code ne peuvent pas passer toutes les deux. `OF utilisateurs` est nécessaire car le rôle est chargé par une jointure externe, que PostgreSQL refuse de verrouiller.
+
+**Vérifié :**
+- 26 nouveaux tests (263 au total) :
+  - les 5 vecteurs de la RFC 6238, la tolérance d'horloge, le rejeu, les codes mal formés, le chiffrement et le QR code ;
+  - l'activation, la fermeture des autres sessions, le refus pour les clients ;
+  - la connexion en deux étapes, le rejeu refusé, le code de secours à usage unique ;
+  - 5 codes faux → 429, jeton d'étape invalide → 401 ;
+  - la désactivation, la régénération des codes, la réinitialisation par l'administrateur, son refus sur soi-même, et la commande du serveur ;
+- migration 0009 aller-retour (0009 → 0008 → 0009) ;
+- `pip-audit` : la première version choisie, `cryptography` 46.0.7, avait **7 failles connues** (certificats X.509, PKCS#7, OpenSSL embarqué : aucune dans Fernet ni HKDF). Passage à 51.0.1, puis 0 faille. C'est pour cela qu'on relance l'audit à chaque nouvelle dépendance ;
+- build de production : `/admin/compte` en prérendu partiel, `/admin/connexion/code` statique ; parcours complet rejoué sur la build ;
+- dans le navigateur (Playwright), avec un téléphone simulé qui calcule les codes en JavaScript : activation, mauvais code, codes de secours, reconnexion avec code, connexion par code de secours, réinitialisation par l'administrateur (session fermée), connexion à nouveau en une étape, journal ; pas de débordement sur téléphone.
+
+**Conséquences.**
+- + Un mot de passe volé ne suffit plus pour les comptes protégés.
+- + Aucun service payant, aucune donnée personnelle (numéro de téléphone) à conserver.
+- + Toutes les actions (activation, code de secours utilisé, réinitialisation) apparaissent dans la page Sécurité.
+- − **Changer `JWT_CLE` rend les secrets illisibles** : tous les comptes protégés devront être réinitialisés, par l'administrateur ou par la commande du serveur. Le guide de sécurité le signale.
+- − Le TOTP ne protège pas de l'**hameçonnage en temps réel** (un faux site qui relaie aussitôt le mot de passe et le code). Seules les passkeys le font.
+- − Facultative : un membre de l'équipe peut ne jamais l'activer. Le rappel dans l'en-tête et la colonne de la page Utilisateurs rendent ce choix visible ; la rendre obligatoire est une ligne à ajouter plus tard.
+- − Deux dépendances de plus (`segno`, `cryptography`) : l'image du backend doit être reconstruite au déploiement.
+
+![Activation : QR code et clé](assets/double-auth/activation.png)
+![Les 10 codes de secours, montrés une seule fois](assets/double-auth/codes.png)
+![Page Code de vérification](assets/double-auth/page-code.png)
+![Colonne Double authentification, page Utilisateurs](assets/double-auth/utilisateurs.png)

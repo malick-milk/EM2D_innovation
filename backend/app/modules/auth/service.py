@@ -126,6 +126,35 @@ def decoder_jeton(jeton: str, type_attendu: str, settings: Settings) -> ContenuJ
         raise ErreurAuthentification from erreur
 
 
+DUREE_ETAPE = timedelta(minutes=5)
+
+
+def creer_jeton_etape(utilisateur: Utilisateur, settings: Settings) -> str:
+    """Preuve que le mot de passe était bon, en attendant le code (D-034).
+
+    Ce n'est PAS un jeton de session : son type « etape_double_auth » est refusé
+    partout ailleurs, il n'a pas de « sid », et il expire en 5 minutes.
+    """
+    maintenant = datetime.now(UTC)
+    contenu = {
+        "sub": str(utilisateur.id),
+        "type": "etape_double_auth",
+        "iat": maintenant,
+        "exp": maintenant + DUREE_ETAPE,
+    }
+    return jwt.encode(contenu, settings.jwt_cle, algorithm=ALGORITHME)
+
+
+def decoder_jeton_etape(jeton: str, settings: Settings) -> int:
+    try:
+        contenu = jwt.decode(jeton, settings.jwt_cle, algorithms=[ALGORITHME])
+        if contenu.get("type") != "etape_double_auth":
+            raise ErreurAuthentification
+        return int(contenu["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError) as erreur:
+        raise ErreurAuthentification from erreur
+
+
 def revoquer_sessions(
     db: Session, utilisateur_id: int, motif: str, sauf: uuid.UUID | None = None
 ) -> int:
@@ -184,6 +213,7 @@ def lire(utilisateur: Utilisateur) -> UtilisateurLecture:
         role=utilisateur.role.code,
         actif=utilisateur.actif,
         derniere_connexion=utilisateur.derniere_connexion,
+        double_authentification=utilisateur.totp_active_le is not None,
     )
 
 

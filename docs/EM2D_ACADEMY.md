@@ -20,7 +20,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [Intermède 4](#intermède-4--un-parcours-dachat-pensé-pour-le-téléphone-d-028) | — | Audit mobile, tri sûr côté API, formulaires GET, boutons porteurs de valeur, IntersectionObserver, frontière client / serveur (D-028) |
 | [Intermède 5](#intermède-5--mesurer-laudience-sans-espionner-d-029) | — | Analyse du trafic sans cookie : empreinte salée du jour, sendBeacon, `after()`, entonnoir de conversion en SQL (`bool_or`, `FILTER`, `array_agg`), index BRIN, simulation reproductible (D-029) |
 | [Intermède 6](#intermède-6--une-recherche-qui-pardonne-d-030) | — | pg_trgm et trigrammes, fonctions IMMUTABLE indexables, recherche en deux niveaux, seuil choisi sur les données, tri par pertinence (D-030) |
-| [Intermède 7](#intermède-7--sécuriser-avant-la-mise-en-ligne-d-031-à-d-034) | — | Audit de sécurité, politique de sécurité du contenu (CSP) et prérendu partiel, défense en profondeur, sessions révocables et rotation des jetons, force brute répartie et mots de passe faibles (D-031 à D-034) |
+| [Intermède 7](#intermède-7--sécuriser-avant-la-mise-en-ligne-d-031-à-d-034) | — | Audit de sécurité, politique de sécurité du contenu (CSP) et prérendu partiel, défense en profondeur, sessions révocables et rotation des jetons, force brute répartie et mots de passe faibles, double authentification TOTP écrite à la main (D-031 à D-034) |
 
 ---
 
@@ -2564,3 +2564,135 @@ ORDER BY echecs DESC
 LIMIT 5;
 ```
 </details>
+
+## 5. Chantier 4 : un mot de passe volé ne suffit plus (D-034)
+
+### Trois familles de preuves
+
+Pour prouver qui l'on est, on peut montrer :
+1. ce que l'on **sait** : un mot de passe ;
+2. ce que l'on **possède** : un téléphone, une clé ;
+3. ce que l'on **est** : une empreinte digitale.
+
+Le chantier 3 a rendu le mot de passe difficile à **deviner**. Il reste facile à **voler** : faux e-mail, réutilisation sur un site piraté, regard par-dessus l'épaule. La double authentification ajoute une preuve d'une **autre famille** : le voleur du mot de passe n'a pas le téléphone.
+
+### Pourquoi TOTP
+
+| | SMS | E-mail | TOTP | Passkey |
+|---|---|---|---|---|
+| Coût | payant par message | gratuit | gratuit | gratuit (appareil récent) |
+| Sans réseau | non | non | **oui** | oui |
+| Fraude connue | échange de carte SIM | même mot de passe que le site | hameçonnage en temps réel | aucune courante |
+| Complexité | fournisseur à intégrer | envoi d'e-mails à créer | **50 lignes** | élevée |
+
+TOTP est le meilleur rapport protection/simplicité pour une petite équipe. Les passkeys protègent mieux (elles sont liées au vrai nom de domaine, un faux site ne peut pas les relayer) : ce sera l'étape d'après.
+
+### Le calcul, pas à pas
+
+Le téléphone et le serveur partagent un **secret** (20 octets aléatoires), transmis une fois par le QR code. Ensuite, chacun calcule de son côté, sans jamais communiquer :
+
+1. **Le pas** : le nombre de tranches de 30 s depuis le 1ᵉʳ janvier 1970. À 10 h 00 min 15 s puis à 10 h 00 min 29 s, c'est le même pas ; à 10 h 00 min 31 s, le suivant.
+2. **L'empreinte** : `HMAC-SHA1(secret, pas)`. Le HMAC mélange le secret et le message : sans le secret, impossible de le calculer, même en connaissant le pas et mille codes précédents.
+3. **La troncature** : on lit 4 octets de l'empreinte à une position donnée par son dernier octet, puis on garde 6 chiffres.
+
+```python
+def code_au_pas(secret: str, pas: int) -> str:
+    cle = base64.b32decode(secret)
+    empreinte = hmac.new(cle, struct.pack(">Q", pas), hashlib.sha1).digest()
+    decalage = empreinte[-1] & 0x0F                     # 0 à 15
+    nombre = struct.unpack(">I", empreinte[decalage : decalage + 4])[0] & 0x7FFFFFFF
+    return str(nombre % 10**6).zfill(6)                  # « 081804 » garde son 0
+```
+
+Quatre modules de la bibliothèque standard font tout :
+- `struct.pack(">Q", pas)` écrit le pas en 8 octets, poids fort en premier (`>`), comme l'exige la RFC. `struct` traduit entre nombres Python et octets bruts : indispensable dès qu'on implémente un protocole.
+- `hmac` et `hashlib` calculent l'empreinte.
+- `base64.b32decode` : le secret est en **base 32** (A-Z, 2-7), recopiable à la main sans confondre 0 et O.
+- `secrets.token_bytes(20)` le génère. Surtout pas `random` : il est prévisible, conçu pour les simulations, pas pour la sécurité.
+
+On ne fait pas confiance à son propre code de cryptographie sans **vecteurs de test** : la RFC 6238 donne, pour un secret fixé, le code attendu à des instants précis. `tests/test_totp.py` les vérifie tous.
+
+### Accepter l'horloge, refuser le rejeu
+
+L'horloge d'un téléphone peut avoir quelques secondes d'écart, et la personne met du temps à taper. On accepte donc le pas courant, le précédent et le suivant (±30 s). Mais un code reste alors utilisable 90 secondes : quelqu'un qui le voit par-dessus l'épaule pourrait s'en servir juste après. D'où `totp_dernier_pas` : on enregistre le pas du dernier code accepté, et on refuse tout pas qui n'est **pas plus récent**.
+
+Deux requêtes simultanées avec le même code pourraient lire `totp_dernier_pas` avant que l'autre ne l'écrive. Comme pour la rotation des jetons (chantier 2), on verrouille la ligne :
+
+```python
+db.scalar(select(Utilisateur).where(Utilisateur.id == u.id).with_for_update(of=Utilisateur))
+```
+
+`of=Utilisateur` : le rôle est chargé par une **jointure externe**, et PostgreSQL refuse `FOR UPDATE` sur le côté facultatif d'une jointure externe. On précise donc quelle table verrouiller.
+
+### Le secret au repos
+
+Le serveur doit pouvoir **relire** le secret pour calculer les codes : on ne peut pas le hacher comme un mot de passe. On le **chiffre** (Fernet : AES + HMAC, de la bibliothèque `cryptography`). Une copie volée de la base ne donne alors que des secrets illisibles.
+
+Et la clé ? Plutôt qu'une nouvelle variable d'environnement à ne pas oublier, on la **dérive** de `JWT_CLE` avec HKDF et une étiquette (`info=b"em2d:totp:v1"`) : une seule clé à gérer, deux usages qui ne se mélangent pas. Le prix : changer `JWT_CLE` rend les secrets illisibles. C'est écrit dans le guide de sécurité, avec la commande qui répare.
+
+### Les codes de secours
+
+Un téléphone se perd. Dix codes à usage unique, montrés **une seule fois**, permettent d'entrer sans lui. On les stocke en empreinte SHA-256 et non en Argon2 : 29¹⁰ possibilités tirées au hasard, c'est hors de portée même avec un hachage rapide. La lenteur d'Argon2 ne sert qu'aux secrets que des humains choisissent, donc devinables.
+
+### Une nouvelle dépendance, un nouvel audit
+
+`segno` et `cryptography` entrent dans `requirements.txt`. Avant de valider, on relance `pip-audit` (§ 1) : la version choisie au départ, `cryptography` 46.0.7, avait **7 failles connues**. Aucune ne touchait Fernet ni HKDF, mais on ne livre pas un chantier de sécurité avec une bibliothèque vulnérable : passage à 51.0.1, et l'audit repasse à 0. Le réflexe à retenir : **une dépendance ajoutée, un audit relancé**.
+
+### La connexion en deux étapes
+
+Le mot de passe juste ne donne plus une session mais un **jeton d'étape** : un JWT de 5 minutes, de type `etape_double_auth`, refusé par toutes les autres routes. Next.js le range dans un cookie `httpOnly` et affiche la page du code. Le compteur d'échecs du chantier 3 s'applique aussi aux codes.
+
+### Exercices du chantier 4
+
+1. Avec Python et le secret de la RFC (`GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ`, soit « 12345678901234567890 » en base 32), calculez le code à l'instant 59 (59 secondes après le 1ᵉʳ janvier 1970). Vous devez trouver `287082`.
+2. Un attaquant connaît le mot de passe. Il essaie des codes au hasard, 5 par quart d'heure. Combien de temps lui faut-il en moyenne ? (Attention : combien de codes sont acceptés à un instant donné ?)
+3. Pourquoi l'activation **ferme-t-elle les autres sessions** du compte ?
+4. Écrivez la requête SQL qui liste les comptes de l'équipe (actifs, pas les clients) **sans** double authentification.
+5. Pourquoi la désactivation demande-t-elle le mot de passe **et** un code, alors que la personne est déjà connectée ?
+
+<details><summary>Correction de l'exercice 1</summary>
+
+```python
+import base64, hashlib, hmac, struct
+cle = base64.b32decode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")   # b"12345678901234567890"
+pas = 59 // 30                                               # 1
+h = hmac.new(cle, struct.pack(">Q", pas), hashlib.sha1).digest()
+o = h[-1] & 0x0F
+print(str((struct.unpack(">I", h[o:o + 4])[0] & 0x7FFFFFFF) % 10**8).zfill(8))
+```
+
+La RFC donne ses vecteurs en **8 chiffres** : `94287082`. Nos 6 chiffres sont les 6 derniers : `287082`, car `n % 10**6` est le reste des 8 chiffres modulo un million.
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+Avec la tolérance de ±1 pas, **3 codes** sont acceptés à chaque instant : la probabilité de réussir un essai est 3 / 1 000 000. Il faut en moyenne 1 000 000 / 3 ≈ 333 333 essais. À 5 par quart d'heure, soit 480 par jour : 333 333 / 480 ≈ **694 jours, près de 2 ans**. Il aurait pu aussi avoir de la chance plus tôt. Mais c'est **après** avoir volé le mot de passe, et chaque échec apparaît dans la page Sécurité : l'administrateur aura changé le mot de passe bien avant.
+
+C'est en écrivant ce chantier qu'on a corrigé un commentaire du code, qui annonçait « des dizaines d'années ». Refaire le calcul vaut mieux qu'une intuition.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+On active souvent la double authentification **parce qu'**on soupçonne un vol du mot de passe. Si l'intrus a déjà une session ouverte, la double authentification ne lui demanderait rien : elle ne joue qu'à la connexion. Fermer les autres sessions le met dehors ; pour revenir, il lui faudrait le code. La session en cours, elle, est gardée : la personne n'est pas déconnectée au milieu de l'activation.
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+```sql
+SELECT u.email, r.code AS role
+FROM utilisateurs u
+JOIN roles r ON r.id = u.role_id
+WHERE r.code <> 'client'
+  AND u.actif
+  AND u.totp_active_le IS NULL
+ORDER BY r.code, u.email;
+```
+
+`totp_active_le`, pas `totp_secret` : un secret peut exister sans avoir été confirmé (QR code affiché, puis abandon).
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+Une session ouverte n'est pas une preuve d'identité : un ordinateur laissé allumé, un cookie volé. Si un clic suffisait à désactiver, l'intrus qui a volé la session supprimerait la protection, puis pourrait se reconnecter plus tard avec le seul mot de passe. Exiger les deux preuves au moment de désactiver, c'est le même principe que redemander le mot de passe avant de le changer.
+</details>
+

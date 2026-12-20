@@ -22,6 +22,44 @@ class Jetons(BaseModel):
     expire_dans: int  # secondes avant expiration du jeton d'accès
 
 
+class EtapeDoubleAuth(BaseModel):
+    """Réponse à la connexion quand le compte a la double authentification (D-034)."""
+
+    double_authentification: Literal[True] = True
+    jeton_etape: str  # 5 minutes, à renvoyer avec le code
+    expire_dans: int
+
+
+class DemandeCode(BaseModel):
+    jeton_etape: str
+    # 6 chiffres, ou un code de secours « ABCDE-FGHJK »
+    code: str = Field(min_length=6, max_length=20)
+
+
+class CodeSeul(BaseModel):
+    code: str = Field(min_length=6, max_length=20)
+
+
+class DesactivationDoubleAuth(BaseModel):
+    mot_de_passe: str = Field(min_length=1, max_length=200)
+    code: str = Field(min_length=6, max_length=20)
+
+
+class StatutDoubleAuth(BaseModel):
+    active: bool
+    codes_restants: int
+
+
+class PreparationDoubleAuth(BaseModel):
+    secret: str
+    uri: str
+    qr_svg: str
+
+
+class CodesSecours(BaseModel):
+    codes: list[str]
+
+
 class DemandeRenouvellement(BaseModel):
     jeton_renouvellement: str
 
@@ -36,6 +74,7 @@ class UtilisateurLecture(BaseModel):
     role: str
     actif: bool
     derniere_connexion: datetime | None
+    double_authentification: bool = False  # D-034
 
 
 class UtilisateurCreation(BaseModel):

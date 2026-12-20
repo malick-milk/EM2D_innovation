@@ -25,7 +25,12 @@ from app.modules.auth.models import SessionConnexion, Utilisateur
 ACTIONS = {
     "tout": None,
     "echecs": ("connexion.echec", "connexion.blocage"),
-    "alertes": ("connexion.blocage", "session.reutilisation"),
+    "alertes": (
+        "connexion.blocage",
+        "session.reutilisation",
+        "double_auth.reinitialisee",
+        "double_auth.code_secours_utilise",
+    ),
 }
 
 
@@ -73,6 +78,7 @@ def _evenements_de_securite():
     return or_(
         JournalAudit.action.like("connexion.%"),
         JournalAudit.action.like("session.%"),
+        JournalAudit.action.like("double_auth.%"),
         JournalAudit.action.in_(("utilisateur.cree", "utilisateur.modifie")),
     )
 

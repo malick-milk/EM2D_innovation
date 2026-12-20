@@ -54,6 +54,7 @@ export type Utilisateur = {
   role: Role;
   actif: boolean;
   derniere_connexion: string | null;
+  double_authentification: boolean; // D-034
 };
 
 export type DemandeContact = {
@@ -466,4 +467,12 @@ export type JournalSecurite = {
   total: number;
   page: number;
   taille: number;
+};
+
+/** Double authentification (D-034). */
+export type StatutDoubleAuth = { active: boolean; codes_restants: number };
+export type EtatDoubleAuth = EtatFormulaire & {
+  qr?: string; // image data:… du QR code
+  secret?: string; // même secret, à taper à la main
+  codes?: string[]; // codes de secours, montrés une seule fois
 };

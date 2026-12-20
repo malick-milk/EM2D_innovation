@@ -104,16 +104,20 @@ Toute personne qui se connecte : équipe interne et clients ayant un compte.
 | `role_id` | → `roles` | Un rôle par utilisateur en V1 |
 | `client_id` | → `clients` | Rempli seulement pour un compte client ; unique. **Ajoutée à l'étape 2**, avec la table `clients` |
 | `actif` | boolean | Désactiver plutôt que supprimer |
+| `totp_secret`, `totp_active_le`, `totp_dernier_pas` | text, timestamptz, bigint | Double authentification, **ajoutées par D-034** (§ 22) |
 
 **Choix V1 :** un seul rôle par utilisateur. Si le fondateur a besoin d'être à la fois commercial et comptable, il garde le rôle `administrateur`. Une table `utilisateurs_roles` pourra remplacer la colonne plus tard si une même personne doit cumuler deux rôles limités.
 
 ### `journal_audit` — ajout seul
 Qui a fait quoi, quand, avec l'état avant/après (en JSON). `acteur` distingue un humain, le système et un agent IA (exigence IA-03). **Un déclencheur interdit toute modification ou suppression.**
 
-Actions de sécurité (D-032, D-033), lues par la page Sécurité du back-office : `connexion.echec` (`apres.motif` : `compte_inconnu`, `mot_de_passe`, `compte_desactive` ; `entite_id` vide pour un compte inconnu, l'e-mail tapé n'est jamais gardé), `connexion.blocage`, `connexion.reussie` (équipe seulement), `session.reutilisation`, `session.deconnexion_partout`. Aucune migration : ce sont de nouvelles valeurs de `action`.
+Actions de sécurité (D-032, D-033), lues par la page Sécurité du back-office : `connexion.echec` (`apres.motif` : `compte_inconnu`, `mot_de_passe`, `compte_desactive` ; `entite_id` vide pour un compte inconnu, l'e-mail tapé n'est jamais gardé), `connexion.blocage`, `connexion.reussie` (équipe seulement), `session.reutilisation`, `session.deconnexion_partout` ; et pour D-034 : `double_auth.activee`, `double_auth.desactivee`, `double_auth.codes_regeneres`, `double_auth.code_secours_utilise`, `double_auth.reinitialisee` (auteur vide si la commande du serveur l'a faite), avec le motif d'échec `code_double_auth`. Aucune migration : ce sont de nouvelles valeurs de `action`.
 
 ### `sessions_connexion` — sessions révocables (D-032)
 Une ligne par connexion ouverte (un navigateur). Détails au § 21.
+
+### `codes_secours` — double authentification (D-034)
+Les 10 codes à usage unique d'un compte, en empreinte. Détails au § 22.
 
 ---
 
@@ -636,3 +640,35 @@ La migration `0008_sessions_connexion.py` crée la table `sessions_connexion`. L
 - les deux `CHECK` ont arrêté un test mal écrit (une session expirée avant d'avoir été créée) ;
 - 13 nouveaux tests (209 au total).
 
+---
+
+## 22. Double authentification (D-034)
+
+La migration `0009_double_authentification.py` ajoute trois colonnes à `utilisateurs`, crée `codes_secours` et ajoute le motif `double_auth` à `sessions_connexion`.
+
+**Colonnes de `utilisateurs`.**
+
+| Colonne | Type | Règle |
+|---|---|---|
+| `totp_secret` | text | Secret partagé avec le téléphone, **chiffré** (Fernet, clé dérivée de `JWT_CLE`). Rempli dès l'affichage du QR code |
+| `totp_active_le` | timestamptz | `NULL` tant que le premier code n'est pas confirmé : c'est **elle** qui dit si la double authentification est active |
+| `totp_dernier_pas` | bigint | Numéro de la tranche de 30 s du dernier code accepté : un code n'est accepté que si son pas est **plus grand** (anti-rejeu) |
+
+`CHECK utilisateurs_totp_ck (totp_active_le IS NULL OR totp_secret IS NOT NULL)` : pas de double authentification active sans secret. L'inverse est permis : pendant l'activation, le secret existe déjà mais n'est pas confirmé.
+
+**Table `codes_secours`.**
+
+| Colonne | Type | Règle |
+|---|---|---|
+| `id` | bigint | Identité |
+| `utilisateur_id` | → `utilisateurs` | `ON DELETE CASCADE` |
+| `empreinte` | text | SHA-256 du code normalisé (sans tiret, en majuscules) ; `CHECK (empreinte ~ '^[0-9a-f]{64}$')` : un code en clair ne peut pas y entrer par erreur |
+| `cree_le`, `utilise_le` | timestamptz | `utilise_le` rempli quand le code sert : il ne servira plus |
+
+`UNIQUE (utilisateur_id, empreinte)`. On régénère en supprimant les 10 lignes du compte et en en créant 10 nouvelles.
+
+**Pourquoi SHA-256 et pas Argon2 comme les mots de passe ?** Un code de secours est tiré au hasard dans 29¹⁰ ≈ 4 × 10¹⁴ possibilités. Une empreinte lente sert à protéger les secrets **devinables** (les mots de passe choisis par des humains) ; ici, essayer toutes les valeurs reste hors de portée même avec SHA-256. On peut alors retrouver le code par un simple `WHERE empreinte = …`.
+
+**Motif `double_auth`** dans `sessions_connexion.motif` : sessions fermées par l'activation (les **autres** sessions du compte) ou par une réinitialisation. Le retour arrière de la migration les renomme `desactivation`.
+
+**Vérifié :** aller-retour 0009 → 0008 → 0009 ; 26 nouveaux tests (263 au total).

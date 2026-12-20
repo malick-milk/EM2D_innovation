@@ -54,6 +54,7 @@ const GROUPES: readonly Groupe[] = [
       { href: "/admin/messages", libelle: "Messages" },
       { href: "/admin/utilisateurs", libelle: "Utilisateurs" },
       { href: "/admin/securite", libelle: "Sécurité", roles: ["administrateur"] },
+      { href: "/admin/compte", libelle: "Mon compte" },
     ],
   },
 ];
@@ -152,14 +153,19 @@ async function Utilisateur() {
     .map((mot) => mot.charAt(0).toUpperCase())
     .join("");
   return (
-    <span className="flex items-center gap-3">
+    <Link href="/admin/compte" className="flex items-center gap-3 rounded-full py-1 pr-3 pl-1 hover:bg-creme">
       <span aria-hidden className="grid size-9 place-items-center rounded-full bg-sable text-sm font-bold text-brun">
         {initiales}
       </span>
       <span className="text-sm leading-tight">
         <span className="block font-semibold">{moi.nom_complet}</span>
-        <span className="block text-ink-muted capitalize">{moi.role}</span>
+        {/* Sans double authentification : un rappel discret, jusqu'à l'activation (D-034) */}
+        {moi.double_authentification ? (
+          <span className="block text-ink-muted capitalize">{moi.role}</span>
+        ) : (
+          <span className="block font-semibold text-danger">Protéger mon compte</span>
+        )}
       </span>
-    </span>
+    </Link>
   );
 }

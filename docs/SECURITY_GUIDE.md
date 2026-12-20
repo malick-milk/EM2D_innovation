@@ -83,6 +83,39 @@ sequenceDiagram
 
 ![Page Sécurité du back-office](assets/connexion/securite.png)
 
+### Double authentification (D-034)
+
+Pour l'équipe, facultative, activée dans **Mon compte** :
+
+```
+Mot de passe correct ──► compte protégé ? ── non ──► session ouverte
+                                │
+                               oui
+                                ▼
+            jeton d'étape (5 min, cookie httpOnly em2d_etape)
+                                ▼
+     page « Code de vérification » : code à 6 chiffres OU code de secours
+                                ▼
+                          session ouverte
+```
+
+| Règle | Valeur |
+|---|---|
+| Algorithme | TOTP, RFC 6238 : HMAC-SHA1, pas de 30 s, 6 chiffres, tolérance ±1 pas |
+| Rejeu | Un code déjà accepté (ou plus ancien) est refusé : `totp_dernier_pas` |
+| Codes faux | 5 par compte et par quart d'heure, puis 429 (comme les mots de passe) |
+| Secret | Chiffré en base (Fernet), clé dérivée de `JWT_CLE` par HKDF |
+| Codes de secours | 10, montrés une fois, stockés en SHA-256, usage unique ; régénérables avec un code |
+| Activation | Ferme les **autres** sessions (un intrus déjà entré est mis dehors) |
+| Désactivation | Mot de passe **et** code exigés |
+| Téléphone perdu | Code de secours ; sinon un administrateur réinitialise (page Utilisateurs) ; pour l'administrateur seul, la commande du serveur (§4) |
+
+> ⚠️ **Ne changez pas `JWT_CLE` à la légère** : en plus de déconnecter tout le monde, cela rend les secrets de double authentification indéchiffrables. Chaque compte protégé devra être réinitialisé (§4).
+
+![Activation : QR code et clé](assets/double-auth/activation.png)
+
+![Page Code de vérification](assets/double-auth/page-code.png)
+
 ### Pourquoi des cookies httpOnly et pas `localStorage` ?
 
 Un cookie `httpOnly` est **invisible pour le JavaScript de la page**. Si un jour une faille XSS permet d'injecter un script, ce script ne pourra pas lire les jetons pour les envoyer ailleurs. Avec `localStorage`, il le pourrait.
@@ -184,6 +217,9 @@ Dans le back-office, un `403` affiche une page claire au lieu d'une erreur techn
 | Script injecté qui charge un programme d'ailleurs ou envoie les données de la page | **Politique de sécurité du contenu** (CSP) : scripts, images et connexions limités au site, pas de `<base>`, formulaires vers le site seulement, pas de cadre ni de plugin ; violations journalisées (`/csp-rapport`) ; vérifié avec une injection simulée (D-031) | `frontend/next.config.ts`, `src/app/csp-rapport/route.ts` |
 | Introduire par mégarde du HTML non échappé | Règle ESLint `react/no-danger` : `dangerouslySetInnerHTML` interdit, l'intégration continue échoue (D-031) | `frontend/eslint.config.mjs` |
 | Fichier piégé servi comme photo | CSP propre aux photos : `default-src 'none'; sandbox`, en plus de la vérification du format à l'envoi et de `nosniff` (D-031) | `caddy/Caddyfile` |
+| Mot de passe d'un membre de l'équipe volé (hameçonnage, réutilisation) | **Double authentification** TOTP : sans le téléphone (ou un code de secours), le mot de passe ne suffit pas ; rappel « Protéger mon compte » tant qu'elle est désactivée (D-034) | `auth/totp.py`, `auth/double_auth.py` |
+| Copie de la base volée, pour générer les codes | Secrets TOTP chiffrés (Fernet, clé dérivée de `JWT_CLE`, qui n'est pas dans la base) ; codes de secours en empreinte SHA-256 (D-034) | `auth/totp.py` (`chiffrer`) |
+| Code TOTP intercepté puis rejoué, ou deviné | Anti-rejeu (`totp_dernier_pas`, verrou `FOR UPDATE`) ; 5 codes faux par compte et par quart d'heure : deviner prendrait environ 2 ans en moyenne, mot de passe déjà volé, et chaque essai s'affiche dans la page Sécurité (D-034) | `auth/double_auth.py`, `auth/routes.py` |
 | Fuite d'informations techniques | Messages d'erreur génériques ; `/api/sante` ne donne jamais le détail d'une panne | `systeme/routes.py` |
 | Écoute ou modification du trafic (Wi-Fi public) | HTTPS obligatoire : HTTP redirigé (308), HSTS un an, cookies `Secure` (étape 6) | `caddy/Caddyfile` |
 | Attaque directe de l'API, de la base ou de Redis | Rien n'est publié sauf Caddy (80, 443) ; API, base et Redis sur un réseau Docker interne sans accès Internet ; l'API répond 404 vue de l'extérieur | `docker-compose.prod.yml` |
@@ -205,6 +241,14 @@ docker compose exec backend python -m app.modules.auth.creer_admin
 
 Le mot de passe est saisi sans s'afficher (`getpass`) : il n'apparaît ni à l'écran, ni dans l'historique du terminal.
 
+Si l'administrateur (seul de son rôle) perd son téléphone **et** ses codes de secours, ou si `JWT_CLE` a changé, sa double authentification s'efface aussi depuis le serveur (D-034) :
+
+```bash
+docker compose exec backend python -m app.modules.auth.reinitialiser_double_auth admin@em2d.sn
+```
+
+Ses sessions sont fermées et l'action est journalisée (alerte dans la page Sécurité, sans auteur : c'est le serveur).
+
 ---
 
 ## 5. Limites connues (à traiter plus tard)
@@ -212,9 +256,10 @@ Le mot de passe est saisi sans s'afficher (`getpass`) : il n'apparaît ni à l'�
 | Limite | Risque | Piste |
 |---|---|---|
 | Réponse de renouvellement perdue (coupure réseau), puis nouvel essai plus de 60 s après | La session est fermée comme si le jeton avait été volé : il faut se reconnecter | Accepté : rare, et c'est le prix de la détection de réutilisation (D-032) |
-| Blocage volontaire d'un compte (5 faux mots de passe toutes les 15 min) | Le vrai titulaire ne peut plus se connecter pendant l'attaque | Visible dans la page Sécurité ; relâcher la limite pour les comptes protégés par la double authentification (D-034) (D-033) |
+| Blocage volontaire d'un compte (5 faux mots de passe toutes les 15 min) | Le vrai titulaire ne peut plus se connecter pendant l'attaque | Visible dans la page Sécurité ; relâcher plus tard la limite pour les comptes protégés par la double authentification (D-033, D-034) |
 | Pas de liste des sessions ouvertes dans l'interface | On ferme tout, ou rien, sauf la session en cours | Page « Mes appareils » (adresse IP, date) si le besoin apparaît : les données sont déjà dans `sessions_connexion` |
-| Pas de double authentification | Un mot de passe volé suffit | TOTP (application d'authentification) pour les administrateurs, après la V1 |
+| Double authentification facultative | Un membre de l'équipe qui ne l'active pas reste protégé par son seul mot de passe | Rappel dans l'en-tête et colonne dans la page Utilisateurs ; la rendre obligatoire pour l'administrateur si besoin (D-034) |
+| TOTP et hameçonnage en temps réel | Un faux site qui relaie aussitôt mot de passe **et** code ouvre une session | Passkeys (WebAuthn), liées au vrai nom de domaine (D-034) |
 | Sauvegarde une fois par nuit | Une panne grave fait perdre la journée en cours | Archivage continu des journaux PostgreSQL si le volume le justifie |
 | Pas de réinitialisation de mot de passe par e-mail | Un administrateur doit le faire | Avec l'envoi d'e-mails (service d'envoi à choisir) |
 | E-mail des comptes clients non vérifié | Une commande peut être rattachée à la fiche d'un autre ; l'historique d'avant le compte reste masqué | Vérification d'e-mail avec l'envoi d'e-mails (D-018) |
@@ -238,6 +283,8 @@ Le guide complet est [DEPLOIEMENT.md](DEPLOIEMENT.md). Liste de contrôle de sé
 - [x] Politique de sécurité du contenu (CSP), vérifiée en build de production (D-031).
 - [x] Connexion renforcée : échecs par compte, mots de passe faibles refusés, page Sécurité (D-033). Après le déploiement, consulter la page Sécurité chaque semaine.
 - [x] Sessions révocables : déconnexion immédiate, rotation du jeton de renouvellement, détection de réutilisation (D-032). Au déploiement, tous les comptes se reconnectent une fois.
+- [x] Double authentification disponible pour l'équipe, testée de bout en bout (D-034).
+- [ ] Après le déploiement : **l'activer sur le compte administrateur**, ranger ses codes de secours hors ligne (papier, gestionnaire de mots de passe), puis la faire activer par chaque membre de l'équipe (colonne de la page Utilisateurs).
 - [ ] Sur le serveur : connexion SSH par clé seulement, root interdit, pare-feu, mises à jour automatiques (DEPLOIEMENT.md §4).
 - [ ] Clé privée age en deux exemplaires hors du serveur (DEPLOIEMENT.md §5.3).
 - [ ] Premier test de restauration sur le vrai serveur, puis chaque trimestre (DEPLOIEMENT.md §6.3).

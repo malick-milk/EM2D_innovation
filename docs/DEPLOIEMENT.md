@@ -297,6 +297,10 @@ docker compose -f docker-compose.prod.yml ps
 
 La sauvegarde **avant** la mise à jour permet de revenir en arrière. Les migrations de base s'appliquent toutes seules au redémarrage de l'API. Ne déployer que ce qui est sur `main` avec une **coche verte** dans l'onglet « Actions » de GitHub (intégration continue, D-027).
 
+`--build` est indispensable : quand `requirements.txt` ou `package.json` change (par exemple `segno` et `cryptography`, ajoutés pour la double authentification, D-034), seule une reconstruction de l'image installe les nouvelles bibliothèques. Sans elle, l'API refuse de démarrer (`ModuleNotFoundError`).
+
+Après la mise à jour qui apporte D-034 : se connecter, ouvrir **Mon compte** et activer la double authentification du compte administrateur (SECURITY_GUIDE.md §6).
+
 ---
 
 ## 9. Surveiller

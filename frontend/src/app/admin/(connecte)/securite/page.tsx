@@ -30,15 +30,26 @@ const LIBELLES: Record<Action, string> = {
   "session.deconnexion_partout": "Déconnexion de tous les appareils",
   "utilisateur.cree": "Compte créé",
   "utilisateur.modifie": "Compte modifié",
+  "double_auth.activee": "Double authentification activée",
+  "double_auth.desactivee": "Double authentification désactivée",
+  "double_auth.reinitialisee": "Double authentification réinitialisée par un administrateur",
+  "double_auth.code_secours_utilise": "Connexion avec un code de secours",
+  "double_auth.codes_regeneres": "Nouveaux codes de secours",
 };
 const MOTIFS: Record<string, string> = {
   compte_inconnu: "aucun compte avec cet e-mail",
   mot_de_passe: "mauvais mot de passe",
   compte_desactive: "compte désactivé",
   trop_d_echecs: "5 échecs en 15 minutes",
+  code_double_auth: "mauvais code de double authentification",
 };
 // Ce qui mérite qu'on s'arrête : texte en rouge, en plus de l'icône et du mot
-const ALERTES = new Set<string>(["connexion.blocage", "session.reutilisation"]);
+const ALERTES = new Set<string>([
+  "connexion.blocage",
+  "session.reutilisation",
+  "double_auth.reinitialisee",
+  "double_auth.code_secours_utilise",
+]);
 
 export default function PageSecurite({ searchParams }: PageProps<"/admin/securite">) {
   return (
@@ -193,6 +204,8 @@ function Details({ e }: { e: EvenementSecurite }) {
   let texte: string | null = null;
   if (typeof d.motif === "string") texte = MOTIFS[d.motif] ?? d.motif;
   else if (typeof d.sessions_revoquees === "number") texte = `${d.sessions_revoquees} session(s) fermée(s)`;
+  else if (typeof d.autres_sessions_fermees === "number") texte = `${d.autres_sessions_fermees} autre(s) session(s) fermée(s)`;
+  else if (typeof d.codes_restants === "number") texte = `${d.codes_restants} code(s) de secours restant(s)`;
   else if (e.action === "utilisateur.cree" && typeof d.role === "string") texte = `rôle : ${d.role}`;
   else if (e.action === "utilisateur.modifie") {
     const morceaux = [];

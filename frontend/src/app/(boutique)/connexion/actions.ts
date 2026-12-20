@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { API_URL_SERVEUR, messageErreur } from "@/lib/api";
-import { enregistrerJetons, enTeteAdresseVisiteur, fermerSession, type Jetons } from "@/lib/session";
+import { enregistrerJetons, enTeteAdresseVisiteur, fermerSession, suiteConnexion, type EtapeDoubleAuth, type Jetons } from "@/lib/session";
 import type { EtatFormulaire, Utilisateur } from "@/lib/types";
 
 const texte = (f: FormData, cle: string) => String(f.get(cle) ?? "").trim();
@@ -36,7 +36,10 @@ export async function connecterClient(_p: EtatFormulaire, f: FormData): Promise<
   if (reponse.status === 422) return { erreur: "Saisissez une adresse e-mail valide." };
   if (!reponse.ok) return { erreur: "E-mail ou mot de passe incorrect." };
 
-  const jetons = (await reponse.json()) as Jetons;
+  const corps = (await reponse.json()) as Jetons | EtapeDoubleAuth;
+  // Double authentification : seuls les comptes de l'équipe l'ont (D-034)
+  if ("double_authentification" in corps) redirect(await suiteConnexion(corps, "/admin"));
+  const jetons = corps;
   await enregistrerJetons(jetons);
   // Un membre de l'équipe qui se connecte ici est envoyé vers son back-office
   const moi = await fetch(`${API_URL_SERVEUR}/api/auth/moi`, {

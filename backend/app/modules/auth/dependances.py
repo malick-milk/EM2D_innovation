@@ -6,6 +6,7 @@
 `administrateur` a toujours accès : inutile de le répéter sur chaque route.
 """
 
+import uuid
 from collections.abc import Callable
 from typing import Annotated
 
@@ -42,6 +43,20 @@ def utilisateur_courant(
         # coupe l'accès tout de suite, au lieu d'attendre 15 minutes (D-032).
         sessions.active(db, contenu.session_id, contenu.utilisateur_id)
         return utilisateur_actif(db, contenu.utilisateur_id)
+    except ErreurAuthentification:
+        raise NON_CONNECTE from None
+
+
+def session_courante(
+    identifiants: Annotated[HTTPAuthorizationCredentials | None, Depends(_schema_bearer)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> uuid.UUID:
+    """L'identifiant de la session de la requête. À utiliser APRÈS utilisateur_courant,
+    qui a déjà vérifié le jeton et la session (D-034 : « fermer les AUTRES sessions »)."""
+    if identifiants is None:
+        raise NON_CONNECTE
+    try:
+        return decoder_jeton(identifiants.credentials, "acces", settings).session_id
     except ErreurAuthentification:
         raise NON_CONNECTE from None
 
