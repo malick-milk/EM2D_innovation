@@ -40,6 +40,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-028 | Parcours d'achat : mobile d'abord, tri, barre d'achat, étapes | 2026-12-18 | Acceptée |
 | D-029 | Mesure d'audience maison, sans cookie ni donnée personnelle | 2026-12-18 | Acceptée |
 | D-030 | Recherche tolérante : écriture et fautes de frappe (pg_trgm), tri par pertinence | 2026-12-18 | Acceptée |
+| D-031 | Politique de sécurité du contenu (CSP) sans nonce, compatible avec le prérendu partiel | 2026-12-20 | Acceptée |
 
 ---
 
@@ -591,3 +592,45 @@ Options :
 - − Une recherche sans résultat exact coûte deux requêtes de comptage au lieu d'une : négligeable à cette échelle.
 - + Quand le niveau 2 a servi, l'API le signale (`approchee: true` dans la réponse de `/api/produits`) et la boutique l'annonce : « 1 produit proche », puis « Aucun produit ne correspond exactement à « imprimente ». Voici les plus proches ». Sans cela, le client croirait à une erreur du site.
 - − Les mesures d'audience déjà enregistrées gardent le nombre de résultats **de leur époque** : une recherche « wifi » d'hier reste « sans résultat » dans l'historique, c'est voulu (c'est ce que le client a vu).
+
+---
+
+## D-031 — Politique de sécurité du contenu (CSP) sans nonce, compatible avec le prérendu partiel
+
+**Contexte.** L'audit de sécurité avant la mise en ligne (2026-12-20) a montré que les dépendances étaient saines (`npm audit`, `pip-audit` : 0 faille connue) et que HTTPS, HSTS et les cookies étaient bien réglés. Il manquait en revanche une **politique de sécurité du contenu** (CSP) : la liste, envoyée dans un en-tête HTTP, de ce que le navigateur a le droit de charger et d'exécuter. Sans elle, un script injecté dans une page s'exécuterait sans limite : il pourrait charger un programme depuis un autre site, envoyer les données de la page ailleurs, détourner les liens avec une balise `<base>`.
+
+La CSP la plus stricte repose sur un **nonce** : un jeton aléatoire, différent à chaque requête, que seuls les scripts légitimes portent. La documentation de Next.js 16 est claire : un nonce exige que **toutes** les pages soient rendues à chaque requête, et il est **incompatible avec le prérendu partiel**. Or le site l'utilise (`cacheComponents`) : l'enveloppe statique des pages est produite au build, avant toute requête, donc sans nonce. Ses scripts seraient bloqués et le site ne fonctionnerait plus. L'autre piste, l'intégrité des sous-ressources (SRI), est encore expérimentale et ne couvre pas les scripts en ligne que Next.js écrit dans chaque page.
+
+**Décision.** Une CSP **sans nonce**, envoyée par Next.js (`next.config.ts`, donc active aussi en développement, où les erreurs se voient tout de suite) :
+
+```
+default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';
+img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none';
+base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none';
+worker-src 'self'; manifest-src 'self'; report-uri /csp-rapport; report-to csp;
+upgrade-insecure-requests
+```
+
+1. **`script-src` garde `'unsafe-inline'`**, c'est le prix du prérendu partiel. Tout le reste est verrouillé :
+   - aucun script, image ou connexion vers un autre domaine ;
+   - pas de `<base>` détournée ;
+   - formulaires vers le site seulement ;
+   - le site ne peut pas être affiché dans un cadre ;
+   - pas de plugin.
+   Même si une injection passait, elle ne pourrait ni charger un programme d'ailleurs ni envoyer les données à un autre site.
+2. **La défense principale contre l'injection de script reste l'échappement de React.** Elle est verrouillée par la règle ESLint **`react/no-danger`** : `dangerouslySetInnerHTML` est interdit partout, et l'intégration continue échoue s'il apparaît.
+3. **Photos servies par Caddy** : leur propre CSP, `default-src 'none'; img-src 'self'; sandbox`. Si un fichier déguisé passait le contrôle d'envoi (format lu dans les premiers octets), il ne pourrait rien exécuter.
+4. **Rapports de violation** : le navigateur signale chaque blocage à `/csp-rapport`, un Route Handler qui écrit une ligne dans le journal (`CSP bloquée : …`). Il accepte les deux formats (ancien `report-uri`, nouveau `report-to`), limite la taille à 8 ko et ne stocke rien.
+5. En développement seulement : `'unsafe-eval'` (rechargement à chaud de React), l'origine de l'API dans `img-src` (les photos viennent de `http://localhost:8000`), pas de `upgrade-insecure-requests`.
+
+**Vérifié :**
+- en développement **et** avec la build de production : boutique, recherche, fiche avec photo, ajout au panier, panier, commande, connexion et 9 pages du back-office, avec **0 violation** ;
+- injection simulée : un script de `https://pirate.example` est **bloqué**, un `fetch` vers ce domaine est **bloqué**, une balise `<base>` vers ce domaine est **ignorée** ;
+- `/csp-rapport` lit les deux formats, ignore un corps invalide et refuse plus de 8 ko (413).
+
+**Conséquences.**
+- + Une injection de script, si elle arrivait, ne pourrait ni charger un programme d'ailleurs ni envoyer de données ailleurs.
+- + Le prérendu partiel et le cache sont conservés : aucune perte de vitesse.
+- + On saura en production si la CSP bloque quelque chose de légitime (journal du frontend).
+- − `'unsafe-inline'` laisse passer un script **en ligne** injecté. Cela suppose qu'une injection ait réussi malgré React, ce que `react/no-danger` rend très improbable. À revoir quand Next.js permettra les nonces avec le prérendu partiel, ou quand SRI ne sera plus expérimental.
+- − Ajouter un service extérieur (paiement en ligne, carte, statistiques tierces) demandera d'ajouter son domaine à la politique : c'est voulu, chaque ouverture doit être une décision.

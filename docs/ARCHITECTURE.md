@@ -103,6 +103,7 @@ em2d_innovation/
 │       │   ├── layout.tsx      # gabarit racine (police, langue)
 │       │   ├── (boutique)/     # site public : accueil, boutique, fiche produit, contact
 │       │   ├── mesure/         # Route Handler : reçoit la balise d'audience, relaie à l'API (D-029)
+│       │   ├── csp-rapport/    # Route Handler : journalise les violations de la CSP (D-031)
 │       │   └── admin/          # back-office : connexion, produits, messages, comptes
 │       ├── components/         # carte produit, commande, pagination, ui/ (composants shadcn)
 │       └── lib/

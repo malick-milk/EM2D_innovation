@@ -128,6 +128,9 @@ Dans le back-office, un `403` affiche une page claire au lieu d'une erreur techn
 | Lien secret de suivi de commande recopié dans les statistiques | `/suivi/<jeton>` est enregistré `/suivi` : le jeton n'entre jamais dans la table `visites` (testé) | `audience/collecte.py` (`enregistrer`) |
 | Statistiques gonflées par un autre site ou un script | `/mesure` n'accepte que les requêtes de **notre** origine et 2 000 octets au plus ; l'API limite à 600 mesures par IP et par heure et écarte les robots connus ; les visites de l'équipe connectée ne sont pas comptées | `frontend/src/app/mesure/route.ts`, `audience/routes.py` |
 | Fausser la recherche avec `%`, `_` ou une expression régulière | Le texte reçu passe en paramètre, puis par `compacter()`, qui ne garde que `a-z` et `0-9`, avant d'entrer dans un `LIKE` ou un `~` : aucun caractère spécial n'y arrive ; un mot fait de ponctuation seule est écarté (sinon `'%%'` trouverait tout) ; 6 mots au plus (testé avec `%`, `_`, `\`, `' OR 1=1 --`) (D-030) | `catalogue/service.py` (`_mot_present`) |
+| Script injecté qui charge un programme d'ailleurs ou envoie les données de la page | **Politique de sécurité du contenu** (CSP) : scripts, images et connexions limités au site, pas de `<base>`, formulaires vers le site seulement, pas de cadre ni de plugin ; violations journalisées (`/csp-rapport`) ; vérifié avec une injection simulée (D-031) | `frontend/next.config.ts`, `src/app/csp-rapport/route.ts` |
+| Introduire par mégarde du HTML non échappé | Règle ESLint `react/no-danger` : `dangerouslySetInnerHTML` interdit, l'intégration continue échoue (D-031) | `frontend/eslint.config.mjs` |
+| Fichier piégé servi comme photo | CSP propre aux photos : `default-src 'none'; sandbox`, en plus de la vérification du format à l'envoi et de `nosniff` (D-031) | `caddy/Caddyfile` |
 | Fuite d'informations techniques | Messages d'erreur génériques ; `/api/sante` ne donne jamais le détail d'une panne | `systeme/routes.py` |
 | Écoute ou modification du trafic (Wi-Fi public) | HTTPS obligatoire : HTTP redirigé (308), HSTS un an, cookies `Secure` (étape 6) | `caddy/Caddyfile` |
 | Attaque directe de l'API, de la base ou de Redis | Rien n'est publié sauf Caddy (80, 443) ; API, base et Redis sur un réseau Docker interne sans accès Internet ; l'API répond 404 vue de l'extérieur | `docker-compose.prod.yml` |
@@ -161,6 +164,7 @@ Le mot de passe est saisi sans s'afficher (`getpass`) : il n'apparaît ni à l'�
 | Pas de réinitialisation de mot de passe par e-mail | Un administrateur doit le faire | Avec l'envoi d'e-mails (service d'envoi à choisir) |
 | E-mail des comptes clients non vérifié | Une commande peut être rattachée à la fiche d'un autre ; l'historique d'avant le compte reste masqué | Vérification d'e-mail avec l'envoi d'e-mails (D-018) |
 | `/mesure` est public | Un script patient, qui change d'adresse IP, peut gonfler les visites | Ce sont des statistiques : le chiffre d'affaires reste celui des commandes. Détecter les pics anormaux si besoin |
+| CSP avec `'unsafe-inline'` pour les scripts | Un script **en ligne** injecté s'exécuterait (mais ne pourrait rien charger ni envoyer ailleurs) | Nonces quand Next.js les permettra avec le prérendu partiel, ou SRI quand il ne sera plus expérimental (D-031) |
 | Les pièces justificatives sont en clair sur le disque du serveur | Une copie du disque les expose (les **sauvegardes**, elles, sont chiffrées depuis l'étape 6) | Disque chiffré chez l'hébergeur, si proposé |
 
 ---
@@ -175,6 +179,8 @@ Le guide complet est [DEPLOIEMENT.md](DEPLOIEMENT.md). Liste de contrôle de sé
 - [x] `PROXIES_DE_CONFIANCE` : la valeur par défaut (réseaux privés) convient, car seul Next.js, sur le réseau interne, peut joindre l'API ; Caddy remplace l'en-tête `X-Forwarded-For` envoyé par le visiteur par son adresse réelle.
 - [x] Mot de passe PostgreSQL obligatoire ; ports de la base et de Redis non exposés.
 - [x] Sauvegardes chiffrées, restauration testée (vérifiée de bout en bout, D-027).
+- [x] Dépendances sans faille connue : `npm audit --omit=dev` et `pip-audit -r requirements.txt` (0 le 2026-12-20). À relancer avant chaque mise à jour.
+- [x] Politique de sécurité du contenu (CSP), vérifiée en build de production (D-031).
 - [ ] Sur le serveur : connexion SSH par clé seulement, root interdit, pare-feu, mises à jour automatiques (DEPLOIEMENT.md §4).
 - [ ] Clé privée age en deux exemplaires hors du serveur (DEPLOIEMENT.md §5.3).
 - [ ] Premier test de restauration sur le vrai serveur, puis chaque trimestre (DEPLOIEMENT.md §6.3).

@@ -306,6 +306,7 @@ La sauvegarde **avant** la mise à jour permet de revenir en arrière. Les migra
 | État des services | `docker compose -f docker-compose.prod.yml ps` | un service `unhealthy` ou `restarting` |
 | Sauvegarde de la nuit | `docker compose -f docker-compose.prod.yml logs --tail 20 sauvegarde` | `ÉCHEC`, ou `sauvegarde` en `unhealthy` (aucune réussite depuis 26 h) |
 | Erreurs du site | `docker compose -f docker-compose.prod.yml logs --tail 50 frontend backend` | `Catalogue indisponible`, traces d'erreur |
+| Politique de sécurité (CSP) | `docker compose -f docker-compose.prod.yml logs frontend \| grep "CSP bloquée"` | Des lignes répétées sur une même page : une ressource légitime est bloquée (à ajouter à la politique, D-031) ; isolées et venant d'extensions du navigateur : sans gravité |
 | Espace disque | `df -h /` | plus de 80 % utilisés |
 | Disponibilité vue de l'extérieur | un service gratuit de surveillance qui appelle `https://DOMAINE` toutes les 5 minutes | alerte par e-mail ou SMS |
 
