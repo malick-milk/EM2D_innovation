@@ -310,11 +310,17 @@ Après la mise à jour qui apporte D-034 : se connecter, ouvrir **Mon compte** e
 | État des services | `docker compose -f docker-compose.prod.yml ps` | un service `unhealthy` ou `restarting` |
 | Sauvegarde de la nuit | `docker compose -f docker-compose.prod.yml logs --tail 20 sauvegarde` | `ÉCHEC`, ou `sauvegarde` en `unhealthy` (aucune réussite depuis 26 h) |
 | Erreurs du site | `docker compose -f docker-compose.prod.yml logs --tail 50 frontend backend` | `Catalogue indisponible`, traces d'erreur |
+| Incidents de l'API (D-035) | `docker compose -f docker-compose.prod.yml logs backend \| grep -E "ERROR\|WARNING"` | `Incident … erreur inattendue` (un bug, avec sa pile d'appels) ; `base de données indisponible` ou `Redis indisponible` répétés |
+| Erreur signalée par un client | `docker compose -f docker-compose.prod.yml logs backend \| grep -A 30 <référence>` (référence à 8 caractères, message de l'API) ou `logs frontend \| grep -B 5 -A 30 <référence>` (référence en chiffres, page « Réessayer ») | la pile d'appels qui explique l'erreur |
 | Politique de sécurité (CSP) | `docker compose -f docker-compose.prod.yml logs frontend \| grep "CSP bloquée"` | Des lignes répétées sur une même page : une ressource légitime est bloquée (à ajouter à la politique, D-031) ; isolées et venant d'extensions du navigateur : sans gravité |
 | Espace disque | `df -h /` | plus de 80 % utilisés |
 | Disponibilité vue de l'extérieur | un service gratuit de surveillance qui appelle `https://DOMAINE` toutes les 5 minutes | alerte par e-mail ou SMS |
 
 Les journaux Docker sont plafonnés (3 × 10 Mo par service) : ils ne rempliront pas le disque.
+
+**Niveau du journal technique** : `JOURNAL_NIVEAU=DEBUG` dans `.env` puis `docker compose -f docker-compose.prod.yml up -d backend` le temps d'une enquête, et retour à `INFO` ensuite (le niveau DEBUG est bavard).
+
+**Arrêt propre** : `docker compose stop` envoie SIGTERM au processus n° 1 du conteneur. Les commandes de l'API commencent par `exec uvicorn` pour qu'uvicorn **soit** ce processus : il termine les requêtes en cours puis ferme PostgreSQL et Redis (ligne `Arrêt : connexions PostgreSQL et Redis fermées` dans le journal). Sans `exec`, c'est `sh` qui reçoit le signal, ne le transmet pas, et Docker tue tout au bout de 10 secondes (D-035).
 
 ---
 

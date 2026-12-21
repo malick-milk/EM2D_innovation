@@ -199,16 +199,20 @@ def _mettre_en_forme(feuille, df: pd.DataFrame, unites: list[str] | None = None)
 
 
 def excel(db: Session, kpi: Kpi) -> bytes:
-    tampon = BytesIO()
-    with pd.ExcelWriter(tampon, engine="openpyxl") as classeur:
-        for nom, df in _feuilles(db, kpi).items():
-            df.to_excel(classeur, sheet_name=nom, index=False)
-            unites = [u for _, _, u in SYNTHESE] if nom == "Synthèse" else None
-            _mettre_en_forme(classeur.sheets[nom], df, unites)
-        classeur.book.properties.title = (
-            f"Rapport EM2D Innovation du {kpi.periode.debut:%d/%m/%Y} au {kpi.periode.fin:%d/%m/%Y}"
-        )
-    return tampon.getvalue()
+    # Deux `with` imbriqués, refermés dans l'ordre inverse de leur ouverture : le classeur
+    # d'abord (il écrit ses dernières données dans le tampon), puis le tampon. Le contenu
+    # est lu AVANT la fermeture du tampon : après, getvalue() lèverait ValueError.
+    with BytesIO() as tampon:
+        with pd.ExcelWriter(tampon, engine="openpyxl") as classeur:
+            for nom, df in _feuilles(db, kpi).items():
+                df.to_excel(classeur, sheet_name=nom, index=False)
+                unites = [u for _, _, u in SYNTHESE] if nom == "Synthèse" else None
+                _mettre_en_forme(classeur.sheets[nom], df, unites)
+            classeur.book.properties.title = (
+                f"Rapport EM2D Innovation du {kpi.periode.debut:%d/%m/%Y}"
+                f" au {kpi.periode.fin:%d/%m/%Y}"
+            )
+        return tampon.getvalue()
 
 
 # --- PDF ------------------------------------------------------------------------------------

@@ -99,18 +99,18 @@ def qr_svg(contenu: str) -> str:
     svg_inline() conviendrait pour du SVG collé dans le HTML, mais il omet l'espace de noms
     xmlns : servi seul (image data:), le navigateur ne le reconnaîtrait pas comme SVG.
     """
-    tampon = io.BytesIO()
-    segno.make(contenu, error="m").save(
-        tampon,
-        kind="svg",
-        scale=5,
-        dark="#2B1E17",
-        light="#FFFFFF",
-        xmldecl=False,
-        svgclass=None,
-        lineclass=None,
-    )
-    return tampon.getvalue().decode()
+    with io.BytesIO() as tampon:  # fermé en sortie du bloc, même si segno échoue
+        segno.make(contenu, error="m").save(
+            tampon,
+            kind="svg",
+            scale=5,
+            dark="#2B1E17",
+            light="#FFFFFF",
+            xmldecl=False,
+            svgclass=None,
+            lineclass=None,
+        )
+        return tampon.getvalue().decode()
 
 
 def secret_lisible(secret: str) -> str:

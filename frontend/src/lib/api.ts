@@ -27,16 +27,52 @@ export class ErreurApi extends Error {
   }
 }
 
-/** Lit le message d'erreur de FastAPI : {"detail": "..."} ou une liste d'erreurs Pydantic. */
+// --- Ressources réseau (D-035) -------------------------------------------------------
+// Chaque appel à l'API ouvre une connexion. Deux règles pour qu'elle soit toujours rendue :
+// 1. un DÉLAI maximal : une API bloquée ne doit pas bloquer la page indéfiniment ;
+// 2. un corps de réponse toujours CONSOMMÉ (lu) ou ANNULÉ : avec le fetch de Node.js
+//    (undici), un corps jamais lu garde la connexion occupée jusqu'au passage du
+//    ramasse-miettes. C'est l'équivalent d'un flux jamais fermé.
+
+/** Délai des appels ordinaires à l'API, en millisecondes. */
+export const DELAI_API = 10_000;
+/** Délai des documents (PDF, Excel, pièces) : plus lourds à produire. */
+export const DELAI_FICHIER = 30_000;
+
+/** Un délai maximal, combiné au signal d'annulation de l'appelant s'il en a un. */
+export function avecDelai(millisecondes: number, signal?: AbortSignal | null): AbortSignal {
+  const delai = AbortSignal.timeout(millisecondes);
+  // AbortSignal.any : annulé dès que L'UN des deux l'est (délai écoulé OU appelant)
+  return signal ? AbortSignal.any([signal, delai]) : delai;
+}
+
+/** Ferme le corps d'une réponse qu'on n'utilisera pas (avant un redirect, par exemple). */
+export async function libererCorps(reponse: Response): Promise<void> {
+  try {
+    await reponse.body?.cancel();
+  } catch {
+    // Déjà lu ou déjà fermé : rien à libérer.
+  }
+}
+
+/** Lit le message d'erreur de FastAPI : {"detail": "..."} ou une liste d'erreurs Pydantic.
+ *  Lire le corps (json) le consomme : la connexion est libérée dans tous les cas. */
 export async function messageErreur(reponse: Response): Promise<string> {
   try {
     const corps = await reponse.json();
-    if (typeof corps.detail === "string") return corps.detail;
+    if (typeof corps.detail === "string") {
+      // Incident côté API (D-035) : la référence permet de retrouver la pile d'appels
+      // dans le journal technique. On l'affiche si le message ne la contient pas déjà.
+      const reference = typeof corps.reference === "string" ? corps.reference : null;
+      return reference && !corps.detail.includes(reference)
+        ? `${corps.detail} (référence ${reference})`
+        : corps.detail;
+    }
     if (Array.isArray(corps.detail)) {
       return corps.detail.map((e: { msg: string }) => e.msg.replace(/^Value error, /, "")).join(" ; ");
     }
   } catch {
-    // corps vide ou non JSON
+    // corps vide ou non JSON : json() a tout de même lu le corps jusqu'au bout
   }
   return `Erreur ${reponse.status}`;
 }
@@ -178,7 +214,10 @@ export async function lireSuivi(jeton: string): Promise<Suivi | null> {
     cache: "no-store",
     signal: AbortSignal.timeout(5000),
   });
-  if (reponse.status === 404 || reponse.status === 422) return null;
+  if (reponse.status === 404 || reponse.status === 422) {
+    await libererCorps(reponse); // « lien inconnu » : le corps ne sera pas lu (D-035)
+    return null;
+  }
   if (!reponse.ok) throw new ErreurApi(reponse.status, await messageErreur(reponse));
   return (await reponse.json()) as Suivi;
 }

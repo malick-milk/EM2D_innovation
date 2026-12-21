@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { classesBouton } from "@/components/ui/classes";
 import { formatDate } from "@/lib/format";
-import { apiAdmin, utilisateurConnecte } from "@/lib/session";
+import { apiAdminSiAutorise, utilisateurConnecte } from "@/lib/session";
 import type { Utilisateur } from "@/lib/types";
 import { basculerUtilisateur } from "../../actions";
 import { reinitialiserDoubleAuth } from "../../actions-compte";
@@ -27,9 +27,11 @@ export default function Utilisateurs() {
 }
 
 async function Contenu() {
-  const [reponse, moi] = await Promise.all([apiAdmin("/api/admin/utilisateurs"), utilisateurConnecte()]);
-  if (reponse.status === 403) return <p className="mt-6">Seul un administrateur gère les comptes.</p>;
-  const utilisateurs = (await reponse.json()) as Utilisateur[];
+  const [utilisateurs, moi] = await Promise.all([
+    apiAdminSiAutorise<Utilisateur[]>("/api/admin/utilisateurs"),
+    utilisateurConnecte(),
+  ]);
+  if (utilisateurs === null) return <p className="mt-6">Seul un administrateur gère les comptes.</p>;
 
   return (
     <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_380px]">

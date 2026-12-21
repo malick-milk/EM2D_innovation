@@ -18,6 +18,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.audit import journaliser
+from app.core.fichiers import annuler_si_rollback, ecrire_atomiquement, effacer_apres_commit
 from app.core.sequences import DAKAR
 from app.modules.catalogue.service import format_image
 from app.modules.erp.models import (
@@ -145,9 +146,10 @@ def supprimer_depense(db: Session, depense: Depense, dossier: str, auteur_id: in
     db.delete(depense)
     db.flush()
     if piece:
-        # Le fichier est effacé après la ligne : au pire, un fichier orphelin, jamais
-        # une dépense qui pointe vers un fichier disparu
-        (Path(dossier) / piece).unlink(missing_ok=True)
+        # Effacé seulement APRÈS le commit (fait par la route) : si le commit échoue, la
+        # dépense existe toujours et sa pièce aussi (D-035). Avant, le fichier partait
+        # dès le flush : un commit raté laissait une dépense sans sa pièce.
+        effacer_apres_commit(db, Path(dossier) / piece)
 
 
 def format_piece(contenu: bytes) -> str | None:
@@ -168,8 +170,8 @@ def joindre_piece(
         raise ErreurFinance("Format refusé : PDF, JPEG, PNG ou WebP uniquement.")
     nom = f"{uuid.uuid4().hex}.{extension}"
     racine = Path(dossier)
-    racine.mkdir(parents=True, exist_ok=True)
-    (racine / nom).write_bytes(contenu)
+    ecrire_atomiquement(racine / nom, contenu)
+    annuler_si_rollback(db, racine / nom)  # commit raté : la nouvelle pièce disparaît
     ancienne = depense.piece_justificative
     depense.piece_justificative = nom
     journaliser(
@@ -183,7 +185,8 @@ def joindre_piece(
     )
     db.flush()
     if ancienne:
-        (racine / ancienne).unlink(missing_ok=True)
+        # L'ancienne pièce n'est effacée qu'après le commit de la route (D-035)
+        effacer_apres_commit(db, racine / ancienne)
     return depense
 
 

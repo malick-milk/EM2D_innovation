@@ -555,3 +555,13 @@ Sur l'accueil du back-office, une carte « Visites du site (7 jours) » rappelle
 ![Résultats approchés : le compteur et l'encadré le disent, au téléphone](assets/recherche/approchee-tel.png)
 
 ![Résultats approchés sur ordinateur](assets/recherche/approchee-pc.png)
+
+## 15. Pages d'erreur (D-035)
+
+- **Boutique** (`(boutique)/error.tsx`) : titre « Le catalogue est momentanément indisponible », texte rassurant en `ink-muted`, bouton primaire « Réessayer ». Le cadre du site (en-tête, pied de page) reste affiché : le visiteur n'est pas perdu.
+- **Back-office** (`admin/(connecte)/error.tsx`) : carte blanche, bouton « Réessayer » (icône `ICONES.annuler`) et lien secondaire « Tableau de bord ».
+- **Erreur du gabarit racine** (`global-error.tsx`) : page autonome sur fond `creme`, nom « EM2D Innovation » en `orange-700`, même bouton primaire. Elle ne peut pas compter sur le layout (polices comprises) : elle importe `globals.css` et retombe sur la police système.
+- **Référence** (`components/reference-erreur.tsx`) : une ligne `text-sm` `ink-muted` sous le texte, « Référence à communiquer au support : 2152543723 », la valeur en `font-mono` et `select-all` (un clic la sélectionne entière, pour la copier). Elle n'apparaît que pour une erreur serveur (qui a un `digest`).
+- Jamais de message technique, de pile d'appels ni de code HTTP brut dans ces pages.
+
+![Page d'erreur de la boutique, API arrêtée, avec sa référence](assets/robustesse/erreur-reference.png)

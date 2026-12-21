@@ -9,9 +9,9 @@
  */
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { API_URL_SERVEUR, messageErreur, TAG_CATALOGUE } from "@/lib/api";
+import { API_URL_SERVEUR, libererCorps, messageErreur, TAG_CATALOGUE } from "@/lib/api";
 import { cookies } from "next/headers";
-import { apiAdmin, COOKIE_ETAPE, enregistrerJetons, enTeteAdresseVisiteur, fermerSession, suiteConnexion } from "@/lib/session";
+import { apiAdmin, apiAdminAction, COOKIE_ETAPE, enregistrerJetons, enTeteAdresseVisiteur, fermerSession, suiteConnexion } from "@/lib/session";
 import type { EtatFormulaire, ProduitAdmin } from "@/lib/types";
 
 const texte = (f: FormData, cle: string) => String(f.get(cle) ?? "").trim();
@@ -30,9 +30,12 @@ export async function seConnecter(_p: EtatFormulaire, f: FormData): Promise<Etat
   } catch {
     return { erreur: "Le service est indisponible. Réessayez dans quelques minutes." };
   }
-  if (reponse.status === 429) return { erreur: "Trop de tentatives. Réessayez dans 15 minutes." };
-  if (reponse.status === 422) return { erreur: "Saisissez une adresse e-mail valide." };
-  if (!reponse.ok) return { erreur: "E-mail ou mot de passe incorrect." };
+  if (!reponse.ok) {
+    await libererCorps(reponse); // notre propre message : le corps ne sera pas lu (D-035)
+    if (reponse.status === 429) return { erreur: "Trop de tentatives. Réessayez dans 15 minutes." };
+    if (reponse.status === 422) return { erreur: "Saisissez une adresse e-mail valide." };
+    return { erreur: "E-mail ou mot de passe incorrect." };
+  }
   // Avec la double authentification, on passe d'abord par la page du code (D-034)
   redirect(await suiteConnexion(await reponse.json(), "/admin")); // exception spéciale : hors d'un try/catch
 }
@@ -53,10 +56,16 @@ export async function verifierCode(_p: EtatFormulaire, f: FormData): Promise<Eta
   } catch {
     return { erreur: "Le service est indisponible. Réessayez dans quelques minutes." };
   }
-  if (reponse.status === 429) return { erreur: "Trop d'essais. Réessayez dans 15 minutes." };
-  if (reponse.status === 422) return { erreur: "Saisissez les 6 chiffres affichés par l'application, ou un code de secours." };
+  if (reponse.status === 429 || reponse.status === 422) {
+    await libererCorps(reponse);
+    return {
+      erreur: reponse.status === 429
+        ? "Trop d'essais. Réessayez dans 15 minutes."
+        : "Saisissez les 6 chiffres affichés par l'application, ou un code de secours.",
+    };
+  }
   if (!reponse.ok) {
-    const message = await messageErreur(reponse);
+    const message = await messageErreur(reponse); // lit (donc ferme) le corps
     if (message.startsWith("Étape expirée")) {
       magasin.delete(COOKIE_ETAPE);
       redirect("/admin/connexion");
@@ -122,7 +131,7 @@ export async function enregistrerProduit(_p: EtatFormulaire, f: FormData): Promi
 }
 
 export async function archiverProduit(f: FormData) {
-  await apiAdmin(`/api/admin/produits/${texte(f, "id")}/archiver`, { method: "POST" });
+  await apiAdminAction(`/api/admin/produits/${texte(f, "id")}/archiver`, { method: "POST" });
   updateTag(TAG_CATALOGUE);
 }
 
@@ -135,19 +144,20 @@ export async function ajouterImage(_p: EtatFormulaire, f: FormData): Promise<Eta
   // Pas de Content-Type : fetch le calcule lui-même pour un FormData (multipart)
   const reponse = await apiAdmin(`/api/admin/produits/${texte(f, "id")}/images`, { method: "POST", body: envoi });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   updateTag(TAG_CATALOGUE);
   return { succes: "Photo ajoutée." };
 }
 
 export async function supprimerImage(f: FormData) {
-  await apiAdmin(`/api/admin/produits/${texte(f, "id")}/images/${texte(f, "image_id")}`, { method: "DELETE" });
+  await apiAdminAction(`/api/admin/produits/${texte(f, "id")}/images/${texte(f, "image_id")}`, { method: "DELETE" });
   updateTag(TAG_CATALOGUE);
 }
 
 // --- Messages de contact ------------------------------------------------------------
 
 export async function changerStatutDemande(f: FormData) {
-  await apiAdmin(`/api/admin/demandes-contact/${texte(f, "id")}`, {
+  await apiAdminAction(`/api/admin/demandes-contact/${texte(f, "id")}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ statut: texte(f, "statut") }),
@@ -169,12 +179,13 @@ export async function creerUtilisateur(_p: EtatFormulaire, f: FormData): Promise
     }),
   });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   refresh();
   return { succes: "Compte créé. Transmettez le mot de passe à la personne de vive voix, jamais par e-mail." };
 }
 
 export async function basculerUtilisateur(f: FormData) {
-  await apiAdmin(`/api/admin/utilisateurs/${texte(f, "id")}`, {
+  await apiAdminAction(`/api/admin/utilisateurs/${texte(f, "id")}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ actif: texte(f, "actif") === "true" }),
@@ -191,6 +202,7 @@ export async function changerStatutCommande(_p: EtatFormulaire, f: FormData): Pr
     body: JSON.stringify({ statut: texte(f, "statut") }),
   });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   // Confirmer ou annuler fait bouger le stock : la boutique doit le voir (D-022)
   updateTag(TAG_CATALOGUE);
   refresh();
@@ -224,6 +236,7 @@ export async function enregistrerZone(_p: EtatFormulaire, f: FormData): Promise<
         body: JSON.stringify(donnees),
       });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   refresh();
   return { succes: id ? "Zone mise à jour." : "Zone créée." };
 }
@@ -245,6 +258,7 @@ export async function enregistrerPaiement(_p: EtatFormulaire, f: FormData): Prom
     }),
   });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   refresh();
   return { succes: "Paiement enregistré." };
 }
@@ -256,6 +270,7 @@ export async function rembourserPaiement(_p: EtatFormulaire, f: FormData): Promi
     body: JSON.stringify({ motif: texte(f, "motif") }),
   });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   refresh();
   return { succes: "Remboursement enregistré." };
 }
@@ -314,6 +329,7 @@ export async function enregistrerFournisseur(_p: EtatFormulaire, f: FormData): P
     ...json(donnees),
   });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   refresh();
   return { succes: id ? "Fournisseur mis à jour." : "Fournisseur ajouté." };
 }
@@ -329,12 +345,13 @@ export async function definirTarif(_p: EtatFormulaire, f: FormData): Promise<Eta
     }),
   });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   refresh();
   return { succes: "Prix d'achat enregistré." };
 }
 
 export async function retirerTarif(f: FormData) {
-  await apiAdmin(`/api/admin/produits/${texte(f, "produit_id")}/tarifs/${texte(f, "fournisseur_id")}`, {
+  await apiAdminAction(`/api/admin/produits/${texte(f, "produit_id")}/tarifs/${texte(f, "fournisseur_id")}`, {
     method: "DELETE",
   });
   refresh();
@@ -367,6 +384,7 @@ export async function actionBon(_p: EtatFormulaire, f: FormData): Promise<EtatFo
   const action = texte(f, "action") === "annuler" ? "annuler" : "envoyer";
   const reponse = await apiAdmin(`/api/admin/bons-commande/${texte(f, "id")}/${action}`, { method: "POST" });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   refresh();
   return { succes: action === "envoyer" ? "Bon marqué comme envoyé au fournisseur." : "Bon annulé." };
 }
@@ -381,6 +399,7 @@ export async function receptionnerBon(_p: EtatFormulaire, f: FormData): Promise<
     ...json({ lignes: recues }),
   });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   updateTag(TAG_CATALOGUE); // le stock a bougé : la disponibilité affichée aussi
   refresh();
   const total = recues.reduce((s, l) => s + l.quantite, 0);
@@ -415,6 +434,7 @@ export async function saisirInventaireInitial(_p: EtatFormulaire, f: FormData): 
   if (contenu.length === 0) return { erreur: "Saisissez au moins une quantité." };
   const reponse = await apiAdmin("/api/admin/stock/inventaire-initial", { method: "POST", ...json({ lignes: contenu }) });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   updateTag(TAG_CATALOGUE);
   refresh();
   return { succes: `Stock initial saisi pour ${contenu.length} produit${contenu.length > 1 ? "s" : ""}.` };

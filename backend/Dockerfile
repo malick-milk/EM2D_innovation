@@ -45,4 +45,8 @@ USER em2d
 EXPOSE 8000
 # Applique les migrations de base, puis démarre l'API.
 # --reload redémarre le serveur à chaque modification du code (développement uniquement).
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"]
+# exec : uvicorn REMPLACE le shell et devient le processus n° 1 du conteneur. Sans lui,
+# `sh` reste le n° 1, ne transmet pas le signal d'arrêt (SIGTERM) de `docker compose stop`,
+# et Docker finit par tout tuer (SIGKILL) au bout de 10 s : la fermeture propre des
+# connexions (cycle_de_vie dans main.py) ne s'exécute jamais (D-035).
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"]

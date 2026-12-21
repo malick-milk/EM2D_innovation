@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { classesBouton, cn } from "@/components/ui/classes";
 import { formatDate, parametre } from "@/lib/format";
-import { apiAdmin } from "@/lib/session";
+import { apiAdminSiAutorise } from "@/lib/session";
 import type { DemandeContact } from "@/lib/types";
 import { changerStatutDemande } from "../../actions";
 import { EnTetePage } from "@/components/en-tete-page";
@@ -40,9 +40,8 @@ export default function Messages({ searchParams }: PageProps<"/admin/messages">)
 
 async function Liste({ searchParams }: { searchParams: PageProps<"/admin/messages">["searchParams"] }) {
   const statut = parametre((await searchParams).statut) ?? "nouvelle";
-  const reponse = await apiAdmin(`/api/admin/demandes-contact?statut=${encodeURIComponent(statut)}`);
-  if (reponse.status === 403) return <p className="mt-6">Votre rôle ne donne pas accès aux messages.</p>;
-  const demandes = (await reponse.json()) as DemandeContact[];
+  const demandes = await apiAdminSiAutorise<DemandeContact[]>(`/api/admin/demandes-contact?statut=${encodeURIComponent(statut)}`);
+  if (demandes === null) return <p className="mt-6">Votre rôle ne donne pas accès aux messages.</p>;
 
   return (
     <>

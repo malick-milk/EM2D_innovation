@@ -12,19 +12,45 @@ COMPTE, quelle que soit l'adresse IP (D-033).
 
 import hashlib
 import ipaddress
+import logging
 from typing import Protocol
 
 from fastapi import HTTPException, Request, status
+from redis.exceptions import RedisError
 
 from app.core.cache import client_redis
 from app.core.config import get_settings
+from app.core.journalisation import avertir_au_plus_toutes
+
+journal = logging.getLogger(__name__)
+
+PANNE_REDIS = "Redis indisponible, limiteurs désactivés (%s) : %s"
+
+
+def _panne(action: str, erreur: RedisError) -> None:
+    """Redis en panne : on laisse passer, mais on le DIT (une ligne par minute au plus)."""
+    avertir_au_plus_toutes(60, journal, PANNE_REDIS, action, type(erreur).__name__)
+
+
+def _compter(client: "ClientCompteur", cle: str, fenetre_secondes: int) -> int:
+    """+1 sur le compteur, avec une expiration garantie.
+
+    INCR puis EXPIRE sont deux commandes : si le processus s'arrête entre les deux, la
+    clé n'expirerait JAMAIS et l'adresse resterait bloquée pour toujours. On appelle
+    donc EXPIRE à chaque fois avec NX (« seulement si la clé n'a pas encore
+    d'expiration ») : la fenêtre en cours n'est pas prolongée, et une clé restée sans
+    expiration est réparée par la requête suivante.
+    """
+    nombre = client.incr(cle)
+    client.expire(cle, fenetre_secondes, nx=True)
+    return nombre
 
 
 class ClientCompteur(Protocol):
     """Ce dont le limiteur a besoin : Redis, ou un faux client dans les tests."""
 
     def incr(self, cle: str) -> int: ...
-    def expire(self, cle: str, secondes: int) -> object: ...
+    def expire(self, cle: str, secondes: int, nx: bool = False) -> object: ...
     def get(self, cle: str) -> object: ...
     def delete(self, cle: str) -> object: ...
 
@@ -39,11 +65,12 @@ class Limiteur:
     def verifier(self, adresse_ip: str) -> None:
         cle = f"limite:{self.action}:{adresse_ip}"
         try:
-            nombre = self.client.incr(cle)
-            if nombre == 1:  # première requête de la fenêtre : on fixe l'expiration
-                self.client.expire(cle, self.fenetre_secondes)
-        except Exception:
+            nombre = _compter(self.client, cle, self.fenetre_secondes)
+        except RedisError as erreur:
             # Redis en panne : on laisse passer plutôt que de bloquer tous les clients.
+            # RedisError et pas Exception : une faute de programmation (TypeError...)
+            # doit remonter et être corrigée, pas être confondue avec une panne.
+            _panne(self.action, erreur)
             return
         if nombre > self.maximum:
             raise HTTPException(
@@ -84,26 +111,24 @@ class CompteurEchecs:
     def bloque(self, email: str) -> bool:
         try:
             valeur = self.client.get(self._cle(email))
-        except Exception:
-            return False  # Redis en panne : le limiteur par IP reste la protection
+        except RedisError as erreur:
+            _panne("echecs-compte", erreur)
+            return False  # le limiteur par IP reste la protection
         return valeur is not None and int(valeur) >= self.maximum
 
     def echec(self, email: str) -> int:
         """Compte un échec ; renvoie le nombre d'échecs de la fenêtre (0 si Redis en panne)."""
-        cle = self._cle(email)
         try:
-            nombre = self.client.incr(cle)
-            if nombre == 1:
-                self.client.expire(cle, self.fenetre_secondes)
-        except Exception:
+            return _compter(self.client, self._cle(email), self.fenetre_secondes)
+        except RedisError as erreur:
+            _panne("echecs-compte", erreur)
             return 0
-        return nombre
 
     def effacer(self, email: str) -> None:
         try:
             self.client.delete(self._cle(email))
-        except Exception:
-            return
+        except RedisError as erreur:
+            _panne("echecs-compte", erreur)
 
 
 def _de_confiance(adresse: str, reseaux: list[str]) -> bool:

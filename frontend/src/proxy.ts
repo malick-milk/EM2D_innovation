@@ -67,6 +67,8 @@ export async function proxy(request: NextRequest) {
         suite.cookies.set(RENOUVELLEMENT, jetons.jeton_renouvellement, options(7 * 24 * 3600));
         return suite;
       }
+      // Jeton refusé : le corps de la réponse ne sera pas lu, on le ferme (D-035)
+      await reponse.body?.cancel();
     } catch {
       // API injoignable : on renvoie vers la connexion, qui affichera l'erreur
     }

@@ -8,7 +8,7 @@ import { Pagination } from "@/components/pagination";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate, parametre } from "@/lib/format";
 import { ICONES_SECURITE } from "@/lib/icones";
-import { apiAdmin } from "@/lib/session";
+import { apiAdminSiAutorise } from "@/lib/session";
 import type { EvenementSecurite, JournalSecurite } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -73,9 +73,8 @@ async function Journal({ searchParams }: Pick<PageProps<"/admin/securite">, "sea
   const filtre: Filtre = FILTRES.some((f) => f.valeur === demande) ? (demande as Filtre) : "tout";
   const page = Math.max(1, Number(parametre(parametres.page)) || 1);
 
-  const reponse = await apiAdmin(`/api/admin/securite?filtre=${filtre}&page=${page}`);
-  if (reponse.status === 403) return <p className="mt-6">Cette page est réservée aux administrateurs.</p>;
-  const journal = (await reponse.json()) as JournalSecurite;
+  const journal = await apiAdminSiAutorise<JournalSecurite>(`/api/admin/securite?filtre=${filtre}&page=${page}`);
+  if (journal === null) return <p className="mt-6">Cette page est réservée aux administrateurs.</p>;
   const r = journal.resume;
 
   return (

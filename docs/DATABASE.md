@@ -180,6 +180,7 @@ Tri de la boutique (D-028) : par prix **TTC** calculé dans la requête (`prix_v
 
 ### `images_produits`
 Le chemin du fichier, pas l'image elle-même (les images vivront sur le disque ou un stockage objet). `texte_alternatif` est obligatoire (accessibilité, 6.8).
+Le fichier sur le disque **suit la transaction** de sa ligne (D-035, §23) : effacé si l'ajout est annulé, effacé seulement après le commit d'une suppression.
 
 ### `services` (ERP-12)
 Conseil, maintenance, réseau, agriculture, IA. Code `SRV-0001`, unité (heure, jour, forfait, mois), tarif HT. Un service n'a **pas de stock**.
@@ -277,6 +278,7 @@ Planning des techniciens, compte rendu. Une intervention est facturée par une *
 
 ### `depenses` (ERP-06)
 Catégorie, montant, date, moyen de paiement, **pièce justificative** (chemin du fichier). Peut être liée à un fournisseur ou au règlement d'un bon de commande.
+La pièce remplacée ou la pièce d'une dépense supprimée n'est effacée du disque **qu'après** le commit (D-035, §23) : un commit qui échoue ne fait plus perdre de justificatif.
 
 ### `revenus_divers` et la vue `v_revenus` (ERP-07)
 Les ventes sont déjà dans `paiements`. Pour ne rien saisir deux fois, `v_revenus` **assemble** les paiements réussis et les revenus hors ventes (`revenus_divers` : subvention, apport…).
@@ -672,3 +674,24 @@ La migration `0009_double_authentification.py` ajoute trois colonnes à `utilisa
 **Motif `double_auth`** dans `sessions_connexion.motif` : sessions fermées par l'activation (les **autres** sessions du compte) ou par une réinitialisation. Le retour arrière de la migration les renomme `desactivation`.
 
 **Vérifié :** aller-retour 0009 → 0008 → 0009 ; 26 nouveaux tests (263 au total).
+
+## 23. Les fichiers suivent la transaction (D-035)
+
+Aucune table ni migration : c'est une **règle d'écriture** pour toute colonne qui contient un chemin de fichier (`images_produits.url`, `depenses.piece_justificative`).
+
+PostgreSQL annule tout en cas d'erreur ; le disque n'annule rien. Une opération qui touche **une ligne et un fichier** doit donc décider qui fait foi. Ici, **la base fait foi, le disque la suit** :
+
+| Opération | Ordre | Si la transaction échoue |
+|---|---|---|
+| Ajouter un fichier | 1. écriture **atomique** (temporaire + `fsync` + `os.replace`) ; 2. `annuler_si_rollback(db, chemin)` ; 3. ligne + `commit` | le nouveau fichier est effacé : pas d'orphelin |
+| Supprimer un fichier | 1. `effacer_apres_commit(db, chemin)` ; 2. ligne supprimée ou mise à jour + `commit` | l'ancien fichier **reste** : la ligne, toujours là, pointe vers un fichier qui existe |
+| Remplacer | les deux à la fois | ni orphelin, ni pièce perdue |
+
+Mécanisme (`core/fichiers.py`) :
+- deux listes de chemins dans `session.info` (un dictionnaire libre que SQLAlchemy attache à chaque session) ;
+- l'événement `after_commit` efface la liste « après commit » et oublie la liste « si annulé » ;
+- l'événement `after_transaction_end` (transaction **racine** seulement : un point de sauvegarde `begin_nested` ne décide rien) efface la liste « si annulé » s'il reste quelque chose. Il couvre le `rollback()` **et** le simple `close()` sans commit, ce qui arrive quand `get_db` ferme la session après une exception.
+
+Un fichier impossible à effacer **après** un commit réussi est signalé au journal technique sans faire échouer la requête : un fichier de trop sur le disque vaut mieux qu'une erreur pour une opération qui a réussi.
+
+Ce n'est pas une vraie transaction à deux phases (une coupure de courant entre le commit et l'effacement laisse un fichier de trop) ; c'est le compromis courant quand la base et le disque sont deux systèmes séparés. Un nettoyage des fichiers que plus aucune ligne ne référence pourrait s'ajouter au script de purge si cela arrivait.

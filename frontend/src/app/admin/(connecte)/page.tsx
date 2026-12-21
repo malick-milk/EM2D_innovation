@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { lireEtatSante } from "@/lib/api";
-import { apiAdmin, apiAdminJson } from "@/lib/session";
+import { apiAdminJson, apiAdminSiAutorise } from "@/lib/session";
 import { aujourdhuiDakar } from "@/lib/format";
 import type { Audience, DemandeContact, Page, ProduitAdmin, ResumeStock } from "@/lib/types";
 import { TexteEtat } from "@/components/ui/texte-etat";
@@ -39,17 +39,15 @@ async function Indicateurs() {
   await connection(); // « aujourd'hui » doit être lu à la requête, pas figé au prérendu
   // Promise.all : les deux appels partent en même temps au lieu de l'un après l'autre
   const septJours = new URLSearchParams({ debut: decalerJour(aujourdhuiDakar(), -6) });
-  const [produits, reponseMessages, compteurs, stock, reponseAudience] = await Promise.all([
+  const [produits, messages, compteurs, stock, audience] = await Promise.all([
     apiAdminJson<Page<ProduitAdmin>>("/api/admin/produits?taille=1"),
-    apiAdmin("/api/admin/demandes-contact?statut=nouvelle"),
+    apiAdminSiAutorise<DemandeContact[]>("/api/admin/demandes-contact?statut=nouvelle"),
     apiAdminJson<Record<string, number>>("/api/admin/commandes/compteurs"),
     apiAdminJson<ResumeStock>("/api/admin/stock/resume"),
-    apiAdmin(`/api/admin/audience?${septJours}`),
+    apiAdminSiAutorise<Audience>(`/api/admin/audience?${septJours}`),
   ]);
-  // Audience : réservée à la gestion (un comptable reçoit 403, la carte n'apparaît pas)
-  const audience = reponseAudience.ok ? ((await reponseAudience.json()) as Audience) : null;
-  // Un comptable n'a pas accès aux messages (403) : on n'affiche pas la carte
-  const messages = reponseMessages.ok ? ((await reponseMessages.json()) as DemandeContact[]) : null;
+  // null = refus de rôle (403) : un comptable ne voit ni l'audience ni les messages,
+  // les cartes n'apparaissent pas. Une PANNE, elle, lève une erreur (page d'erreur).
   return (
     <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
       <Carte titre="Commandes à confirmer" icone={ICONES.attente} valeur={compteurs.en_attente ?? 0} lien="/admin/commandes?statut=en_attente" />

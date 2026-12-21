@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { contexteVisiteur, envoyerMesure } from "@/lib/mesure";
-import { API_URL_SERVEUR, messageErreur } from "@/lib/api";
+import { API_URL_SERVEUR, libererCorps, messageErreur } from "@/lib/api";
 import { lirePanier, viderPanier } from "@/lib/panier";
 import { enTeteAdresseVisiteur, jetonAcces } from "@/lib/session";
 import type { EtatFormulaire } from "@/lib/types";
@@ -60,8 +60,14 @@ export async function passerCommande(_p: EtatFormulaire, f: FormData): Promise<E
   } catch {
     return { erreur: "Le service est momentanément indisponible. Votre panier est conservé : réessayez." };
   }
-  if (reponse.status === 429) return { erreur: "Trop de commandes depuis cette connexion. Réessayez dans une heure." };
-  if (reponse.status === 401) return { erreur: "Votre session a expiré. Reconnectez-vous pour commander." };
+  if (reponse.status === 429 || reponse.status === 401) {
+    await libererCorps(reponse); // notre propre message : le corps ne sera pas lu (D-035)
+    return {
+      erreur: reponse.status === 429
+        ? "Trop de commandes depuis cette connexion. Réessayez dans une heure."
+        : "Votre session a expiré. Reconnectez-vous pour commander.",
+    };
+  }
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
 
   const { jeton_suivi } = (await reponse.json()) as { jeton_suivi: string };

@@ -30,6 +30,9 @@ function court(valeur: unknown): string {
 }
 
 export async function POST(requete: Request) {
+  // Taille annoncée vérifiée avant de lire le corps ; la vérification après lecture reste
+  // (l'en-tête peut manquer ou mentir) (D-035)
+  if (Number(requete.headers.get("content-length") ?? 0) > TAILLE_MAX) return new Response(null, { status: 413 });
   const texte = await requete.text();
   if (texte.length > TAILLE_MAX) return new Response(null, { status: 413 });
   try {

@@ -13,7 +13,7 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { API_URL_SERVEUR, ErreurApi, messageErreur } from "@/lib/api";
+import { API_URL_SERVEUR, DELAI_API, ErreurApi, avecDelai, libererCorps, messageErreur } from "@/lib/api";
 import type { Utilisateur } from "@/lib/types";
 
 export const COOKIE_ACCES = "em2d_acces";
@@ -132,8 +132,15 @@ export async function apiConnecte(
     ...init,
     headers: { ...init.headers, Authorization: `Bearer ${jeton}` },
     cache: "no-store",
+    // Sans délai, une API bloquée bloquerait la page sans limite de temps (D-035)
+    signal: avecDelai(DELAI_API, init.signal),
   });
-  if (reponse.status === 401) redirect(pageConnexion);
+  if (reponse.status === 401) {
+    // redirect() lève une exception spéciale : le code après ne s'exécute pas.
+    // On ferme donc le corps AVANT, sinon personne ne le lirait jamais.
+    await libererCorps(reponse);
+    redirect(pageConnexion);
+  }
   return reponse;
 }
 
@@ -147,6 +154,32 @@ export async function apiAdminJson<T>(chemin: string): Promise<T> {
   const reponse = await apiAdmin(chemin);
   if (!reponse.ok) throw new ErreurApi(reponse.status, await messageErreur(reponse));
   return (await reponse.json()) as T;
+}
+
+/**
+ * Comme apiAdminJson, mais un refus de RÔLE (403) donne null au lieu d'une erreur :
+ * la page affiche alors un message adapté (« réservé aux administrateurs »).
+ * Toute autre erreur lève ErreurApi : elle n'est jamais confondue avec un refus.
+ */
+export async function apiAdminSiAutorise<T>(chemin: string): Promise<T | null> {
+  const reponse = await apiAdmin(chemin);
+  if (reponse.status === 403) {
+    await libererCorps(reponse); // le corps du refus ne sera pas lu (D-035)
+    return null;
+  }
+  if (!reponse.ok) throw new ErreurApi(reponse.status, await messageErreur(reponse));
+  return (await reponse.json()) as T;
+}
+
+/**
+ * Action sans formulaire à qui répondre (archiver, supprimer, basculer) : si l'API
+ * refuse, on LÈVE une erreur (page d'erreur du back-office) au lieu de continuer comme
+ * si de rien n'était. En cas de succès, le corps de la réponse est fermé (D-035).
+ */
+export async function apiAdminAction(chemin: string, init: RequestInit = {}): Promise<void> {
+  const reponse = await apiAdmin(chemin, init);
+  if (!reponse.ok) throw new ErreurApi(reponse.status, await messageErreur(reponse));
+  await libererCorps(reponse);
 }
 
 /** Espace client : retour à /connexion sans session. */

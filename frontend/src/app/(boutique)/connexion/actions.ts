@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { API_URL_SERVEUR, messageErreur } from "@/lib/api";
+import { API_URL_SERVEUR, DELAI_API, libererCorps, messageErreur } from "@/lib/api";
 import { enregistrerJetons, enTeteAdresseVisiteur, fermerSession, suiteConnexion, type EtapeDoubleAuth, type Jetons } from "@/lib/session";
 import type { EtatFormulaire, Utilisateur } from "@/lib/types";
 
@@ -32,9 +32,12 @@ export async function connecterClient(_p: EtatFormulaire, f: FormData): Promise<
     mot_de_passe: String(f.get("mot_de_passe") ?? ""),
   });
   if (!reponse) return { erreur: "Le service est indisponible. Réessayez dans quelques minutes." };
-  if (reponse.status === 429) return { erreur: "Trop de tentatives. Réessayez dans 15 minutes." };
-  if (reponse.status === 422) return { erreur: "Saisissez une adresse e-mail valide." };
-  if (!reponse.ok) return { erreur: "E-mail ou mot de passe incorrect." };
+  if (!reponse.ok) {
+    await libererCorps(reponse); // notre propre message : le corps ne sera pas lu (D-035)
+    if (reponse.status === 429) return { erreur: "Trop de tentatives. Réessayez dans 15 minutes." };
+    if (reponse.status === 422) return { erreur: "Saisissez une adresse e-mail valide." };
+    return { erreur: "E-mail ou mot de passe incorrect." };
+  }
 
   const corps = (await reponse.json()) as Jetons | EtapeDoubleAuth;
   // Double authentification : seuls les comptes de l'équipe l'ont (D-034)
@@ -42,11 +45,21 @@ export async function connecterClient(_p: EtatFormulaire, f: FormData): Promise<
   const jetons = corps;
   await enregistrerJetons(jetons);
   // Un membre de l'équipe qui se connecte ici est envoyé vers son back-office
-  const moi = await fetch(`${API_URL_SERVEUR}/api/auth/moi`, {
-    headers: { Authorization: `Bearer ${jetons.jeton_acces}` },
-    cache: "no-store",
-  });
-  const role = moi.ok ? ((await moi.json()) as Utilisateur).role : "client";
+  let role = "client";
+  try {
+    const moi = await fetch(`${API_URL_SERVEUR}/api/auth/moi`, {
+      headers: { Authorization: `Bearer ${jetons.jeton_acces}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(DELAI_API),
+    });
+    if (moi.ok) role = ((await moi.json()) as Utilisateur).role;
+    else await libererCorps(moi);
+  } catch {
+    // Rôle illisible (API lente) : la session est ouverte, on va vers l'espace client ;
+    // un membre de l'équipe trouvera son back-office depuis l'en-tête.
+  }
+  // redirect() HORS du try : il fonctionne en levant une exception spéciale, qu'un
+  // catch attraperait par erreur.
   redirect(role === "client" ? retourSur(f) : "/admin");
 }
 
@@ -81,9 +94,17 @@ export async function creerCompte(_p: EtatFormulaire, f: FormData): Promise<Etat
     consentement_marketing: f.get("consentement_marketing") === "on",
   });
   if (!reponse) return { erreur: "Le service est indisponible. Réessayez dans quelques minutes." };
-  if (reponse.status === 429) return { erreur: "Trop de comptes créés depuis cette connexion. Réessayez plus tard." };
+  if (reponse.status === 429) {
+    await libererCorps(reponse);
+    return { erreur: "Trop de comptes créés depuis cette connexion. Réessayez plus tard." };
+  }
+  // clone() : deux lectures possibles du même corps (mot de passe refusé, sinon message
+  // général). Chaque branche du clone doit être lue ou fermée.
   const motDePasseRefuse = reponse.status === 422 ? await erreurMotDePasse(reponse.clone()) : null;
-  if (motDePasseRefuse) return { champs: { mot_de_passe: motDePasseRefuse } };
+  if (motDePasseRefuse) {
+    await libererCorps(reponse); // la branche d'origine, que personne ne lira
+    return { champs: { mot_de_passe: motDePasseRefuse } };
+  }
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
   await enregistrerJetons((await reponse.json()) as Jetons);
   redirect(retourSur(f));

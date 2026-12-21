@@ -29,11 +29,25 @@ class Base(DeclarativeBase):
 
 
 def get_db() -> Iterator[Session]:
-    # Générateur (voir ROADMAP_PYTHON 6.3) : FastAPI exécute le code jusqu'au yield,
-    # passe la session à la route, puis reprend après le yield à la fin de la requête.
+    """Une session par requête, toujours rendue au pool à la fin (D-035).
+
+    Générateur (voir ROADMAP_PYTHON 6.3) : FastAPI exécute le code jusqu'au yield,
+    passe la session à la route, puis reprend après le yield à la fin de la requête.
+    Si la route lève une exception, FastAPI la relance AU NIVEAU du yield : le bloc
+    `except` la voit passer.
+
+    - `except` : annule explicitement ce qui n'a pas été validé, puis relance
+      l'exception (`raise` seul) pour que le gestionnaire d'erreurs réponde ;
+    - `finally` : ferme la session dans TOUS les cas (succès, erreur métier, bug,
+      requête interrompue). La connexion retourne au pool ; sans cela, après une
+      dizaine de requêtes en erreur, le pool serait vide et l'API bloquée.
+    """
     session = SessionLocal()
     try:
         yield session
+    except Exception:
+        session.rollback()
+        raise
     finally:
         session.close()
 

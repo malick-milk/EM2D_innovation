@@ -79,6 +79,8 @@ services:
     <<: *journaux
     environment:
       ENVIRONNEMENT: production
+      # Journal technique (D-035) : INFO par défaut ; DEBUG le temps d'une enquête
+      JOURNAL_NIVEAU: ${JOURNAL_NIVEAU:-INFO}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-em2d}:${POSTGRES_PASSWORD:?Définir POSTGRES_PASSWORD dans .env}@db:5432/${POSTGRES_DB:-em2d}
       REDIS_URL: redis://redis:6379/0
       CORS_ORIGINES: '["https://${DOMAINE}"]'
