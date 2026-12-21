@@ -105,6 +105,7 @@ La boutique passe en premier, pour avoir des ventes réelles le plus tôt possib
 | 6 ter ✓ | Audience du site, sans cookie ni donnée personnelle : visites, sources, appareils, heures, entonnoir d'achat, produits vus et ajoutés, recherches sans résultat ; purge à 13 mois (D-029) | Savoir d'où viennent les clients et où ils s'arrêtent |
 | 6 quater ✓ | Recherche tolérante : « wifi » trouve « Wi-Fi », fautes de frappe pardonnées, références avec ou sans tiret, tri par pertinence (pg_trgm, D-030) | Moins de recherches sans résultat |
 | 6 quinquies ✓ | Sécurité avant la mise en ligne : politique de sécurité du contenu (D-031), sessions révocables avec rotation des jetons (D-032), échecs comptés par compte, mots de passe courants refusés, page Sécurité (D-033), double authentification TOTP pour l'équipe avec codes de secours (D-034) | Un mot de passe deviné, volé ou une session copiée ne suffit plus |
+| 6 sexies ✓ | Robustesse : ressources toujours fermées (`with`, `finally`), erreurs en trois catégories, 500 avec **référence d'incident** et journal technique, fichiers liés aux transactions, délais et corps de réponse libérés côté Next.js, arrêt propre des conteneurs (D-035) | Plus de pièce justificative perdue ; une erreur signalée se retrouve en une commande |
 
 ### V2 et suite
 

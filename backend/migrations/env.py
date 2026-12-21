@@ -19,7 +19,10 @@ config = context.config
 config.set_main_option("sqlalchemy.url", get_settings().database_url)
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # disable_existing_loggers=False : sans lui, fileConfig() DÉSACTIVE tous les loggers
+    # déjà créés. Quand les migrations tournent dans le même processus que l'application
+    # (tests), le journal technique de l'API deviendrait muet (D-035).
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 

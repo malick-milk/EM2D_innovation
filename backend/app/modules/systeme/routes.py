@@ -4,6 +4,7 @@
 le frontend et plus tard la supervision s'en servent pour savoir si tout va bien.
 """
 
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
@@ -12,6 +13,9 @@ from pydantic import BaseModel
 from app.core.cache import verifier_cache
 from app.core.config import Settings, get_settings
 from app.core.database import verifier_base
+from app.core.journalisation import avertir_au_plus_toutes
+
+journal = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["Système"])
 
@@ -40,8 +44,16 @@ def sante(
         try:
             verifier()
             services[nom] = "ok"
-        except Exception:  # on ne renvoie pas le détail de l'erreur : il peut contenir des secrets
+        # Exception (large) assumée ici, et ici seulement : une sonde de santé doit
+        # répondre « indisponible » quelle que soit la cause, sans jamais planter.
+        except Exception as erreur:
             services[nom] = "indisponible"
+            # Le détail va au journal technique, jamais dans la réponse : il peut
+            # contenir l'adresse du serveur ou un nom d'utilisateur de la base.
+            # Docker appelle la sonde toutes les 10 s : une ligne par minute suffit.
+            avertir_au_plus_toutes(
+                60, journal, "Santé : %s indisponible (%s)", nom, type(erreur).__name__
+            )
 
     tout_va_bien = all(etat == "ok" for etat in services.values())
     if not tout_va_bien:

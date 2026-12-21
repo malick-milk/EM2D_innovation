@@ -44,6 +44,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-032 | Sessions révocables : table des sessions, rotation du jeton de renouvellement et détection de réutilisation | 2026-12-20 | Acceptée |
 | D-033 | Connexion renforcée : échecs par compte, mots de passe faibles refusés, journal de sécurité | 2026-12-20 | Acceptée |
 | D-034 | Double authentification (TOTP) pour l'équipe, codes de secours, réinitialisation par l'administrateur | 2026-12-20 | Acceptée |
+| D-035 | Fermeture des ressources et gestion des erreurs : filet global avec référence d'incident, fichiers liés aux transactions, délais et corps libérés côté Next.js | 2026-12-21 | Acceptée |
 
 ---
 
@@ -784,3 +785,75 @@ upgrade-insecure-requests
 ![Les 10 codes de secours, montrés une seule fois](assets/double-auth/codes.png)
 ![Page Code de vérification](assets/double-auth/page-code.png)
 ![Colonne Double authentification, page Utilisateurs](assets/double-auth/utilisateurs.png)
+
+## D-035 — Fermeture des ressources et gestion des erreurs
+
+**Contexte.** Une application ouvre sans cesse des **ressources** qui doivent être rendues : sessions et connexions PostgreSQL, connexions Redis, fichiers envoyés, tampons mémoire, connexions HTTP entre Next.js et l'API. En Java, on les ferme dans un bloc `finally` (ou un *try-with-resources*). Une relecture complète du code, couche par couche, a trouvé :
+
+- **un vrai bug de perte de données** : en remplaçant ou en supprimant la pièce justificative d'une dépense (`erp/finances.py`), l'ancien fichier était effacé **avant** le `commit`. Si le `commit` échouait, la base pointait vers un fichier disparu ;
+- **des fichiers orphelins** : une photo écrite sur le disque restait là si la transaction était annulée ensuite ;
+- **des écritures non atomiques** : un arrêt pendant `write_bytes` laissait une photo tronquée sous son nom définitif ;
+- **aucun `rollback` explicite** dans `get_db` en cas d'exception, et aucune fermeture des pools PostgreSQL et Redis à l'arrêt de l'API ;
+- **un arrêt brutal en développement** : `sh -c "alembic … && uvicorn …"` laissait `sh` en PID 1. Il ne transmet pas SIGTERM, Docker attendait 10 s puis tuait tout (mesuré : 10,1 s, 0 ligne « Arrêt » dans le journal) ;
+- **une course dans le limiteur Redis** : `INCR` puis `EXPIRE` seulement si le compteur valait 1. Une coupure entre les deux laissait une clé **sans expiration**, donc un blocage définitif ;
+- des `except Exception` qui avalaient **aussi les bugs** (un `TypeError` dans le limiteur passait pour une panne Redis), sans rien écrire au journal ;
+- **aucun journal technique** : `print` nulle part, `logging` jamais configuré, et Alembic désactivait en plus les journaux existants (`fileConfig`) ;
+- une exception imprévue donnait un 500 « Internal Server Error » sans moyen de retrouver la cause ;
+- côté Next.js : des `fetch` **sans délai** (une API figée bloquait la page indéfiniment), des **corps de réponse jamais lus** (undici garde la connexion tant que le corps n'est ni lu ni annulé), aucun `global-error.tsx`, et des boutons « Réessayer » qui appelaient `reset()` (réaffiche le même rendu, donc la même erreur) au lieu de `retry()`.
+
+**Options étudiées.**
+- **Corriger au cas par cas, sans règle** : rejeté. Les mêmes oublis reviendraient au prochain module.
+- **Un outil externe de suivi d'erreurs (Sentry…)** : utile plus tard, mais il envoie des données (adresses, chemins) à un tiers et demande un compte. La première étape est d'avoir un **journal propre et une référence** ; un tel outil pourra s'y brancher.
+- **Règles écrites + modules partagés + tests** : retenu.
+
+**Décision.**
+1. **Toute ressource est fermée par la construction du langage, jamais « à la main en fin de fonction ».**
+   - Python : `with` (fichiers, `BytesIO`, `pd.ExcelWriter`, `UploadFile.file`, sessions des scripts) ou `try … finally`.
+   - FastAPI : la dépendance `get_db` est un générateur : `try: yield / except Exception: rollback(); raise / finally: close()`. Le `lifespan` (`cycle_de_vie` dans `main.py`) ferme le pool PostgreSQL (`engine.dispose()`) et Redis (`client_redis.close()`) dans un `finally`.
+   - TypeScript : un corps de réponse est **toujours** lu (`json()`, `text()`) ou annulé (`libererCorps` → `body.cancel()`), sur chaque chemin, y compris avant un `redirect()`.
+   - Shell : `trap … EXIT` (déjà présent dans les scripts de sauvegarde).
+2. **Trois catégories d'erreurs, trois traitements** (`core/erreurs.py`) :
+   - **métier, attendue** (« stock insuffisant ») : classe propre au module, 400/404/409 avec un message utile ; inchangé ;
+   - **panne d'un service extérieur** : `OperationalError` → **503** + `Retry-After: 5` ; une violation de contrainte non prévue (`IntegrityError`) → **409** ; une ligne d'avertissement au journal ;
+   - **bug** : un middleware placé **sous** CORS attrape toute autre exception → **500** avec une **référence d'incident** de 8 caractères (`{"detail": "… Référence de l'incident : 7F3A9C21", "reference": "7F3A9C21"}`). La pile d'appels complète part au journal sous la même référence, **jamais** au navigateur. Le frontend affiche la référence dans le message d'erreur.
+3. **Attraper étroit, relancer sinon.** `except RedisError` (et non `Exception`) dans le limiteur et la collecte d'audience : un bug de programmation remonte jusqu'au filet de l'étape 2 au lieu d'être pris pour une panne. Les quatre `except Exception` restants sont justifiés en commentaire : sonde de santé, filet global, `get_db` et le service de commandes (ces deux-là annulent puis **relancent**).
+4. **Journal technique** (`core/journalisation.py`) : `logging` configuré une fois (format horodaté, sortie standard que `docker compose logs` récupère), niveau réglable par `JOURNAL_NIVEAU` (INFO par défaut). Les pannes répétées (Redis tombé : chaque requête échouerait) sont signalées **au plus une fois par minute** (`avertir_au_plus_toutes`, horloge `time.monotonic`). Alembic garde les journaux existants (`disable_existing_loggers=False`).
+5. **Les fichiers suivent la transaction** (`core/fichiers.py`) : **la base fait foi, le disque la suit**.
+   - Écriture **atomique** : fichier temporaire du même dossier, `fsync`, puis `os.replace`. Le temporaire est effacé même sur `BaseException` (Ctrl+C, arrêt).
+   - `annuler_si_rollback(db, chemin)` : le nouveau fichier est effacé si la transaction n'est pas validée.
+   - `effacer_apres_commit(db, chemin)` : l'ancien fichier n'est effacé **qu'après** un commit réussi.
+   - Mécanisme : événements SQLAlchemy `after_commit` et `after_transaction_end`, listes gardées dans `session.info`.
+   - Appliqué aux photos du catalogue et aux pièces des dépenses.
+6. **Limiteur auto-réparateur** : `INCR` puis `EXPIRE … NX` **à chaque appel**. `NX` ne pose l'expiration que si la clé n'en a pas : la fenêtre n'est jamais prolongée, et une clé restée sans expiration est réparée au passage suivant.
+7. **Arrêt propre des conteneurs** : `exec uvicorn` dans la commande de développement (déjà le cas en production) : uvicorn devient le PID 1, reçoit SIGTERM et exécute le `finally` du lifespan (mesuré : 0,6 s, 1 ligne « Arrêt »).
+8. **Côté Next.js** (`lib/api.ts`, `lib/session.ts`, `lib/pdf.ts`) :
+   - **délai sur chaque appel** : `avecDelai(DELAI_API)` (10 s) combine le délai et un éventuel signal d'annulation de l'appelant (`AbortSignal.any`) ; 30 s pour les PDF et Excel, qui donnent un 504 lisible au lieu d'une page blanche ;
+   - **corps libérés** : `libererCorps` sur les réponses dont le contenu ne sert à rien (succès d'une action, 401 avant `redirect`, 404 du suivi, renouvellement refusé, mesure d'audience) ;
+   - `apiAdminSiAutorise` (403 → `null`, toute autre erreur levée) et `apiAdminAction` (erreur levée, succès libéré) remplacent les appels dont le statut n'était pas vérifié ;
+   - `redirect()` **hors** des `try/catch` : il fonctionne en levant une exception spéciale qu'un `catch` avalerait ;
+   - les routes `/mesure` et `/csp-rapport` refusent un corps trop gros **d'après `Content-Length`**, avant de le lire ;
+   - **pages d'erreur** : `retry()` au lieu de `reset()`, **référence** affichée (`error.digest`, que l'on retrouve dans le journal du serveur Next.js), et un nouveau `global-error.tsx` pour les erreurs du layout racine.
+
+**Vérifié :**
+- 25 nouveaux tests (288 au total) :
+  - 500 avec référence et pile d'appels au journal, références toutes différentes, 503 + `Retry-After`, 409, erreur métier inchangée, filet présent dans la vraie application ;
+  - `get_db` : rollback + close sur erreur, close sur succès ; le lifespan ferme PostgreSQL et Redis ;
+  - écriture atomique : contenu complet ; en cas d'échec, ni fichier ni temporaire, et l'ancienne version reste intacte ;
+  - fichiers et transactions : nouveau fichier gardé au commit, effacé au rollback et au close sans commit ; ancien fichier gardé au rollback, effacé au commit ; point de sauvegarde sans effet ; échec d'effacement journalisé sans casser le commit ;
+  - scénarios réels des dépenses, commit qui échoue : remplacement de pièce → l'ancienne est **toujours là** ; suppression de la dépense → sa pièce aussi ;
+  - limiteur : clé sans expiration réparée, fenêtre non prolongée, bug de programmation **non avalé**, panne signalée **une fois** sur 50 appels ;
+- conteneur de développement : arrêt en 10,1 s sans `exec` (aucune ligne « Arrêt »), 0,6 s avec ;
+- build de production : API arrêtée → page « momentanément indisponible » avec la référence `2152543723`, retrouvée telle quelle dans le journal du serveur Next.js ; API redémarrée → « Réessayer » charge la vraie page sans recharger le navigateur ;
+- pages du back-office avec le rôle comptable (Sécurité, Utilisateurs, Messages, Finances) : affichées, aucune page d'erreur ;
+- `ruff`, `tsc`, `eslint` propres.
+
+**Conséquences.**
+- + Plus de perte de pièce justificative, plus de fichier orphelin ni tronqué.
+- + Une erreur signalée par un client se retrouve en une commande : `docker compose logs backend | grep <référence>`.
+- + Une panne Redis ou PostgreSQL est visible au journal, sans l'inonder.
+- + Une API lente ne fige plus le site ; les connexions HTTP sont rendues aussitôt.
+- − Plus de code autour de chaque opération. Les modules partagés (`erreurs`, `fichiers`, `journalisation`, `libererCorps`, `apiAdminAction`) le gardent court.
+- − Un fichier impossible à effacer après un commit réussi reste sur le disque (signalé au journal) : on préfère un fichier de trop à une erreur pour une opération qui a réussi.
+- − Le journal est en texte, pas en JSON : suffisant pour `grep`, à revoir si un outil de centralisation est ajouté.
+
+![Page d'erreur de la boutique avec sa référence](assets/robustesse/erreur-reference.png)

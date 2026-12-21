@@ -51,6 +51,7 @@ services:
     restart: unless-stopped
     environment:
       ENVIRONNEMENT: developpement
+      JOURNAL_NIVEAU: ${JOURNAL_NIVEAU:-INFO}   # DEBUG, INFO, WARNING ou ERROR (D-035)
       # « db » et « redis » sont les noms des services : Docker les résout en adresses
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-em2d}:${POSTGRES_PASSWORD:-em2d_dev}@db:5432/${POSTGRES_DB:-em2d}
       REDIS_URL: redis://redis:6379/0

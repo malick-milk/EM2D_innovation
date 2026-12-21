@@ -5,7 +5,7 @@
  * réinitialisation par un administrateur. Comme ailleurs, l'API décide de tout.
  */
 import { refresh } from "next/cache";
-import { messageErreur } from "@/lib/api";
+import { libererCorps, messageErreur } from "@/lib/api";
 import { apiAdmin } from "@/lib/session";
 import type { EtatDoubleAuth, EtatFormulaire } from "@/lib/types";
 
@@ -49,6 +49,7 @@ export async function desactiverDoubleAuth(_p: EtatFormulaire, f: FormData): Pro
     code: texte(f, "code"),
   });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   refresh();
   return { succes: "Double authentification désactivée." };
 }

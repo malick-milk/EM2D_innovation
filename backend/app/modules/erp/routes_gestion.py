@@ -242,8 +242,10 @@ def joindre_piece(
     reglages: Reglages,
 ) -> DepenseLecture:
     depense = _depense_ou_404(db, depense_id)
-    # Un octet de plus que la limite : assez pour savoir si elle est dépassée
-    contenu = fichier.file.read(reglages.taille_max_piece_octets + 1)
+    # Un octet de plus que la limite : assez pour savoir si elle est dépassée.
+    # `with` : fichier temporaire de l'envoi fermé aussitôt lu, même en cas d'erreur.
+    with fichier.file as flux:
+        contenu = flux.read(reglages.taille_max_piece_octets + 1)
     try:
         finances.joindre_piece(
             db, depense, contenu, reglages.dossier_pieces, reglages.taille_max_piece_octets,

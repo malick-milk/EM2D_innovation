@@ -162,8 +162,11 @@ def admin_ajouter_image(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ImageLecture:
     produit = _produit_ou_404(db, produit_id)
-    # On lit un octet de plus que la limite : suffisant pour savoir si elle est dépassée
-    contenu = fichier.file.read(settings.taille_max_image_octets + 1)
+    # On lit un octet de plus que la limite : suffisant pour savoir si elle est dépassée.
+    # `with` ferme le fichier temporaire de l'envoi dès la lecture faite, même si elle
+    # échoue (D-035), au lieu d'attendre la fin de la requête.
+    with fichier.file as flux:
+        contenu = flux.read(settings.taille_max_image_octets + 1)
     try:
         image = service.ajouter_image(
             db,

@@ -109,7 +109,7 @@ class CompteurMemoire:
         self.valeurs[cle] = self.valeurs.get(cle, 0) + 1
         return self.valeurs[cle]
 
-    def expire(self, cle, secondes):
+    def expire(self, cle, secondes, nx=False):
         return True
 
     def get(self, cle):

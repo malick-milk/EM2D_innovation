@@ -13,6 +13,9 @@ export async function POST(request: Request): Promise<Response> {
   const hote = request.headers.get("host");
   if (origine && hote && new URL(origine).host !== hote) return new Response(null, { status: 403 });
 
+  // Taille annoncée vérifiée AVANT de lire : inutile de charger 1 Go en mémoire pour le
+  // refuser ensuite. La vérification après lecture reste (l'en-tête peut mentir ou manquer).
+  if (Number(request.headers.get("content-length") ?? 0) > 2000) return new Response(null, { status: 413 });
   const texte = await request.text();
   if (texte.length > 2000) return new Response(null, { status: 413 });
   let donnees: Record<string, unknown>;

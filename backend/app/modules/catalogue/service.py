@@ -12,6 +12,7 @@ from sqlalchemy import and_, false, func, literal_column, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.core.audit import journaliser
+from app.core.fichiers import annuler_si_rollback, ecrire_atomiquement, effacer_apres_commit
 from app.modules.catalogue.models import Categorie, ImageProduit, Produit
 from app.modules.catalogue.schemas import (
     CategorieLecture,
@@ -492,8 +493,9 @@ def ajouter_image(
     # Nom aléatoire : pas de collision, et le nom envoyé (peut-être « ../../etc ») est ignoré
     chemin = f"produits/{uuid.uuid4().hex}.{extension}"
     fichier = Path(dossier_media) / chemin
-    fichier.parent.mkdir(parents=True, exist_ok=True)
-    fichier.write_bytes(contenu)
+    ecrire_atomiquement(fichier, contenu)
+    # Si le commit ci-dessous échoue, la photo est effacée du disque (D-035)
+    annuler_si_rollback(db, fichier)
 
     image = ImageProduit(
         chemin=chemin, texte_alternatif=texte_alternatif, ordre=len(produit.images)
@@ -526,5 +528,6 @@ def supprimer_image(
         avant={"chemin": image.chemin},
         utilisateur_id=auteur_id,
     )
+    # Le fichier n'est effacé qu'une fois la suppression validée en base (D-035)
+    effacer_apres_commit(db, Path(dossier_media) / image.chemin)
     db.commit()
-    (Path(dossier_media) / image.chemin).unlink(missing_ok=True)

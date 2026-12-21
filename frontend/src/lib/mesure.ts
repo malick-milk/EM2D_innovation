@@ -13,7 +13,7 @@
  */
 import "server-only";
 import { cookies, headers } from "next/headers";
-import { API_URL_SERVEUR } from "@/lib/api";
+import { API_URL_SERVEUR, libererCorps } from "@/lib/api";
 import { COOKIE_ACCES, COOKIE_RENOUVELLEMENT } from "@/lib/session";
 
 export type Mesure = {
@@ -54,7 +54,7 @@ export async function contexteVisiteur(): Promise<Contexte> {
 export async function envoyerMesure(contexte: Contexte, mesure: Mesure): Promise<void> {
   if (!contexte) return;
   try {
-    await fetch(`${API_URL_SERVEUR}/api/mesure`, {
+    const reponse = await fetch(`${API_URL_SERVEUR}/api/mesure`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -64,6 +64,9 @@ export async function envoyerMesure(contexte: Contexte, mesure: Mesure): Promise
       body: JSON.stringify({ ...mesure, agent: contexte.agent.slice(0, 500) }),
       signal: AbortSignal.timeout(1500),
     });
+    // La réponse (204 ou erreur) ne nous apprend rien : on rend la connexion tout de
+    // suite au lieu d'attendre le ramasse-miettes (D-035).
+    await libererCorps(reponse);
   } catch {
     // Mesure perdue : tant pis, la boutique continue.
   }

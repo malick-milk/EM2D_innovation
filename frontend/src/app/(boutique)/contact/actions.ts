@@ -4,7 +4,7 @@
  * Server Action : ce code s'exécute sur le serveur Next.js, appelé par le formulaire.
  * Il fonctionne même si le JavaScript du navigateur est désactivé.
  */
-import { API_URL_SERVEUR, messageErreur } from "@/lib/api";
+import { API_URL_SERVEUR, libererCorps, messageErreur } from "@/lib/api";
 import { enTeteAdresseVisiteur } from "@/lib/session";
 import type { EtatFormulaire } from "@/lib/types";
 
@@ -34,8 +34,12 @@ export async function envoyerMessage(_precedent: EtatFormulaire, formulaire: For
       body: JSON.stringify(donnees),
       signal: AbortSignal.timeout(5000),
     });
-    if (reponse.status === 429) return { erreur: "Trop de messages envoyés. Réessayez dans une heure." };
+    if (reponse.status === 429) {
+      await libererCorps(reponse);
+      return { erreur: "Trop de messages envoyés. Réessayez dans une heure." };
+    }
     if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+    await libererCorps(reponse); // succès : la réponse de l'API ne nous apprend rien de plus
   } catch {
     return { erreur: "Le service est momentanément indisponible. Réessayez dans quelques minutes." };
   }

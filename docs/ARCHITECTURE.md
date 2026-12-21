@@ -70,15 +70,18 @@ em2d_innovation/
 │   │   ├── env.py
 │   │   └── versions/
 │   ├── app/
-│   │   ├── main.py             # crée l'application, branche les modules
+│   │   ├── main.py             # crée l'application, branche les modules ; cycle de vie (ferme PostgreSQL et Redis)
 │   │   ├── core/               # socle partagé, sans logique métier
 │   │   │   ├── config.py       # configuration (variables d'environnement)
-│   │   │   ├── database.py     # connexion PostgreSQL, Base des modèles
+│   │   │   ├── database.py     # connexion PostgreSQL, Base des modèles, get_db (rollback + close)
 │   │   │   ├── cache.py        # connexion Redis
 │   │   │   ├── events.py       # bus d'événements entre modules
 │   │   │   ├── audit.py        # journal d'audit (utilisé par tous les modules)
 │   │   │   ├── limiteur.py     # anti-abus : nombre de requêtes par adresse IP (Redis)
 │   │   │   ├── sequences.py    # numéros continus CMD-2026-000001, FAC-… (étape 2)
+│   │   │   ├── erreurs.py      # filet global : 500 + référence d'incident, 503, 409 (D-035)
+│   │   │   ├── journalisation.py # journal technique (logging), avertissements espacés (D-035)
+│   │   │   ├── fichiers.py     # écriture atomique, fichiers qui suivent la transaction (D-035)
 │   │   │   └── telephone.py    # format unique des numéros : +221…
 │   │   └── modules/
 │   │       ├── systeme/        # santé de la plateforme (étape 0)
@@ -101,14 +104,15 @@ em2d_innovation/
 │       ├── app/                # pages (App Router de Next.js)
 │       │   ├── globals.css     # jetons du design system
 │       │   ├── layout.tsx      # gabarit racine (police, langue)
+│       │   ├── global-error.tsx # dernier filet : erreur du gabarit racine, avec référence (D-035)
 │       │   ├── (boutique)/     # site public : accueil, boutique, fiche produit, contact
 │       │   ├── mesure/         # Route Handler : reçoit la balise d'audience, relaie à l'API (D-029)
 │       │   ├── csp-rapport/    # Route Handler : journalise les violations de la CSP (D-031)
 │       │   └── admin/          # back-office : connexion (+ connexion/code, D-034), produits, messages, comptes, compte (Mon compte)
 │       ├── components/         # carte produit, commande, pagination, ui/ (composants shadcn)
 │       └── lib/
-│           ├── api.ts          # appels à l'API publique (mis en cache)
-│           ├── session.ts      # cookies de session, appels authentifiés
+│           ├── api.ts          # appels à l'API publique (mis en cache) ; avecDelai, libererCorps (D-035)
+│           ├── session.ts      # cookies de session, appels authentifiés ; apiAdminSiAutorise, apiAdminAction
 │           ├── panier.ts       # panier dans un cookie (ids et quantités, jamais de prix)
 │           ├── mesure.ts       # envoi des mesures d'audience côté serveur (ajout panier, commande)
 │           ├── types.ts        # types des réponses de l'API
@@ -232,9 +236,10 @@ Codes de réponse utilisés :
 | 401 | Non connecté |
 | 403 | Connecté mais pas autorisé (rôle) |
 | 404 | Introuvable |
-| 409 | Conflit (référence déjà utilisée) |
+| 409 | Conflit (référence déjà utilisée ; contrainte de la base violée dans un cas non prévu) |
 | 422 | Données invalides (refusées par Pydantic) |
-| 503 | Un service dont dépend l'API est indisponible |
+| 500 | Bug : message générique + `reference` d'incident (D-035) |
+| 503 | Un service dont dépend l'API est indisponible (`Retry-After: 5`) |
 
 La documentation complète est générée automatiquement sur `/docs` (format OpenAPI).
 
@@ -248,7 +253,7 @@ Le détail (parcours de connexion, matrice des rôles, protections) est dans [SE
 |---|---|---|
 | Secrets hors du dépôt | Variables d'environnement, `.env` ignoré par Git, `.env.example` sans vrai secret | 0 ✓ |
 | Utilisateur non-root dans les conteneurs | `USER em2d` (backend), `USER node` (frontend de production) ; en production le code de l'API appartient à root, l'API n'écrit que dans `media/` et `pieces/` | 0 ✓ / 6 ✓ |
-| Erreurs sans fuite d'informations | `/api/sante` ne renvoie jamais le détail technique d'une panne | 0 ✓ |
+| Erreurs sans fuite d'informations | `/api/sante` ne renvoie jamais le détail technique d'une panne ; toute exception imprévue répond 500 générique avec une référence, le détail va au journal seulement (D-035) | 0 ✓, D-035 ✓ |
 | Validation des entrées | Schémas Pydantic sur chaque route | 1 ✓ |
 | Protection contre les injections SQL | Requêtes SQLAlchemy paramétrées, jamais de SQL construit avec des f-strings | 1 ✓ |
 | Mots de passe hachés | Argon2id ; mots de passe courants refusés (D-033) | 1 ✓, sécurité ✓ |
@@ -321,3 +326,37 @@ back-office /admin/audience ──GET /api/admin/audience?debut&fin──▶ aud
 - **`sendBeacon`** : le navigateur envoie la mesure même si la page se ferme. C'est fait pour ça et ça ne retarde jamais la navigation. À défaut, on utilise `fetch(..., { keepalive: true })`.
 - **`after()`** : dans une server action, la mesure part **après** la réponse au client. L'ajout au panier n'attend pas l'API d'audience.
 - **Le module `audience`** lit `catalogue` (slug → produit, nombre de résultats d'une recherche) par ses fonctions publiques, jamais ses tables directement (règle 2.3). Aucun autre module ne dépend d'`audience` : on pourrait le retirer sans rien casser.
+
+## 10. Erreurs et ressources (D-035)
+
+### 10.1 Trois catégories d'erreurs
+
+| Catégorie | Exemple | Qui la traite | Réponse | Journal technique |
+|---|---|---|---|---|
+| Métier (attendue) | stock insuffisant, code faux | le module (`ErreurCatalogue`, `ErreurFinance`…), rattrapée par la route | 400 / 404 / 409 + message utile | rien (ce n'est pas une anomalie) ; le journal d'**audit** si c'est une action |
+| Panne extérieure | PostgreSQL injoignable | `core/erreurs.py` (`OperationalError`) | 503 + `Retry-After: 5` + référence | WARNING, sans pile d'appels |
+| Contrainte imprévue | doublon que le module n'explique pas | `core/erreurs.py` (`IntegrityError`) | 409 générique + référence | WARNING avec le nom de la contrainte |
+| Bug | `KeyError`, `TypeError`… | middleware `capturer_incidents` | 500 générique + référence | ERROR **avec la pile d'appels** |
+
+Ordre des middlewares : `capturer_incidents` est ajouté **avant** CORS, donc il s'exécute **à l'intérieur** de CORS. Une réponse 500 reçoit ainsi les en-têtes CORS, et le navigateur peut la lire (sinon il ne verrait qu'une « erreur réseau »).
+
+```
+requête ─▶ CORS ─▶ capturer_incidents (try/except Exception) ─▶ route ─▶ get_db (try/yield/except/finally)
+                         │                                         │
+                         └─ 500 + référence ◀── exception imprévue ┘
+```
+
+### 10.2 Règles du code
+
+1. **Fermer par la construction du langage** : `with` ou `try … finally` en Python, `finally` ou `libererCorps` en TypeScript, `trap … EXIT` en shell. Jamais un `close()` posé en fin de fonction (une exception le sauterait).
+2. **Attraper étroit** : la classe la plus précise (`RedisError`, `OSError`, `ErreurCatalogue`). `except Exception` n'est permis qu'aux quatre endroits justifiés en commentaire (filet global, `get_db`, sonde de santé, `commandes/service.py`) et il **relance** (`raise`) ou **journalise**.
+3. **Ne jamais avaler en silence** : un `except` qui ne relance pas écrit au journal technique (`journal.warning`, ou `avertir_au_plus_toutes` pour une panne qui se répète à chaque requête).
+4. **La base fait foi, le disque la suit** : `ecrire_atomiquement` + `annuler_si_rollback` pour un nouveau fichier, `effacer_apres_commit` pour un fichier à supprimer (détail dans [DATABASE.md](DATABASE.md)).
+5. **Côté Next.js** : délai sur chaque `fetch` (`avecDelai`), corps lu ou annulé sur chaque chemin, `redirect()` hors des `try/catch`, `apiAdminAction` quand la réponse ne sert à rien d'autre qu'à savoir si c'est réussi.
+
+### 10.3 Journal technique
+
+- `logging.getLogger(__name__)` dans chaque module ; configuré une fois dans `main.py` (`journalisation.configurer`), niveau `JOURNAL_NIVEAU` (INFO par défaut).
+- Sortie standard : `docker compose logs backend` la récupère, Docker la fait tourner.
+- Format : `2026-12-21 09:12:03 ERROR    app.core.erreurs : Incident 7F3A9C21 : erreur inattendue sur GET /api/…`, suivi de la pile d'appels.
+- À ne pas confondre avec le **journal d'audit** (table `journal_audit`) : l'audit dit **qui a fait quoi** (métier, en base, conservé) ; le journal technique dit **ce qui s'est mal passé** (exploitation, en texte, tournant).

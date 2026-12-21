@@ -8,20 +8,25 @@ Tout ce qui permettrait de reconnaître une personne est jeté ici :
 """
 
 import hashlib
+import logging
 import re
 import secrets
 from datetime import datetime
 from urllib.parse import parse_qs, urlsplit
 
+from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.cache import client_redis
+from app.core.journalisation import avertir_au_plus_toutes
 from app.core.sequences import DAKAR
 from app.modules.audience.models import Visite
 from app.modules.audience.schemas import MesureEntree
 from app.modules.catalogue import service as catalogue
 from app.modules.catalogue.models import Produit
+
+journal = logging.getLogger(__name__)
 
 # Robots, outils et aperçus de liens (WhatsApp, Facebook…) : pas des visiteurs.
 # Les navigateurs sans JavaScript n'envoient de toute façon pas la balise.
@@ -55,8 +60,10 @@ def sel_du_jour(jour: str) -> str:
         sel = client_redis.get(cle)
         if sel:
             return str(sel)
-    except Exception:
-        pass
+    except RedisError as erreur:
+        avertir_au_plus_toutes(
+            60, journal, "Redis indisponible, sel d'audience de secours : %s", type(erreur).__name__
+        )
     # Redis en panne : un sel propre à ce processus. Un même visiteur servi par deux
     # processus comptera double ce jour-là : un défaut de mesure, pas une panne du site.
     return _sels_secours.setdefault(jour, secrets.token_hex(16))

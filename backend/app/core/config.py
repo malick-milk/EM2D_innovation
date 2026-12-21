@@ -6,6 +6,7 @@ variables du serveur en production). pydantic-settings les lit et les valide.
 """
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,6 +24,8 @@ class Settings(BaseSettings):
     app_nom: str = "EM2D Innovation API"
     app_version: str = "0.6.0"
     environnement: str = "developpement"  # developpement | production
+    # Journal technique (D-035) : DEBUG, INFO, WARNING, ERROR
+    journal_niveau: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     database_url: str = "postgresql+psycopg://em2d:em2d_dev@localhost:5432/em2d"
     redis_url: str = "redis://localhost:6379/0"

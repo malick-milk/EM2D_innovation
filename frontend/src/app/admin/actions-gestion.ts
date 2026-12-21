@@ -8,8 +8,8 @@
  */
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { messageErreur, TAG_CATALOGUE } from "@/lib/api";
-import { apiAdmin } from "@/lib/session";
+import { libererCorps, messageErreur, TAG_CATALOGUE } from "@/lib/api";
+import { apiAdmin, apiAdminAction } from "@/lib/session";
 import type { EtatFormulaire } from "@/lib/types";
 
 const texte = (f: FormData, cle: string) => String(f.get(cle) ?? "").trim();
@@ -71,6 +71,7 @@ export async function actionDevis(_p: EtatFormulaire, f: FormData): Promise<Etat
   const action = texte(f, "action") === "refuser" ? "refuser" : "envoyer";
   const reponse = await apiAdmin(`/api/admin/devis/${texte(f, "id")}/${action}`, { method: "POST" });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   refresh();
   return { succes: action === "envoyer" ? "Devis marqué comme envoyé au client." : "Devis marqué comme refusé." };
 }
@@ -97,7 +98,9 @@ async function envoyerPiece(id: number | string, f: FormData): Promise<string | 
   const envoi = new FormData();
   envoi.set("fichier", fichier);
   const reponse = await apiAdmin(`/api/admin/depenses/${id}/piece`, { method: "POST", body: envoi });
-  return reponse.ok ? null : await messageErreur(reponse);
+  if (!reponse.ok) return await messageErreur(reponse);
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
+  return null;
 }
 
 export async function enregistrerDepense(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
@@ -127,7 +130,7 @@ export async function enregistrerDepense(_p: EtatFormulaire, f: FormData): Promi
 }
 
 export async function supprimerDepense(f: FormData) {
-  await apiAdmin(`/api/admin/depenses/${texte(f, "id")}`, { method: "DELETE" });
+  await apiAdminAction(`/api/admin/depenses/${texte(f, "id")}`, { method: "DELETE" });
   redirect("/admin/depenses");
 }
 
@@ -145,11 +148,12 @@ export async function enregistrerRevenu(_p: EtatFormulaire, f: FormData): Promis
     }),
   });
   if (!reponse.ok) return { erreur: await messageErreur(reponse) };
+  await libererCorps(reponse); // succès : le corps ne nous apprend rien de plus (D-035)
   refresh();
   return { succes: id ? "Revenu mis à jour." : "Revenu enregistré." };
 }
 
 export async function supprimerRevenu(f: FormData) {
-  await apiAdmin(`/api/admin/revenus/${texte(f, "id")}`, { method: "DELETE" });
+  await apiAdminAction(`/api/admin/revenus/${texte(f, "id")}`, { method: "DELETE" });
   refresh();
 }
