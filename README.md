@@ -33,7 +33,7 @@ Factures : en développement, `docker-compose.yml` fournit un NINEA et un RCCM �
 | <http://localhost:8000/docs> | Documentation interactive de l'API |
 | <http://localhost:8000/api/sante> | État de santé (API, base, cache) |
 
-Tests : `docker compose exec backend pytest` (171 tests, sur une base PostgreSQL de test créée automatiquement). Ils tournent aussi sur GitHub à chaque envoi (onglet « Actions »).
+Tests : `docker compose exec backend pytest` (288 tests, sur une base PostgreSQL de test créée automatiquement). Ils tournent aussi sur GitHub à chaque envoi (onglet « Actions »).
 
 **Mise en production** : [docs/DEPLOIEMENT.md](docs/DEPLOIEMENT.md) (serveur, nom de domaine, HTTPS, sauvegardes, restauration).
 
@@ -106,6 +106,7 @@ La boutique passe en premier, pour avoir des ventes réelles le plus tôt possib
 | 6 quater ✓ | Recherche tolérante : « wifi » trouve « Wi-Fi », fautes de frappe pardonnées, références avec ou sans tiret, tri par pertinence (pg_trgm, D-030) | Moins de recherches sans résultat |
 | 6 quinquies ✓ | Sécurité avant la mise en ligne : politique de sécurité du contenu (D-031), sessions révocables avec rotation des jetons (D-032), échecs comptés par compte, mots de passe courants refusés, page Sécurité (D-033), double authentification TOTP pour l'équipe avec codes de secours (D-034) | Un mot de passe deviné, volé ou une session copiée ne suffit plus |
 | 6 sexies ✓ | Robustesse : ressources toujours fermées (`with`, `finally`), erreurs en trois catégories, 500 avec **référence d'incident** et journal technique, fichiers liés aux transactions, délais et corps de réponse libérés côté Next.js, arrêt propre des conteneurs (D-035) | Plus de pièce justificative perdue ; une erreur signalée se retrouve en une commande |
+| 6 septies ✓ | En-tête de la boutique : recherche épurée, icônes nommées, menu « Tous nos produits » (rayons, sous-catégories, produits), liens rapides Votre portable, Nouveautés, Services, Promos, Aide ; tiroir sur téléphone ; pages Aide, Services et Promos (D-036) | Tout le catalogue à un clic, sur ordinateur comme au téléphone |
 
 ### V2 et suite
 

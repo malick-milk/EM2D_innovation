@@ -45,6 +45,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-033 | Connexion renforcée : échecs par compte, mots de passe faibles refusés, journal de sécurité | 2026-12-20 | Acceptée |
 | D-034 | Double authentification (TOTP) pour l'équipe, codes de secours, réinitialisation par l'administrateur | 2026-12-20 | Acceptée |
 | D-035 | Fermeture des ressources et gestion des erreurs : filet global avec référence d'incident, fichiers liés aux transactions, délais et corps libérés côté Next.js | 2026-12-21 | Acceptée |
+| D-036 | En-tête de la boutique : recherche sans mot, icônes nommées, menu « Tous nos produits » par rayons, liens rapides, tiroir sur téléphone ; pages Aide, Services, Promos | 2026-12-26 | Acceptée |
 
 ---
 
@@ -857,3 +858,66 @@ upgrade-insecure-requests
 - − Le journal est en texte, pas en JSON : suffisant pour `grep`, à revoir si un outil de centralisation est ajouté.
 
 ![Page d'erreur de la boutique avec sa référence](assets/robustesse/erreur-reference.png)
+
+## D-036 — En-tête de la boutique et menu « Tous nos produits »
+
+**Contexte.** Le fondateur a fourni une capture d'un grand site marchand de matériel informatique comme référence, avec quatre demandes :
+1. supprimer le mot « Rechercher » de la barre de recherche ;
+2. écrire le nom des icônes dessous ;
+3. une barre « Tous les produits » qui regroupe **tous les rayons** de la boutique (Informatique, Réseaux, Bureautique, Agriculture…) ;
+4. des liens rapides Votre portable, Nouveautés, Services, Promos et Aide, sur toute la largeur.
+
+L'ancienne barre listait les rayons à plat : sur téléphone elle défilait horizontalement, et les sous-catégories n'étaient visibles qu'une fois dans la boutique.
+
+**Méthode.** Maquettes d'abord : une page temporaire du site de développement, avec les vrais composants, la vraie charte et les vraies catégories, capturée sur ordinateur et téléphone. Le fondateur les a validées avant l'intégration. La page de maquette n'a jamais été commitée.
+
+**Options étudiées (menu des rayons).**
+- **Menu qui s'ouvre au survol** (comme la référence) : rejeté. Un passage de souris vers la recherche l'ouvre sans le vouloir, et il n'existe ni au toucher ni au clavier. Le menu s'ouvre au **clic** ; à l'intérieur, le survol (ou le focus clavier) change le rayon affiché.
+- **Composant de menu d'une bibliothèque** (Radix NavigationMenu) : une dépendance de plus pour un seul menu. Le motif « disclosure » de l'ARIA Authoring Practices (bouton + panneau) suffit et s'écrit en une centaine de lignes.
+- **Photo publicitaire à droite**, comme la référence : rejetée pour l'instant. Il faudrait produire et faire tourner des visuels ; un encart aux couleurs du rayon (icône, accroche, bouton « Découvrir », lien conseil) ne demande rien à maintenir.
+
+**Décision.**
+1. **En-tête.**
+   - Recherche : champ arrondi et loupe dans un bouton rond `orange-700`, sans mot. Le nom « Rechercher » reste lu par les lecteurs d'écran (`aria-label`). Le formulaire reste un GET vers `/boutique` : la recherche fonctionne sans JavaScript.
+   - Contact, Compte, Panier : icône et **nom dessous** ; le panier garde sa pastille et son nom accessible (« Panier, 2 articles »).
+2. **Barre de navigation (ordinateur, ≥ 1024 px).**
+   - Onglet **« Tous nos produits »** de la largeur de la colonne des rayons ; ouvert, il prend la couleur du panneau et s'y prolonge.
+   - Les 5 liens rapides se partagent le reste de la largeur à intervalles égaux.
+3. **Grand menu** (`components/navigation/menu-produits.tsx`).
+   - Les rayons à gauche, les sous-catégories du rayon affiché au centre (avec leurs 3 produits les plus récents et « Voir + »), l'encart du rayon à droite.
+   - Données construites par `lib/menu.ts` à partir de **deux appels en cache** (catégories, 100 produits récents) : un rayon créé au back-office apparaît tout seul, dans l'ordre choisi (`categories.ordre`).
+   - Accessibilité : bouton `aria-expanded` / `aria-controls` ; Échap ferme et rend le focus au bouton ; clic en dehors ou sur un lien ferme ; les rayons sont des liens que Tab parcourt, et le focus change le rayon affiché.
+   - API indisponible : l'onglet devient un simple lien vers `/boutique`.
+4. **Téléphone et tablette (< 1024 px)** (`tiroir-produits.tsx`).
+   - Bouton ☰ qui ouvre un **`<dialog>` natif** (`showModal()`). Le navigateur garde le focus dans le tiroir, ferme avec Échap, rend la page inerte et redonne le focus au bouton à la fermeture.
+   - Rayons en accordéon `<details name="rayons">` : un seul ouvert à la fois, sans JavaScript.
+   - Une règle CSS bloque le défilement de la page derrière (`html:has(dialog[open]:modal)`).
+5. **Liens rapides** (`lib/navigation.ts`).
+   - Votre portable → rayon « Ordinateurs portables » ; Nouveautés → boutique triée par « plus récents ».
+   - Services, Promos et Aide → trois nouvelles pages.
+6. **Pages.**
+   - `/aide` : questions fréquentes, réponses fidèles à ce que fait le site (D-015, D-018, D-021, D-022).
+   - `/services` : conseil, réseau et Wi-Fi, maintenance, agriculture, chacun « sur devis » par le formulaire de contact. La prise de rendez-vous reste prévue en V2 (ERP-12).
+   - `/promos` : **état vide franc** (« Aucune promotion en ce moment »). La boutique n'a pas de prix promotionnels, et une liste vide ou de fausses réductions tromperait le client.
+7. **Contact.** `?sujet=entreprise` présélectionne enfin le sujet du formulaire. Les liens « Devis entreprise » l'envoyaient déjà, mais il était ignoré. Les sujets sont dans `contact/sujets.ts`, un fichier ordinaire : une fonction exportée par un fichier `"use client"` ne peut pas être appelée côté serveur.
+
+**Vérifié :**
+- `tsc`, `eslint` propres ; build de production : `/aide`, `/services`, `/promos` en prérendu partiel ;
+- parcours dans le navigateur (Playwright), en développement puis sur la build de production, 29 vérifications :
+  - ordinateur : liens rapides visibles, recherche sans mot qui fonctionne ; ouverture au clic (`aria-expanded`), survol et focus clavier qui changent de rayon ; Échap qui rend le focus ; clic dehors ; lien qui navigue et referme ;
+  - téléphone : tiroir ouvert en `dialog`, focus à l'intérieur, page bloquée derrière, accordéon exclusif, Échap, lien qui navigue et referme ;
+  - téléphone (390 px) et tablette (820 px) sans débordement horizontal ; console sans erreur en développement ;
+- API arrêtée : la page s'affiche (200), l'onglet devient un lien vers `/boutique` et les liens rapides restent ;
+- en build locale, seule « erreur » : les photos de produits servies par `localhost:8000` sont bloquées par la CSP (D-031), comme prévu. En production, Caddy les sert depuis le même domaine.
+
+**Conséquences.**
+- + Toutes les sous-catégories sont à un clic depuis n'importe quelle page, sur ordinateur comme sur téléphone.
+- + Le menu suit le catalogue : rien à modifier dans le code quand un rayon s'ajoute.
+- + Le `<dialog>` natif évite d'écrire (et de mal écrire) le piège à focus et la gestion d'Échap.
+- − Le menu montre les 3 produits **les plus récents** d'une sous-catégorie, pas les plus vendus : à revoir quand les ventes seront assez nombreuses (D-029).
+- − 100 produits au plus servent à remplir le menu : avec un grand catalogue, une sous-catégorie sans produit récent n'affichera que son nom et « Voir + ».
+- − « Promos » mène à une page vide tant que les prix promotionnels n'existent pas (prix barré, dates, back-office) : c'est la prochaine fonction à décider.
+
+![En-tête sur ordinateur](assets/en-tete/pc-en-tete.png)
+![Menu « Tous nos produits », rayon Informatique](assets/en-tete/pc-menu-informatique.png)
+![Tiroir sur téléphone](assets/en-tete/tel-menu.png)

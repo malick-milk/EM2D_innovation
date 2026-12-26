@@ -6,9 +6,10 @@ import { classesBouton } from "@/components/ui/classes";
 import { sansReinitialiser } from "@/components/ui/formulaire";
 import type { EtatFormulaire } from "@/lib/types";
 import { envoyerMessage } from "./actions";
+import type { Sujet } from "./sujets";
 import { TexteEtat } from "@/components/ui/texte-etat";
 
-export function FormulaireContact({ produit }: { produit?: string }) {
+export function FormulaireContact({ produit, sujet }: { produit?: string; sujet?: Sujet }) {
   // useActionState : appelle la Server Action et garde son dernier résultat (erreurs, succès)
   const [etat, action, enCours] = useActionState<EtatFormulaire, FormData>(envoyerMessage, {});
   const erreurs = etat.champs ?? {};
@@ -23,7 +24,7 @@ export function FormulaireContact({ produit }: { produit?: string }) {
         <Champ libelle="E-mail" name="email" type="email" autoComplete="email" erreur={erreurs.email} />
         <Champ libelle="Téléphone" name="telephone" type="tel" autoComplete="tel" placeholder="77 123 45 67" aide="E-mail ou téléphone : l'un des deux suffit." />
       </div>
-      <Liste libelle="Sujet" name="sujet" defaultValue={produit ? "produit" : "autre"}>
+      <Liste libelle="Sujet" name="sujet" defaultValue={produit ? "produit" : (sujet ?? "autre")}>
         <option value="produit">Un produit</option>
         <option value="commande">Une commande</option>
         <option value="entreprise">Un besoin d&apos;entreprise (devis, réseau)</option>

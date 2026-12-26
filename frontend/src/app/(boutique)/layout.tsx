@@ -2,16 +2,20 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { MesureAudience } from "@/components/mesure-audience";
 import { Logo } from "@/components/logo";
-import { classesBouton } from "@/components/ui/classes";
+import type { LucideIcon } from "lucide-react";
+import { MenuProduits } from "@/components/navigation/menu-produits";
+import { TiroirProduits } from "@/components/navigation/tiroir-produits";
 import { lireCategoriesSiPossible } from "@/lib/api";
-import type { Categorie } from "@/lib/types";
+import { lireMenu } from "@/lib/menu";
+import { LIENS_RAPIDES } from "@/lib/navigation";
 import { lirePanier } from "@/lib/panier";
-import { RAYONS } from "@/lib/rayons";
 import { ICONES } from "@/lib/icones";
+import { cn } from "@/lib/utils";
 
 /**
- * Gabarit de la boutique : en-tête Navy et barre de catégories (structure inspirée
- * de LDLC, D-014), pied de page. Les parenthèses de « (boutique) » créent un groupe
+ * Gabarit de la boutique : en-tête (logo, recherche, compte, panier), barre de
+ * navigation avec le menu « Tous nos produits » et les liens rapides (D-014, D-036),
+ * pied de page. Les parenthèses de « (boutique) » créent un groupe
  * de routes : il partage ce gabarit sans apparaître dans l'URL.
  */
 export default function GabaritBoutique({ children }: LayoutProps<"/">) {
@@ -40,15 +44,20 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
           </li>
         </ul>
       </div>
-      <header className="bg-brun text-white">
-        {/* Téléphone : logo + compte + panier sur une ligne, recherche pleine largeur dessous */}
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-6 sm:py-4">
+      <header className="relative bg-brun text-white">
+        {/* Ligne 1 : logo, recherche, icônes avec leur nom dessous (D-036).
+            Téléphone : menu + logo + compte + panier, recherche pleine largeur dessous */}
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:gap-x-6 sm:px-6 sm:py-4">
+          <Suspense fallback={<TiroirProduits rayons={[]} />}>
+            <MenuTelephone />
+          </Suspense>
           {/* Le nom accessible du lien vient du logo (role="img") : « EM2D Innovation » */}
-          <Link href="/" title="Accueil" className="flex min-h-11 items-center rounded-md text-[1.75rem] sm:text-[2rem]">
+          <Link href="/" title="Accueil" className="flex min-h-11 items-center rounded-md text-[1.75rem] sm:text-[2.1rem]">
             <Logo variante="sombre" />
           </Link>
-          {/* Formulaire GET : la recherche fonctionne même sans JavaScript */}
-          <form action="/boutique" role="search" className="order-last flex w-full gap-2 sm:order-none sm:w-auto sm:flex-1">
+          {/* Formulaire GET : la recherche fonctionne même sans JavaScript.
+              Plus de mot « Rechercher » : une loupe, dont le nom reste lu (aria-label) */}
+          <form action="/boutique" role="search" className="relative order-last w-full sm:order-none sm:w-auto sm:flex-1">
             <label htmlFor="recherche" className="sr-only">
               Rechercher un produit
             </label>
@@ -56,38 +65,55 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
               id="recherche"
               name="q"
               type="search"
-              placeholder="Routeur, SSD, onduleur…"
-              className="min-h-11 w-full rounded-full border-0 bg-white px-5 text-brun placeholder:text-ink-muted"
+              placeholder="Chercher un produit, une marque…"
+              className="min-h-12 w-full rounded-full border-0 bg-white pr-14 pl-5 text-brun placeholder:text-ink-muted"
             />
-            <button type="submit" className={classesBouton("primaire")}>
-              Rechercher
+            <button
+              type="submit"
+              aria-label="Rechercher"
+              className="absolute top-1 right-1 flex size-10 items-center justify-center rounded-full bg-orange-700 text-white hover:bg-orange-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              <ICONES.rechercher aria-hidden className="size-5" />
             </button>
           </form>
-          <nav aria-label="Principal" className="ml-auto flex items-center gap-4 font-semibold sm:gap-5">
-            {/* Sur téléphone, « Tous les produits » et « Contact » sont dans la barre des rayons */}
-            <Link href="/boutique" className="hidden hover:text-orange sm:inline">
-              Boutique
-            </Link>
-            <Link href="/contact" className="hidden hover:text-orange sm:inline">
-              Contact
-            </Link>
-            {/* Sur mobile, icône seule : le nom reste lu par les lecteurs d'écran (aria-label) */}
-            <Link href="/compte" aria-label="Mon compte" className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 hover:text-orange">
-              <ICONES.utilisateur aria-hidden className="size-5" />
-              <span aria-hidden className="hidden sm:inline">
-                Compte
-              </span>
-            </Link>
+          <nav aria-label="Principal" className="ml-auto flex items-center gap-1 sm:gap-2">
+            {/* Sur téléphone, « Contact » est dans le tiroir */}
+            <LienIcone href="/contact" icone={ICONES.conseil} nom="Contact" className="hidden sm:flex" />
+            <LienIcone href="/compte" icone={ICONES.utilisateur} nom="Compte" />
             {/* Le compteur lit un cookie : sous Suspense, le reste de l'en-tête reste statique */}
             <Suspense fallback={<LienPanier nombre={0} />}>
               <CompteurPanier />
             </Suspense>
           </nav>
         </div>
-        {/* Le temps que le catalogue arrive (ou si l'API ne répond pas), la barre garde sa hauteur */}
-        <Suspense fallback={<BarreRayons rayons={[]} />}>
-          <BarreCategories />
-        </Suspense>
+        {/* Ligne 2 (ordinateur) : « Tous nos produits » et les liens rapides, sur toute la largeur.
+            Le temps que le catalogue arrive (ou si l'API ne répond pas), la barre garde sa forme */}
+        <nav aria-label="Navigation rapide" className="hidden border-t border-white/10 lg:block">
+          <ul className="mx-auto flex max-w-[1200px] items-stretch px-6 text-sm font-semibold">
+            <li className="flex">
+              <Suspense fallback={<MenuProduits rayons={[]} />}>
+                <MenuOrdinateur />
+              </Suspense>
+            </li>
+            {/* Les 5 liens se partagent le reste de la largeur, à intervalles ÉGAUX
+                (justify-around : même espace autour de chaque lien, quelle que soit sa longueur) */}
+            <li className="flex flex-1">
+              <ul className="flex flex-1 justify-around pl-4">
+                {LIENS_RAPIDES.map(({ nom, href, icone: Icone }) => (
+                  <li key={nom} className="flex">
+                    <Link
+                      href={href}
+                      className="flex min-h-13 items-center gap-2 rounded-md px-3 tracking-wide whitespace-nowrap uppercase hover:bg-brun-800 hover:text-orange-clair"
+                    >
+                      <Icone aria-hidden className="size-5 text-orange-clair" />
+                      {nom}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          </ul>
+        </nav>
       </header>
 
       {/* useSearchParams lit l'adresse de la requête : sous Suspense (cacheComponents) */}
@@ -112,6 +138,11 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
           <div>
             <p className="font-semibold text-white">Aide</p>
             <ul className="mt-3 space-y-2 text-sm">
+              <li>
+                <Link href="/aide" className="hover:text-orange-clair">
+                  Questions fréquentes
+                </Link>
+              </li>
               <li>
                 <Link href="/contact" className="hover:text-orange-clair">
                   Nous contacter
@@ -154,42 +185,49 @@ export default function GabaritBoutique({ children }: LayoutProps<"/">) {
   );
 }
 
-async function BarreCategories() {
-  const categories = (await lireCategoriesSiPossible()) ?? [];
-  return <BarreRayons rayons={categories.filter((c) => c.parent_id === null)} />;
+async function MenuOrdinateur() {
+  return <MenuProduits rayons={(await lireMenu()) ?? []} />;
 }
 
-function BarreRayons({ rayons }: { rayons: Categorie[] }) {
+async function MenuTelephone() {
+  return <TiroirProduits rayons={(await lireMenu()) ?? []} />;
+}
+
+/** Icône avec son nom écrit dessous (Contact, Compte, Panier). */
+function LienIcone({
+  href,
+  icone: Icone,
+  nom,
+  className,
+  etiquette,
+  pastille,
+}: {
+  href: string;
+  icone: LucideIcon;
+  nom: string;
+  className?: string;
+  /** Nom lu par les lecteurs d'écran, s'il dit plus que le nom affiché (« Panier, 2 articles ») */
+  etiquette?: string;
+  pastille?: number;
+}) {
   return (
-    <nav aria-label="Catégories" className="border-t border-white/10 bg-brun">
-      <ul className="mx-auto flex max-w-[1200px] gap-1 overflow-x-auto px-4 text-sm font-semibold">
-        <li>
-          <Link href="/boutique" className="flex min-h-12 items-center px-3 whitespace-nowrap hover:bg-brun-800 hover:text-orange-clair">
-            Tous les produits
-          </Link>
-        </li>
-        {rayons.map((c) => {
-          const Icone = RAYONS[c.slug]?.icone;
-          return (
-            <li key={c.id}>
-              <Link
-                href={`/boutique?categorie=${c.slug}`}
-                className="flex min-h-12 items-center gap-2 px-3 whitespace-nowrap hover:bg-brun-800 hover:text-orange-clair"
-              >
-                {Icone && <Icone aria-hidden className="size-4 text-orange-clair" />}
-                {c.nom}
-              </Link>
-            </li>
-          );
-        })}
-        <li className="sm:hidden">
-          <Link href="/contact" className="flex min-h-12 items-center gap-2 px-3 whitespace-nowrap hover:bg-brun-800 hover:text-orange-clair">
-            <ICONES.conseil aria-hidden className="size-4 text-orange-clair" />
-            Contact
-          </Link>
-        </li>
-      </ul>
-    </nav>
+    <Link
+      href={href}
+      aria-label={etiquette}
+      className={cn("flex min-h-11 min-w-14 flex-col items-center justify-center gap-1 rounded-md px-1 hover:text-orange-clair", className)}
+    >
+      <span className="relative">
+        <Icone aria-hidden className="size-6" strokeWidth={1.75} />
+        {pastille ? (
+          <span aria-hidden className="absolute -top-2 -right-3 rounded-full bg-orange-700 px-1.5 text-[0.7rem] leading-5 font-bold tabular-nums">
+            {pastille}
+          </span>
+        ) : null}
+      </span>
+      <span aria-hidden={etiquette ? true : undefined} className="text-xs font-semibold">
+        {nom}
+      </span>
+    </Link>
   );
 }
 
@@ -219,20 +257,12 @@ async function CompteurPanier() {
 
 function LienPanier({ nombre }: { nombre: number }) {
   return (
-    <Link
+    <LienIcone
       href="/panier"
-      className="relative flex min-h-11 min-w-11 items-center justify-center gap-1.5 hover:text-orange"
-      aria-label={nombre > 0 ? `Panier, ${nombre} article${nombre > 1 ? "s" : ""}` : "Panier, vide"}
-    >
-      <ICONES.panierAchat aria-hidden className="size-5" />
-      <span aria-hidden className="hidden sm:inline">
-        Panier
-      </span>
-      {nombre > 0 && (
-        <span aria-hidden className="rounded-full bg-orange-700 px-2 py-0.5 text-xs font-bold tabular-nums">
-          {nombre}
-        </span>
-      )}
-    </Link>
+      icone={ICONES.panierAchat}
+      nom="Panier"
+      etiquette={nombre > 0 ? `Panier, ${nombre} article${nombre > 1 ? "s" : ""}` : "Panier, vide"}
+      pastille={nombre}
+    />
   );
 }

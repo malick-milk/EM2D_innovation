@@ -297,7 +297,7 @@ Le sous-titre change selon l'espace : « Innovation » (boutique), « Back-offic
 
 - **Taille minimale** du mot : 24 px à l'écran. En dessous, on utilise l'icône « E² ».
 - **Zone de protection** : autour du logo, laisser vide au moins la hauteur du carré « 2 » (0,42 em). Pas de texte ni de bord plus proche.
-- Tailles actuelles : en-tête boutique 28 px (mobile) / 32 px, menu du back-office 28 px, pied de page 24 px, connexion 30 px.
+- Tailles actuelles : en-tête boutique 28 px (mobile) / 34 px (D-036), menu du back-office 28 px, pied de page 24 px, connexion 30 px.
 
 ### 8.4 Icône « E² »
 
@@ -333,8 +333,8 @@ Le composant porte `role="img"` et `aria-label="EM2D Innovation"` : un lecteur d
 | Zone | Contenu |
 |---|---|
 | Bandeau haut (`brun-800`, 12 px) | livraison, paiement, conseil ; seul le premier reste sur mobile |
-| En-tête (`brun`) | logo, recherche, Boutique, Contact, Compte, Panier |
-| Barre de rayons | « Tous les produits » + chaque rayon avec son icône (`orange-clair`) ; défile horizontalement sur mobile |
+| En-tête (`brun`) | logo, recherche (loupe sans mot), icônes Contact, Compte, Panier avec leur nom dessous (D-036, §16) |
+| Barre de navigation | « Tous nos produits » (grand menu des rayons) + Votre portable, Nouveautés, Services, Promos, Aide sur toute la largeur ; tiroir ☰ sur téléphone et tablette (D-036, §16) |
 | Accueil | bannière (2/3) + deux tuiles (1/3) → barre de réassurance → rayons → nouveautés → bandeau entreprises |
 | Catalogue | colonne de catégories (ordinateur) ou pastilles qui défilent (mobile) ; grille 1 / 2 / 3 colonnes |
 | Fiche produit | fil d'Ariane Accueil › Rayon › Catégorie ; visuel carré ; bloc prix + disponibilité + panier ; engagements |
@@ -428,6 +428,8 @@ Toutes les icônes viennent de **Lucide**, la bibliothèque d'icônes de shadcn/
 
 États : `succes` CircleCheck · `erreur` CircleAlert · `refuse` CircleX · `attente` Clock · `expire` Hourglass · `vide` Inbox · `hausse` ArrowUpRight · `baisse` ArrowDownRight · `stable` Minus.
 
+Navigation de la boutique (D-036) : `menu` Menu · `fermer` X · `deplier` ChevronDown · `catalogue` LayoutGrid · `portable` Laptop · `nouveautes` Sparkles · `services` Wrench · `promos` BadgePercent · `aide` CircleHelp.
+
 Indicateurs : `chiffreAffaires` TrendingUp · `marge` Percent · `commandes` ShoppingBag · `panier` ShoppingBasket · `encaissements` Wallet · `charges` HandCoins · `revenus` PiggyBank · `achats` PackagePlus.
 
 ### 11.3 Rubriques du back-office (`ICONES_RUBRIQUES`)
@@ -472,7 +474,7 @@ Règle de départ : **le téléphone d'abord**. Chaque écran est vérifié à 3
 
 | Écran | Règle | Composant |
 |---|---|---|
-| En-tête mobile | Logo + compte + panier sur une ligne, recherche pleine largeur dessous ; « Contact » dans la barre des rayons | `(boutique)/layout.tsx` |
+| En-tête mobile | ☰ + logo + compte + panier sur une ligne, recherche pleine largeur dessous ; rayons, liens rapides et « Contact » dans le tiroir ☰ (D-036) | `(boutique)/layout.tsx`, `tiroir-produits.tsx` |
 | Liste de produits | 2 colonnes dès 360 px, `gap-3` puis `gap-4` ; squelettes de même grille | `carte-produit.tsx` |
 | Tri et stock | Pastille « En stock » (vert `success` sur `vert-100` quand cochée) + liste « Trier par » ; une seule ligne sur téléphone (libellé « Trier par » lu mais masqué) ; filtre gardé dans l'URL | `barre-tri.tsx` |
 | Fiche produit | Photo 4:3 sur téléphone, carrée sur ordinateur ; encadré d'achat `#zone-achat` | `produits/[slug]/page.tsx` |
@@ -565,3 +567,52 @@ Sur l'accueil du back-office, une carte « Visites du site (7 jours) » rappelle
 - Jamais de message technique, de pile d'appels ni de code HTTP brut dans ces pages.
 
 ![Page d'erreur de la boutique, API arrêtée, avec sa référence](assets/robustesse/erreur-reference.png)
+
+## 16. En-tête et navigation de la boutique (D-036)
+
+Structure inspirée des grands sites marchands (référence fournie par le fondateur), dessinée avec la charte EM2D. Maquettes validées avant l'intégration.
+
+### 16.1 Ordinateur (≥ 1024 px, `lg`)
+
+![En-tête sur ordinateur](assets/en-tete/pc-en-tete.png)
+
+| Zone | Règle |
+|---|---|
+| Ligne 1 (`brun`) | logo 34 px · recherche · icônes. Hauteur des contrôles 48 px |
+| Recherche | champ blanc arrondi (`rounded-full`), texte d'exemple « Chercher un produit, une marque… » ; **pas de mot « Rechercher »** : bouton rond 40 px `orange-700` avec la loupe (`ICONES.rechercher`), nom lu par les lecteurs d'écran (`aria-label`) |
+| Icônes | Contact, Compte, Panier : icône 24 px (trait 1,75) et **nom dessous** en `text-xs` gras ; survol `orange-clair`. Le panier porte une pastille `orange-700` avec le nombre d'articles (lu « Panier, 2 articles ») |
+| Ligne 2 | séparée par un filet `white/10`. Onglet **« Tous nos produits »** : 256 px (`w-64`), `orange-700`, majuscules, coins hauts arrondis ; ouvert, il devient `creme` et se prolonge dans la colonne des rayons, de même largeur |
+| Liens rapides | Votre portable (`ICONES.portable`), Nouveautés (`nouveautes`), Services (`services`), Promos (`promos`), Aide (`aide`) : majuscules, icône `orange-clair`, répartis à **intervalles égaux** sur toute la largeur restante (`justify-around`) |
+
+### 16.2 Le grand menu « Tous nos produits »
+
+![Menu ouvert sur le rayon Réseaux](assets/en-tete/pc-menu-reseaux.png)
+
+| Colonne | Contenu |
+|---|---|
+| Rayons (256 px, fond `creme`) | chaque rayon : carré 36 px à son fond pastel (§9.2) + icône à son accent, nom, chevron. Rayon affiché : fond blanc, texte `orange-700`, **bord gauche 4 px `orange-700`**. Dessous, après un filet : « Tous les produits », « Devis entreprise » |
+| Sous-catégories (centre, blanc) | titre du rayon (20 px gras) et « Tout le rayon … → » ; grille de 3 colonnes : sous-catégorie (icône `orange-700` + nom en gras), ses 3 produits les plus récents en `ink-muted`, puis « Voir + » `orange-700` |
+| Encart (240 px) | fond pastel du rayon, grande icône 48 px, accroche du rayon, bouton primaire « Découvrir », lien « Un doute ? Conseil gratuit avant achat ». Remplace la photo publicitaire de la référence : pas d'image à produire ni à charger |
+
+Le panneau a les coins bas arrondis (`rounded-b-2xl`) et une ombre forte (`shadow-2xl`) : il passe **au-dessus** de la page, sans la pousser.
+
+### 16.3 Téléphone et tablette (< 1024 px)
+
+| | |
+|---|---|
+| ![Accueil sur téléphone](assets/en-tete/tel-accueil.png) | ![Tiroir ☰ ouvert](assets/en-tete/tel-menu.png) |
+
+- Ligne : ☰, logo 28 px, Compte et Panier (nom dessous) ; Contact passe dans le tiroir sous 640 px.
+- **Tiroir** depuis la gauche (88 % de la largeur, 384 px au plus), titre sur fond `brun`, fond de page assombri (`brun/60`). Rayons en accordéon : un seul ouvert à la fois, sous-catégories sur fond `creme` ; puis Tous les produits, les 5 liens rapides et Contact. Toutes les lignes font au moins 44 px.
+
+### 16.4 Nouvelles pages
+
+| Page | Contenu |
+|---|---|
+| `/aide` | questions fréquentes par rubrique (Commander, Paiement, Livraison et suivi, Entreprises), réponses en `<details>`, encadré `orange-100` « Nous contacter » |
+| `/services` | 4 cartes blanches (icône dans le carré pastel du rayon lié, titre, texte, lien « Demander un devis → ») + bandeau `brun` « Demander un devis » |
+| `/promos` | état vide franc : icône dans un carré `orange-100`, « Aucune promotion en ce moment », boutons Nouveautés et Devis |
+
+![Page Aide](assets/en-tete/page-aide.png)
+![Page Services](assets/en-tete/page-services.png)
+![Page Promos](assets/en-tete/page-promos.png)

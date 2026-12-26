@@ -155,3 +155,9 @@
     padding-bottom: 5rem;
   }
 }
+
+/* Tiroir de navigation ouvert (D-036) : la page derrière ne défile plus. showModal()
+   rend déjà la page inerte, mais laisse la molette la faire défiler. */
+html:has(dialog[open]:modal) {
+  overflow: hidden;
+}

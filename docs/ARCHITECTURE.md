@@ -105,16 +105,19 @@ em2d_innovation/
 │       │   ├── globals.css     # jetons du design system
 │       │   ├── layout.tsx      # gabarit racine (police, langue)
 │       │   ├── global-error.tsx # dernier filet : erreur du gabarit racine, avec référence (D-035)
-│       │   ├── (boutique)/     # site public : accueil, boutique, fiche produit, contact
+│       │   ├── (boutique)/     # site public : accueil, boutique, fiche produit, contact, aide, services, promos (D-036)
 │       │   ├── mesure/         # Route Handler : reçoit la balise d'audience, relaie à l'API (D-029)
 │       │   ├── csp-rapport/    # Route Handler : journalise les violations de la CSP (D-031)
 │       │   └── admin/          # back-office : connexion (+ connexion/code, D-034), produits, messages, comptes, compte (Mon compte)
 │       ├── components/         # carte produit, commande, pagination, ui/ (composants shadcn)
+│       │   └── navigation/     # menu « Tous nos produits » (ordinateur) et tiroir ☰ (téléphone), D-036
 │       └── lib/
 │           ├── api.ts          # appels à l'API publique (mis en cache) ; avecDelai, libererCorps (D-035)
 │           ├── session.ts      # cookies de session, appels authentifiés ; apiAdminSiAutorise, apiAdminAction
 │           ├── panier.ts       # panier dans un cookie (ids et quantités, jamais de prix)
 │           ├── mesure.ts       # envoi des mesures d'audience côté serveur (ajout panier, commande)
+│           ├── navigation.ts   # types du menu et liens rapides (serveur et client, D-036)
+│           ├── menu.ts         # arbre rayons → sous-catégories → produits, serveur seulement (D-036)
 │           ├── types.ts        # types des réponses de l'API
 │           └── format.ts       # prix « 65 000 FCFA », dates
 └── docs/
@@ -360,3 +363,26 @@ requête ─▶ CORS ─▶ capturer_incidents (try/except Exception) ─▶ rou
 - Sortie standard : `docker compose logs backend` la récupère, Docker la fait tourner.
 - Format : `2026-12-21 09:12:03 ERROR    app.core.erreurs : Incident 7F3A9C21 : erreur inattendue sur GET /api/…`, suivi de la pile d'appels.
 - À ne pas confondre avec le **journal d'audit** (table `journal_audit`) : l'audit dit **qui a fait quoi** (métier, en base, conservé) ; le journal technique dit **ce qui s'est mal passé** (exploitation, en texte, tournant).
+
+## 11. Navigation de la boutique (D-036)
+
+Le menu « Tous nos produits » est construit **sur le serveur** puis rendu par deux composants **clients**, chacun pour une taille d'écran.
+
+```
+layout.tsx (serveur)
+ ├─ <Suspense fallback={<MenuProduits rayons={[]} />}>     ← lien simple vers /boutique pendant le chargement
+ │    └─ MenuOrdinateur  → lireMenu() → <MenuProduits rayons={…} />   (client, ≥ 1024 px)
+ └─ <Suspense fallback={<TiroirProduits rayons={[]} />}>
+      └─ MenuTelephone   → lireMenu() → <TiroirProduits rayons={…} />  (client, < 1024 px)
+
+lib/menu.ts (import "server-only")
+ lireMenu() = Promise.all([catégories, 100 produits récents])  ← 2 appels en cache (« use cache », D-019)
+            → rayons (parent_id = null) → sous-catégories → 3 produits chacune
+```
+
+- **`lib/navigation.ts`** n'a que des types et des constantes : le serveur et le client l'importent. **`lib/menu.ts`** appelle l'API : `import "server-only"` fait échouer la build si un composant client l'importait par erreur.
+- Les deux appels à l'API sont les mêmes que ceux du reste du site (`lireCategoriesSiPossible`, `rechercherProduitsSiPossible`) : en cache, ils ne coûtent rien de plus. `lireMenu()` est appelé deux fois par page (ordinateur, téléphone) mais le cache rend le second appel gratuit.
+- **API indisponible** : `lireMenu()` renvoie `null`, les composants reçoivent `[]` et deviennent un simple lien vers `/boutique` (comme pendant le chargement). L'en-tête ne casse jamais la page.
+- Les données passées du serveur au client sont **sérialisées** dans la page : on n'envoie que le nécessaire (nom, slug), pas les produits entiers.
+- Le menu se ferme en retirant ses écouteurs (`keydown`, `pointerdown`) dans le nettoyage de `useEffect`, l'équivalent React du `finally` (D-035).
+- Le tiroir est un `<dialog>` natif ouvert par `showModal()` : focus piégé, Échap, page inerte et retour du focus sont faits par le navigateur.
