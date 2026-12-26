@@ -20,6 +20,12 @@ from app.modules.catalogue.schemas import (
     ProduitCreation,
     ProduitDetail,
     ProduitModification,
+    ReponseBudget,
+    ReponseEtat,
+    ReponseMobilite,
+    ReponseSysteme,
+    ResultatGuide,
+    Usage,
 )
 
 router = APIRouter(prefix="/api")
@@ -81,6 +87,23 @@ def lire_produit(slug: str, db: Db) -> ProduitDetail:
 # Lecture : gestionnaire et comptable (qui a besoin des prix d'achat) ; écriture : gestionnaire
 Lecteur = Annotated[Utilisateur, Depends(exiger_role("gestionnaire", "comptable"))]
 Gestionnaire = Annotated[Utilisateur, Depends(exiger_role("gestionnaire"))]
+
+
+@router.get("/guide-portable", response_model=list[ResultatGuide], tags=["Boutique"])
+def guide_portable(
+    db: Db,
+    etat: ReponseEtat,
+    systeme: ReponseSysteme,
+    usage: Usage,
+    budget: ReponseBudget,
+    mobilite: ReponseMobilite,
+) -> list[ResultatGuide]:
+    """Guide « Votre portable » (D-039) : les portables en stock, du plus adapté au moins adapté.
+
+    Les cinq réponses sont obligatoires ; une valeur hors liste est refusée (422).
+    """
+    reponses = service.ReponsesGuide(etat, systeme, usage, budget, mobilite)
+    return service.guide_portable(db, reponses)
 
 
 def _produit_ou_404(db: Session, produit_id: int) -> Produit:

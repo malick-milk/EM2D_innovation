@@ -28,7 +28,41 @@ export type ProduitResume = {
 
 export type Disponibilite = "en_stock" | "stock_limite" | "rupture";
 
-export type ProduitDetail = ProduitResume & { description: string | null; images: Image[] };
+export type ProduitDetail = ProduitResume & {
+  description: string | null;
+  images: Image[];
+  /** D-039 : seulement pour les ordinateurs portables. */
+  fiche_portable: FichePortable | null;
+};
+
+// --- Guide « Votre portable » (D-039) : mêmes listes que les Literal de l'API ----
+export type EtatPortable = "neuf" | "reconditionne";
+export type Systeme = "pc" | "mac";
+export type Usage = "gaming" | "maison" | "bureau" | "creation" | "donnees";
+
+export type FichePortable = {
+  etat: EtatPortable;
+  systeme: Systeme;
+  usages: Usage[];
+  poids_kg: string | null; // décimal en texte, comme les montants
+  autonomie_h: number | null;
+};
+
+/** Les cinq réponses du guide ; « egal » (peu importe) et « nsp » (je ne sais pas) acceptent tout. */
+export type ReponsesGuide = {
+  etat: EtatPortable | "egal";
+  systeme: Systeme | "nsp";
+  usage: Usage;
+  budget: "0-300" | "300-600" | "600-1000" | "1000+";
+  mobilite: "quotidien" | "parfois" | "bureau";
+};
+
+export type ResultatGuide = {
+  produit: ProduitResume;
+  fiche: FichePortable;
+  criteres: Record<keyof ReponsesGuide, boolean>;
+  score: number;
+};
 
 export type ProduitAdmin = ProduitDetail & {
   prix_achat_ref: string;

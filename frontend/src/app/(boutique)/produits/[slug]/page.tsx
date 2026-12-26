@@ -8,6 +8,7 @@ import { AjouterAuPanier } from "@/components/ajouter-au-panier";
 import { BarreAchatMobile } from "@/components/barre-achat-mobile";
 import { CarteProduit } from "@/components/carte-produit";
 import { Disponibilite } from "@/components/disponibilite";
+import { BadgeEtatPortable, CaracteristiquesPortable } from "@/components/fiche-portable";
 import { VisuelProduit } from "@/components/visuel-produit";
 import { lireCategories, lireProduit, rechercherProduitsSiPossible, urlMedia } from "@/lib/api";
 import { formatPrix } from "@/lib/format";
@@ -90,6 +91,7 @@ async function FicheProduit({ params }: { params: Params }) {
             {produit.marque && <>{produit.marque} · </>}Réf. {produit.reference}
           </p>
           <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{produit.nom}</h1>
+          {produit.fiche_portable && <BadgeEtatPortable fiche={produit.fiche_portable} />}
 
           <div id="zone-achat" className="mt-5 rounded-2xl border border-border bg-white p-5 sm:mt-6 sm:p-6">
             <p className="text-3xl font-bold tabular-nums">{formatPrix(produit.prix_ttc)}</p>
@@ -132,6 +134,8 @@ async function FicheProduit({ params }: { params: Params }) {
               </li>
             ))}
           </ul>
+
+          {produit.fiche_portable && <CaracteristiquesPortable fiche={produit.fiche_portable} />}
 
           {produit.description && (
             <section className="mt-8">

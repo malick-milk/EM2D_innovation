@@ -103,12 +103,42 @@ function donneesProduit(f: FormData) {
     taux_tva: texte(f, "taux_tva").replace(",", ".") || "0",
     seuil_alerte: Number(texte(f, "seuil_alerte") || 5),
     publie: f.get("publie") === "on",
+    fiche_portable: fichePortable(f),
   };
+}
+
+/**
+ * Fiche du guide « Votre portable » (D-039). Case décochée : null, que l'API lit
+ * comme « pas de fiche » (et supprime celle qui existait).
+ */
+function fichePortable(f: FormData) {
+  if (f.get("portable") !== "on") return null;
+  const poids = texte(f, "poids_kg").replace(",", ".");
+  const autonomie = texte(f, "autonomie_h");
+  return {
+    etat: texte(f, "etat"),
+    systeme: texte(f, "systeme"),
+    usages: f.getAll("usages").map(String), // plusieurs cases du même nom : getAll
+    poids_kg: poids || null,
+    autonomie_h: autonomie ? Number(autonomie) : null,
+  };
+}
+
+/** Message clair AVANT l'appel à l'API, plutôt que l'erreur 422 en anglais de Pydantic. */
+function erreurFichePortable(fiche: ReturnType<typeof fichePortable>): string | undefined {
+  if (!fiche) return undefined;
+  if (!fiche.etat || !fiche.systeme) return "Fiche portable : choisissez l'état et le système.";
+  if (fiche.usages.length === 0) return "Fiche portable : cochez au moins un usage.";
+  if (fiche.poids_kg && !(Number(fiche.poids_kg) > 0 && Number(fiche.poids_kg) < 100))
+    return "Fiche portable : le poids doit être un nombre de kilos, par exemple 1,4.";
+  return undefined;
 }
 
 export async function enregistrerProduit(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
   const id = texte(f, "id");
   const donnees = donneesProduit(f);
+  const erreur = erreurFichePortable(donnees.fiche_portable);
+  if (erreur) return { erreur };
   const reponse = id
     ? await apiAdmin(`/api/admin/produits/${id}`, {
         method: "PATCH",

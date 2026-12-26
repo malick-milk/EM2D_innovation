@@ -1,4 +1,15 @@
 import {
+  Apple,
+  Backpack,
+  BatteryFull,
+  Briefcase,
+  Clapperboard,
+  Database,
+  Feather,
+  Gamepad2,
+  House,
+  LaptopMinimal,
+  Recycle,
   ChartLine,
   Eye,
   Files,
@@ -92,7 +103,7 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
-import type { AppareilVisite, SourceVisite, StatutBon, StatutCommande, StatutDevis } from "@/lib/types";
+import type { AppareilVisite, ReponsesGuide, SourceVisite, StatutBon, StatutCommande, StatutDevis } from "@/lib/types";
 
 /**
  * Dictionnaire des icônes (DESIGN_SYSTEM §11) : une NOTION = une icône, partout.
@@ -142,6 +153,12 @@ export const ICONES = {
   services: Wrench,
   promos: BadgePercent,
   aide: CircleHelp,
+  // Fiche d'un ordinateur portable (D-039)
+  garantie: ShieldCheck,
+  poids: Feather,
+  autonomie: BatteryFull,
+  critereRempli: Check,
+  critereManquant: Minus,
   // Documents
   pdf: FileText,
   excel: FileSpreadsheet,
@@ -194,6 +211,19 @@ export const ICONES_APPAREIL = {
   tablette: Tablet,
   ordinateur: Monitor,
 } as const satisfies Record<AppareilVisite, LucideIcon>;
+
+/**
+ * Guide « Votre portable » (D-039) : l'illustration de chaque réponse. Imbriqué par
+ * question, car « bureau » existe deux fois (usage ET mobilité) avec deux sens.
+ * Typé par les réponses : une réponse ajoutée sans icône ne compile pas.
+ */
+export const ICONES_GUIDE = {
+  etat: { neuf: PackageCheck, reconditionne: Recycle, egal: Sparkles },
+  systeme: { pc: LaptopMinimal, mac: Apple, nsp: CircleHelp },
+  usage: { gaming: Gamepad2, maison: House, bureau: Briefcase, creation: Clapperboard, donnees: Database },
+  budget: { "0-300": Wallet, "300-600": Wallet, "600-1000": Wallet, "1000+": Wallet },
+  mobilite: { quotidien: Backpack, parfois: Footprints, bureau: Monitor },
+} as const satisfies { [Q in keyof ReponsesGuide]: Record<ReponsesGuide[Q], LucideIcon> };
 
 /** Rubriques du back-office : la même icône dans le menu et en tête de page. */
 export const ICONES_RUBRIQUES = {

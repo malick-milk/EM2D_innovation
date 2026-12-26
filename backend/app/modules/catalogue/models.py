@@ -4,6 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    ARRAY,
     BigInteger,
     Boolean,
     DateTime,
@@ -60,6 +61,11 @@ class Produit(Base):
     images: Mapped[list["ImageProduit"]] = relationship(
         lazy="selectin", order_by="ImageProduit.ordre", cascade="all, delete-orphan"
     )
+    # D-039 : caractéristiques lues par le guide « Votre portable ». Relation 1-1
+    # facultative (uselist=False) : seuls les ordinateurs portables en ont une.
+    fiche_portable: Mapped["FichePortable | None"] = relationship(
+        lazy="selectin", uselist=False, cascade="all, delete-orphan"
+    )
 
 
 class ImageProduit(Base):
@@ -70,3 +76,23 @@ class ImageProduit(Base):
     chemin: Mapped[str] = mapped_column(Text)  # ex. produits/3f2a....webp
     texte_alternatif: Mapped[str] = mapped_column(Text)  # accessibilité (6.8)
     ordre: Mapped[int] = mapped_column(SmallInteger, default=0)
+
+
+class FichePortable(Base):
+    """Caractéristiques d'un ordinateur portable pour le guide « Votre portable » (D-039).
+
+    Une table à part plutôt que cinq colonnes vides sur les 95 % de produits qui
+    ne sont pas des portables. La clé primaire EST la clé étrangère : un produit a
+    au plus une fiche.
+    """
+
+    __tablename__ = "fiches_portables"
+
+    produit_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("produits.id", ondelete="CASCADE"), primary_key=True
+    )
+    etat: Mapped[str] = mapped_column(Text)  # neuf | reconditionne
+    systeme: Mapped[str] = mapped_column(Text)  # pc | mac
+    usages: Mapped[list[str]] = mapped_column(ARRAY(Text))  # gaming, maison, bureau...
+    poids_kg: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    autonomie_h: Mapped[int | None] = mapped_column(SmallInteger)

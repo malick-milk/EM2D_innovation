@@ -695,3 +695,35 @@ Mécanisme (`core/fichiers.py`) :
 Un fichier impossible à effacer **après** un commit réussi est signalé au journal technique sans faire échouer la requête : un fichier de trop sur le disque vaut mieux qu'une erreur pour une opération qui a réussi.
 
 Ce n'est pas une vraie transaction à deux phases (une coupure de courant entre le commit et l'effacement laisse un fichier de trop) ; c'est le compromis courant quand la base et le disque sont deux systèmes séparés. Un nettoyage des fichiers que plus aucune ligne ne référence pourrait s'ajouter au script de purge si cela arrivait.
+
+---
+
+## 24. Fiches des ordinateurs portables (D-039)
+
+La migration `0010_fiches_portables.py` ajoute une table liée **1-1** aux produits :
+
+| Colonne | Type | Règle |
+|---|---|---|
+| `produit_id` | `bigint` | **clé primaire et clé étrangère** vers `produits(id)`, `ON DELETE CASCADE` : au plus une fiche par produit |
+| `etat` | `text` | `CHECK (etat IN ('neuf', 'reconditionne'))` |
+| `systeme` | `text` | `CHECK (systeme IN ('pc', 'mac'))` |
+| `usages` | `text[]` | au moins un élément, et seulement `gaming`, `maison`, `bureau`, `creation`, `donnees` |
+| `poids_kg` | `numeric(3,1)` | facultatif, > 0 |
+| `autonomie_h` | `smallint` | facultatif, de 1 à 48 |
+
+**Un tableau PostgreSQL** (`text[]`) range plusieurs usages dans une seule colonne. La contrainte s'écrit avec deux opérateurs de tableaux :
+
+```sql
+CHECK (
+    cardinality(usages) >= 1                                              -- nombre d'éléments
+    AND usages <@ ARRAY['gaming', 'maison', 'bureau', 'creation', 'donnees']  -- « est contenu dans »
+)
+```
+
+**Pourquoi une table à part ?** Seuls les portables ont ces données. Cinq colonnes sur `produits` resteraient vides presque partout, et rien n'empêcherait de donner un « usage » à un routeur. La relation SQLAlchemy est `uselist=False` (un objet, pas une liste) avec `cascade="all, delete-orphan"` : `produit.fiche_portable = None` **supprime** la ligne.
+
+**Où se lit la fiche ?** Le guide (`GET /api/guide-portable`) fait une **jointure interne** : seuls les produits qui ont une fiche, publiés, actifs et en stock. Le score est calculé en Python sur ces quelques lignes (voir D-039 pour la règle).
+
+**Vérifié :**
+- 30 tests, dont un `UPDATE` écrit à la main, refusé par la contrainte `CHECK` ;
+- `python -m app.modules.catalogue.donnees_demo` ajoute 5 portables de démonstration et 6 fiches.

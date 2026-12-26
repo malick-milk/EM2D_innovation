@@ -227,6 +227,7 @@ Conventions (principe 7.3-3) :
 | Listes paginées | `GET /api/produits?page=2&taille=20` |
 | Une route qui ne doit jamais gêner le client répond 204, quoi qu'il arrive | `POST /api/mesure` (D-029 : une mesure ratée est ignorée) |
 | Tri et filtres en paramètres, valeurs fermées | `GET /api/produits?tri=prix_asc&disponible=true` (D-028 ; valeur inconnue → 422). Sans `tri` : `pertinence` s'il y a une recherche `q`, sinon `recents` ; la réponse dit `approchee: true` si ce sont des résultats ressemblants (D-030) |
+| Réponses d'un questionnaire en paramètres, toutes obligatoires | `GET /api/guide-portable?etat=neuf&systeme=pc&usage=bureau&budget=300-600&mobilite=quotidien` (D-039) |
 | Montants en texte décimal dans le JSON | `"prix_vente": "65000.00"` (évite les erreurs d'arrondi JavaScript) |
 | Erreurs au format FastAPI | `{"detail": "Stock insuffisant"}` |
 
@@ -386,3 +387,27 @@ lib/menu.ts (import "server-only")
 - Les données passées du serveur au client sont **sérialisées** dans la page : on n'envoie que le nécessaire (nom, slug), pas les produits entiers.
 - Le menu se ferme en retirant ses écouteurs (`keydown`, `pointerdown`) dans le nettoyage de `useEffect`, l'équivalent React du `finally` (D-035).
 - Le tiroir est un `<dialog>` natif ouvert par `showModal()` : focus piégé, Échap, page inerte et retour du focus sont faits par le navigateur.
+
+---
+
+## 12. Le guide « Votre portable » (D-039)
+
+```
+/votre-portable?etat=neuf&systeme=pc&usage=…            (page.tsx, serveur)
+ ├─ Hero                                   ← statique : prérendu une fois pour toutes
+ └─ <Suspense>
+      └─ Guide → lireReponses(params)      ← lib/guide-portable.ts : valeurs inconnues ignorées
+               → questionAffichee(…)       ← ?etape=usage rouvre une question déjà répondue
+               ├─ <Etape>     : <form method="get" action="/votre-portable#guide">
+               │                réponses précédentes en champs cachés, radios required
+               └─ <Resultats> : lireGuidePortable(réponses)   ← « use cache », TAG_CATALOGUE
+                                → GET /api/guide-portable
+                                     catalogue/service.py : evaluer() (fonction pure)
+                                                          + guide_portable() (tri)
+```
+
+- **L'état vit dans l'adresse**, pas dans React : aucun composant client pour le guide. « Suivant » est un vrai envoi de formulaire, « Précédent » un lien.
+- **Une seule source des libellés** : `lib/guide-portable.ts` (questions, réponses, couleurs) et `ICONES_GUIDE` dans `lib/icones.ts`, typé par les réponses (une réponse sans icône ne compile pas). La fiche produit (`components/fiche-portable.tsx`) et le back-office (`formulaire-produit.tsx`) lisent les mêmes listes.
+- **Cache** : `lireGuidePortable` est en cache quelques minutes avec l'étiquette du catalogue. Enregistrer un produit (`updateTag(TAG_CATALOGUE)`) vide aussi les résultats du guide. 540 combinaisons de réponses au plus.
+- **API en panne** : `siPossible` renvoie `null`, et la page l'annonce (« catalogue momentanément indisponible ») au lieu de planter.
+- **Sans JavaScript**, tout ce qui est sous `<Suspense>` reste caché (streaming de Next.js) : voir la limite notée dans D-039.
