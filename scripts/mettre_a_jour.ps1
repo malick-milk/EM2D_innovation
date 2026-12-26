@@ -36,7 +36,10 @@ function Echec($texte) { Write-Host "`nx $texte" -ForegroundColor Red; exit 1 }
 # Lance une commande externe et s'arrête si elle échoue (PowerShell ne le fait pas seul)
 function Lancer([string]$commande, [string[]]$arguments) {
     & $commande @arguments
-    if ($LASTEXITCODE -ne 0) { Echec "Échec de : $commande $($arguments -join ' ')" }
+    if ($LASTEXITCODE -ne 0) {
+        $aide = if ($arguments -contains "--build") { " La construction de l'image a échoué : souvent, pas d'accès Internet pour télécharger les bibliothèques. Les conteneurs en place n'ont pas été touchés ; relancez le script une fois le problème réglé." } else { "" }
+        Echec "Échec de : $commande $($arguments -join ' ').$aide"
+    }
 }
 
 function DockerCompose([string[]]$arguments) {

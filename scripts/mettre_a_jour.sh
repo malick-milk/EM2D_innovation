@@ -116,14 +116,16 @@ fi
 rien_a_faire=true
 if $reconstruire_backend; then
   info "Image du backend à reconstruire (dépendances ou Dockerfile changés depuis sa construction)."
-  compose up -d --build backend
+  compose up -d --build backend \
+    || echec "La construction de l'image a échoué (voir ci-dessus). Souvent : pas d'accès Internet pour télécharger les bibliothèques. Les conteneurs en place n'ont pas été touchés ; relancez le script une fois le problème réglé."
   rien_a_faire=false
 fi
 if $reconstruire_frontend; then
   # -V (--renew-anon-volumes) : le volume anonyme /app/node_modules survivrait sinon à la
   # reconstruction et garderait les ANCIENS modules
   info "Image du frontend à reconstruire (dépendances ou Dockerfile changés), avec -V."
-  compose up -d --build -V frontend
+  compose up -d --build -V frontend \
+    || echec "La construction de l'image a échoué (voir ci-dessus). Souvent : pas d'accès Internet pour télécharger les bibliothèques. Les conteneurs en place n'ont pas été touchés ; relancez le script une fois le problème réglé."
   rien_a_faire=false
 fi
 if $compose_modifie; then
