@@ -261,7 +261,9 @@ Le script refuse de tourner si des fichiers sont modifiés (enregistrez-les d'ab
 | `frontend/package*.json`, `frontend/Dockerfile` | reconstruction de l'image du frontend, avec `-V` (sinon le volume `node_modules` garde les anciens modules) |
 | `docker-compose.yml` | recréation des conteneurs concernés |
 
-Puis il attend que l'API réponde. `--essai` (`-Essai` sous PowerShell) montre ce qui arriverait, sans rien changer.
+Il vérifie aussi que chaque image correspond aux fichiers de dépendances **actuels** (empreintes gardées dans `.git/em2d-images/`) : une image construite avant une ancienne mise à jour est reconstruite. La **première fois**, il reconstruit donc les deux images (quelques minutes).
+
+Puis il attend que l'API réponde. `--essai` (`-Essai` sous PowerShell) montre ce qui arriverait, sans rien changer ; `--tout` (`-Tout`) reconstruit les deux images quoi qu'il arrive.
 
 ---
 

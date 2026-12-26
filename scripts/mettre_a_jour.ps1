@@ -4,6 +4,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\mettre_a_jour.ps1          met à jour
 #   powershell -ExecutionPolicy Bypass -File scripts\mettre_a_jour.ps1 -Essai   montre ce qui arriverait
+#   powershell -ExecutionPolicy Bypass -File scripts\mettre_a_jour.ps1 -Tout    reconstruit les deux images
 #
 #   Fichier modifié                                  Action
 #   backend/requirements*.txt, backend/Dockerfile    reconstruire l'image du backend
@@ -11,8 +12,12 @@
 #   docker-compose.yml                               recréer les conteneurs concernés
 #   backend/migrations/versions/                     redémarrer le backend (alembic upgrade head)
 #
+# Les images sont aussi comparées aux fichiers de dépendances ACTUELS (empreintes gardées
+# dans .git/em2d-images, communes avec la version Bash) : une image construite avant une
+# ancienne mise à jour est reconstruite même si ce git pull-ci ne touche pas ses dépendances.
+#
 # Variables pour les tests : $env:COMPOSE (commande Docker Compose), $env:ATTENTE_SANTE (secondes, 0 = ne pas attendre).
-param([switch]$Essai)
+param([switch]$Essai, [switch]$Tout)
 
 # Pas de $ErrorActionPreference = "Stop" : sous Windows PowerShell 5.1, il transformerait le
 # simple « 2>$null » d'une commande git en erreur fatale. On teste $LASTEXITCODE à la place.
@@ -88,15 +93,38 @@ $reconstruireFrontend = Touche '^frontend/(package(-lock)?\.json|Dockerfile)$'
 $composeModifie       = Touche '^docker-compose\.yml$'
 $migration            = Touche '^backend/migrations/versions/'
 
+# Empreinte des fichiers qui définissent une image : l'identifiant git de chacun (git
+# hash-object, le même que dans la version Bash). Gardée après chaque mise à jour réussie.
+$dossierEmpreintes = git rev-parse --git-path em2d-images
+function Empreinte([string[]]$chemins) {
+    $fichiersImage = @(git ls-files -- @chemins)
+    if ($fichiersImage.Count -eq 0) { return "" }
+    ((@(git hash-object -- @fichiersImage)) -join ' ') + ' '
+}
+$empreinteBackend  = Empreinte @("backend/Dockerfile", "backend/requirements*.txt")
+$empreinteFrontend = Empreinte @("frontend/Dockerfile", "frontend/package*.json")
+function ImageAJour($nom, $attendue) {
+    $fichier = Join-Path $dossierEmpreintes $nom
+    (Test-Path $fichier) -and ((Get-Content -Raw $fichier) -eq $attendue)
+}
+if (-not (ImageAJour "backend" $empreinteBackend))   { $reconstruireBackend = $true }
+if (-not (ImageAJour "frontend" $empreinteFrontend)) { $reconstruireFrontend = $true }
+if ($Tout) { $reconstruireBackend = $true; $reconstruireFrontend = $true }
+$premiereFois = -not (Test-Path $dossierEmpreintes)
+
 Etape "Mise à jour des conteneurs"
+if ($premiereFois -and -not $Tout) {
+    Info "Première utilisation : les images sont reconstruites une fois, pour être sûr qu'elles"
+    Info "correspondent aux fichiers actuels (quelques minutes ; ensuite, seulement si besoin)."
+}
 $rienAFaire = $true
 if ($reconstruireBackend) {
-    Info "Dépendances ou Dockerfile du backend modifiés : reconstruction de l'image."
+    Info "Image du backend à reconstruire (dépendances ou Dockerfile changés depuis sa construction)."
     DockerCompose @("up", "-d", "--build", "backend"); $rienAFaire = $false
 }
 if ($reconstruireFrontend) {
     # -V : le volume anonyme /app/node_modules garderait sinon les ANCIENS modules
-    Info "Dépendances ou Dockerfile du frontend modifiés : reconstruction de l'image (-V)."
+    Info "Image du frontend à reconstruire (dépendances ou Dockerfile changés), avec -V."
     DockerCompose @("up", "-d", "--build", "-V", "frontend"); $rienAFaire = $false
 }
 if ($composeModifie) {
@@ -128,6 +156,14 @@ if (-not $Essai -and $AttenteSante -gt 0) {
         Echec "L'API n'est pas prête après $AttenteSante s (état : $etat). Lisez le journal ci-dessus."
     }
     Info "API prête."
+}
+
+# Les images correspondent maintenant aux fichiers : on garde leurs empreintes
+if (-not $Essai) {
+    New-Item -ItemType Directory -Force $dossierEmpreintes | Out-Null
+    # -NoNewline + UTF-8 sans BOM : contenu identique à celui écrit par la version Bash
+    [IO.File]::WriteAllText((Join-Path (Resolve-Path $dossierEmpreintes) "backend"), $empreinteBackend)
+    [IO.File]::WriteAllText((Join-Path (Resolve-Path $dossierEmpreintes) "frontend"), $empreinteFrontend)
 }
 
 Etape "Terminé"

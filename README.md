@@ -53,7 +53,7 @@ Tests : `docker compose exec backend pytest` (288 tests, sur une base PostgreSQL
 2. **Vérifier l'installation** : `bash scripts/verifier_prerequis.sh` (ou `scripts\verifier_prerequis.ps1` sous Windows)
 3. **Apprendre Python avec les exemples du projet** : [docs/ROADMAP_PYTHON.md](docs/ROADMAP_PYTHON.md)
 4. **Comprendre le projet** : [docs/EM2D_ACADEMY.md](docs/EM2D_ACADEMY.md) (une leçon par étape)
-5. **Mettre à jour son poste** après de nouvelles modifications : `bash scripts/mettre_a_jour.sh` (ou `powershell -ExecutionPolicy Bypass -File scripts\mettre_a_jour.ps1` sous Windows). Le script fait le `git pull` puis lance **seulement** ce qu'il faut : rien pour du code (rechargement à chaud), redémarrage du backend pour une migration, reconstruction d'image pour une nouvelle dépendance. Option `--essai` (`-Essai`) pour voir sans rien changer (D-038).
+5. **Mettre à jour son poste** après de nouvelles modifications : `bash scripts/mettre_a_jour.sh` (ou `powershell -ExecutionPolicy Bypass -File scripts\mettre_a_jour.ps1` sous Windows). Le script fait le `git pull` puis lance **seulement** ce qu'il faut : rien pour du code (rechargement à chaud), redémarrage du backend pour une migration, reconstruction d'image pour une nouvelle dépendance. Il reconstruit aussi une image qui ne correspond plus aux dépendances actuelles (la première fois : les deux). Option `--essai` (`-Essai`) pour voir sans rien changer, `--tout` (`-Tout`) pour tout reconstruire (D-038).
 
 ## Documentation
 

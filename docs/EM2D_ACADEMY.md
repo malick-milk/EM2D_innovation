@@ -4024,6 +4024,27 @@ Trois pièges rencontrés :
 - **`$ErrorActionPreference = "Stop"`** sous Windows PowerShell 5.1 transforme le simple `2>$null` d'une commande externe en erreur fatale.
 - **Fins de ligne.** Sous Windows, git peut convertir les fins de ligne en CRLF (`\r\n`). Bash lit alors `\r` comme une partie de la commande : `$'\r': command not found`. Le fichier `.gitattributes` impose `eol=lf` aux scripts `.sh`.
 
+## 6. Comparer à l'état réel, pas seulement au dernier changement
+
+La première version du script avait un défaut, découvert par le fondateur : elle regardait **ce qui change dans ce `git pull`**. Mais son image du backend datait d'avant D-034, et ce pull-ci ne touchait pas `requirements.txt`. Le script ne reconstruisait donc rien, et l'API (sans `segno`) continuait de s'arrêter au démarrage.
+
+Le défaut est classique : on raisonnait sur des **événements** (« qu'est-ce qui a changé ? ») en supposant que l'état de départ était bon. Une version solide compare l'**état voulu** à l'**état réel** :
+
+```bash
+# l'identifiant git de chaque fichier qui définit l'image (même contenu = même identifiant)
+empreinte() { git ls-files -z -- "$@" | xargs -0 git hash-object -- | tr '\n' ' '; }
+EMPREINTE_BACKEND=$(empreinte backend/Dockerfile 'backend/requirements*.txt')
+# celle gardée après la dernière mise à jour réussie (dans .git : jamais commitée)
+image_a_jour backend "$EMPREINTE_BACKEND" || reconstruire_backend=true
+```
+
+- **Empreinte** : `git hash-object` calcule l'identifiant d'un fichier d'après son **contenu** (SHA-1). Deux fichiers identiques ont le même identifiant, un seul caractère de différence en donne un tout autre. C'est le même principe que les sommes `sha256` des sauvegardes (leçon 6).
+- **Pas d'empreinte gardée** (première utilisation) : on ne sait rien de l'image, donc on la reconstruit. Douter coûte quelques minutes, une fois ; se tromper coûte une API en panne.
+- **Rangée dans `.git/`** : propre à ce poste, jamais commitée, jamais partagée. `git rev-parse --git-path em2d-images` donne son chemin, même dans un *worktree*.
+- **Même calcul en Bash et en PowerShell** : passer d'un script à l'autre ne déclenche pas de reconstruction inutile.
+
+C'est l'idée des outils comme Terraform ou Kubernetes : on décrit l'état voulu, et l'outil corrige l'écart avec l'état réel, d'où qu'il vienne.
+
 ## Exercices de l'intermède 10
 
 1. **Quelle commande ?** Pour chaque mise à jour, dites ce qu'il faut faire : (a) modification de `frontend/src/app/page.tsx` ; (b) ajout de `pandas` dans `backend/requirements.txt` ; (c) nouveau fichier `backend/migrations/versions/0043_promotions.py` ; (d) ajout de `date-fns` dans `frontend/package.json` ; (e) passage de `JOURNAL_NIVEAU` à `DEBUG` dans `docker-compose.yml`.
@@ -4032,6 +4053,7 @@ Trois pièges rencontrés :
 4. **Essai.** Pourquoi le mode `--essai` lance-t-il quand même `git fetch` ? Change-t-il quelque chose à vos fichiers ?
 5. **Bash.** Que fait `set -euo pipefail` ? Donnez pour chaque lettre un exemple de bug qu'elle évite.
 6. **Compléter le script.** Le projet ajoute un fichier `frontend/.env.development` lu par Next.js au démarrage seulement. Quelle ligne ajoutez-vous dans **chacun** des deux scripts ?
+7. **État ou événement ?** Un camarade construit lui-même ses images avec `docker compose up -d --build`, puis lance le script. Que fait le script, et pourquoi n'est-ce pas grave ? Que se passerait-il, au contraire, si le script enregistrait les empreintes **avant** de vérifier que l'API démarre ?
 
 <details><summary>Correction de l'exercice 1</summary>
 
@@ -4089,4 +4111,11 @@ if ($redemarrerFrontend) { DockerCompose @("restart", "frontend") }
 ```
 
 Et la règle va aussi dans le tableau de D-038 et de `PREREQUIS_INSTALLATION.md` : c'est le prix de deux scripts.
+</details>
+
+<details><summary>Correction de l'exercice 7</summary>
+
+Le script ne sait pas que l'image vient d'être reconstruite : l'empreinte gardée est l'ancienne (ou absente). Il la reconstruit donc une fois de plus. Docker réutilise son cache de construction : c'est rapide, et le résultat est juste. Mieux vaut une reconstruction de trop qu'une de moins.
+
+Si les empreintes étaient enregistrées **avant** la vérification de santé, un échec de construction ou une API qui plante seraient tout de même notés « à jour ». Au lancement suivant, le script croirait l'image bonne et ne la reconstruirait plus. On enregistre donc l'état **seulement après** avoir constaté qu'il est bon (« API prête »), comme un `commit` après des opérations réussies.
 </details>
