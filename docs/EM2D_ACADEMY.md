@@ -21,7 +21,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [Intermède 5](#intermède-5--mesurer-laudience-sans-espionner-d-029) | — | Analyse du trafic sans cookie : empreinte salée du jour, sendBeacon, `after()`, entonnoir de conversion en SQL (`bool_or`, `FILTER`, `array_agg`), index BRIN, simulation reproductible (D-029) |
 | [Intermède 6](#intermède-6--une-recherche-qui-pardonne-d-030) | — | pg_trgm et trigrammes, fonctions IMMUTABLE indexables, recherche en deux niveaux, seuil choisi sur les données, tri par pertinence (D-030) |
 | [Intermède 7](#intermède-7--sécuriser-avant-la-mise-en-ligne-d-031-à-d-034) | — | Audit de sécurité, politique de sécurité du contenu (CSP) et prérendu partiel, défense en profondeur, sessions révocables et rotation des jetons, force brute répartie et mots de passe faibles, double authentification TOTP écrite à la main (D-031 à D-034) |
-| [Intermède 8](#intermède-8--fermer-ce-quon-ouvre-traiter-ce-qui-casse-d-035) | — | Java `finally` ↔ Python `try/finally` et `with`, gestionnaires de contexte, hiérarchie des exceptions et attrapes étroites, trois catégories d'erreurs et référence d'incident, `logging`, fichiers liés aux transactions et écriture atomique, course INCR/EXPIRE, PID 1 et `exec`, corps de réponse et délais côté Next.js, `error.digest` et `retry()`, `trap` (D-035) |
+| [Intermède 8](#intermède-8--fermer-ce-quon-ouvre-traiter-ce-qui-casse-d-035) | — | Java `finally` ↔ Python `try/finally` et `with`, gestionnaires de contexte, hiérarchie des exceptions et attrapes étroites, trois catégories d'erreurs et référence d'incident, `logging`, fichiers liés aux transactions et écriture atomique, course INCR/EXPIRE, PID 1 et `exec`, corps de réponse et délais côté Next.js, `error.digest` et `retry()`, `trap` (D-035) ; §10 bis : lire `error.cause`, `fetchApi` et pannes réseau lisibles (D-037) |
 | [Intermède 9](#intermède-9--un-en-tête-et-un-grand-menu-accessibles-d-036) | — | Maquettes dans le navigateur, motif « disclosure » (`aria-expanded`, `useId`, `hidden`), nettoyage de `useEffect`, `<dialog>` et `showModal()`, `<details name>`, `display: contents`, frontière serveur / client, `Promise.all` et `Map`, points de rupture mesurés, tests par rôle (D-036) |
 
 ---
@@ -3318,6 +3318,93 @@ Un fichier `error.tsx` est un **périmètre d'erreur** (*error boundary*) : si u
 `error` est typé `unknown` : une valeur levée côté client peut être n'importe quoi (une chaîne, un nombre). On vérifie avec `instanceof Error` avant de lire `.digest`.
 
 ![La page d'erreur avec sa référence, API arrêtée](assets/robustesse/erreur-reference.png)
+
+## 10 bis. « fetch failed » : lire la cause (D-037)
+
+Après D-036, le fondateur a vu cette erreur dans le serveur de développement :
+
+```
+⨯ TypeError: fetch failed
+    at lireJson (src/lib/api.ts:81:19)
+> 81 |   const reponse = await fetch(`${API_URL_SERVEUR}${chemin}`, …);
+```
+
+**Le message ne dit rien.** `fetch` lève `TypeError: fetch failed` pour **toute** panne réseau. La vraie raison est rangée dans la propriété **`cause`** de l'erreur, plus bas dans le journal :
+
+```
+  [cause]: Error: getaddrinfo ENOTFOUND backend
+```
+
+Méthode de lecture d'une pile d'erreur :
+1. lire **toute** la trace, jusqu'au dernier `[cause]` : c'est souvent là qu'est la réponse ;
+2. traduire le code système : `ENOTFOUND` = le nom `backend` ne correspond à aucune machine (conteneur arrêté ou absent) ; `ECONNREFUSED` = la machine existe mais rien n'écoute sur le port (API en train de démarrer ou plantée) ; `TimeoutError` = l'API est là mais ne répond pas à temps ;
+3. remonter à la cause première : ici `docker compose ps` montrait l'API arrêtée, et `docker compose logs backend` donnait `ModuleNotFoundError: No module named 'segno'`, une image construite avant D-034. Solution : `docker compose up -d --build`.
+
+**Ce qu'on a changé dans le code** pour que la prochaine personne n'ait pas à chercher :
+
+```ts
+export async function fetchApi(chemin: string, init: RequestInit = {}): Promise<Response> {
+  const url = `${API_URL_SERVEUR}${chemin}`;
+  try {
+    return await fetch(url, { ...init, signal: init.signal ?? avecDelai(DELAI_API) });
+  } catch (erreur) {
+    // On garde l'erreur d'origine en cause, et on écrit un message qui dit POURQUOI
+    throw new ErreurApi(503, `API injoignable (${url}) : ${raisonPanne(erreur)}`, { cause: erreur });
+  }
+}
+```
+
+C'est le `raise … from e` de Python (§4) : `new Error(message, { cause })` enveloppe une erreur technique dans une erreur **du domaine**, sans perdre l'originale. Le journal affiche maintenant :
+
+```
+Catalogue indisponible, pages affichées sans catalogue : API injoignable (http://backend:8000/api/categories) :
+nom d'hôte introuvable (le conteneur backend est-il démarré ? docker compose ps)
+```
+
+Trois leçons de plus :
+- **Une règle n'est appliquée que si on la vérifie.** D-035 annonçait « un délai partout » ; 8 appels gardaient `AbortSignal.timeout(5000)`. Un simple `grep -rn "AbortSignal.timeout" src` l'aurait montré. Une porte d'entrée unique (`fetchApi`) rend la règle **impossible à oublier**.
+- **Trop de journal tue le journal.** Une panne écrivait 7 lignes rouges par page. On signale désormais le **changement d'état** (début de panne, puis retour) et non chaque échec. On n'utilise pas l'heure : `Date.now()` est interdit pendant le prérendu de Next.js, car l'heure serait figée dans la page en cache.
+- **`warn` ou `error` ?** `error` = « quelqu'un doit corriger quelque chose dans le code » ; `warn` = « situation anormale mais prévue, le site s'en sort ». Le mode dégradé du catalogue est un `warn`.
+
+Exercices :
+
+a. Dans ce journal, quelle est la cause première, et quelle commande lancez-vous ?
+   ```
+   TypeError: fetch failed
+     [cause]: Error: connect ECONNREFUSED 172.18.0.4:8000
+   ```
+b. Réécrivez en TypeScript ce code Python, en gardant l'erreur d'origine :
+   ```python
+   try:
+       reponse = client.get(url)
+   except httpx.ConnectError as e:
+       raise ErreurApi(503, f"API injoignable : {url}") from e
+   ```
+c. Pourquoi `if (Date.now() - dernier < 60_000) return;` fonctionne dans un script Node.js ordinaire, mais pas dans un composant serveur prérendu de Next.js ?
+
+<details><summary>Correction de l'exercice a</summary>
+
+`ECONNREFUSED 172.18.0.4:8000` : l'adresse existe (le conteneur tourne, il a une IP), mais **rien n'écoute** sur le port 8000. L'API démarre encore ou s'est arrêtée en erreur. Commandes : `docker compose ps` (état et santé), puis `docker compose logs backend` pour lire pourquoi elle ne démarre pas.
+</details>
+
+<details><summary>Correction de l'exercice b</summary>
+
+```ts
+let reponse: Response;
+try {
+  reponse = await fetch(url);
+} catch (erreur) {
+  throw new ErreurApi(503, `API injoignable : ${url}`, { cause: erreur });
+}
+```
+
+`{ cause: erreur }` joue le rôle de `from e` : l'erreur d'origine reste accessible (`erreur.cause`) et Node.js l'affiche sous `[cause]`. Le constructeur d'`ErreurApi` doit transmettre `options` à `super(message, options)`.
+</details>
+
+<details><summary>Correction de l'exercice c</summary>
+
+Avec les Cache Components, Next.js peut **prérendre** un composant et garder le résultat. Une valeur qui dépend de l'heure serait calculée une fois puis figée dans la page en cache, ce qui serait faux à la visite suivante. Next.js refuse donc `Date.now()` pendant le prérendu (« unstable value »). Dans un script ordinaire, chaque exécution relit l'horloge : aucun problème. La solution retenue ne dépend pas de l'heure : une variable `catalogueEnPanne` (vrai / faux) qu'on bascule au premier échec et à la première réussite.
+</details>
 
 ## 11. Le shell : `trap … EXIT`
 

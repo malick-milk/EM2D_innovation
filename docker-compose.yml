@@ -100,7 +100,10 @@ services:
       - "3000:3000"
     depends_on:
       backend:
-        condition: service_started
+        # Attendre que l'API RÉPONDE (healthcheck /api/sante), pas seulement que son
+        # conteneur existe : sinon les premières pages échouent sur « fetch failed ».
+        # Si l'API ne démarre pas, « docker compose up » le dit tout de suite.
+        condition: service_healthy
 
   # --- Agents IA (V2, désactivés) ----------------------------------------------
   # Démarrés seulement avec : docker compose --profile ia up

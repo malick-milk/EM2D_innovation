@@ -22,8 +22,10 @@ export class ErreurApi extends Error {
   constructor(
     public statut: number,
     message: string,
+    options?: ErrorOptions, // { cause } : l'erreur d'origine, gardée pour le journal
   ) {
-    super(message);
+    super(message, options);
+    this.name = "ErreurApi";
   }
 }
 
@@ -44,6 +46,45 @@ export function avecDelai(millisecondes: number, signal?: AbortSignal | null): A
   const delai = AbortSignal.timeout(millisecondes);
   // AbortSignal.any : annulé dès que L'UN des deux l'est (délai écoulé OU appelant)
   return signal ? AbortSignal.any([signal, delai]) : delai;
+}
+
+/**
+ * Appel à l'API depuis le serveur Next.js : la porte d'entrée unique.
+ * - délai DELAI_API par défaut (l'appelant peut passer son propre signal) ;
+ * - une panne RÉSEAU (aucune réponse HTTP) devient une ErreurApi 503 qui dit
+ *   pourquoi. Sans cela, fetch lève un « TypeError: fetch failed » muet : la vraie
+ *   raison (adresse introuvable, connexion refusée…) est cachée dans error.cause.
+ * Une réponse HTTP, même 500, n'est PAS une panne réseau : elle est renvoyée telle
+ * quelle, et l'appelant lit son statut.
+ */
+export async function fetchApi(chemin: string, init: RequestInit = {}): Promise<Response> {
+  const url = `${API_URL_SERVEUR}${chemin}`;
+  try {
+    return await fetch(url, { ...init, signal: init.signal ?? avecDelai(DELAI_API) });
+  } catch (erreur) {
+    throw new ErreurApi(503, `API injoignable (${url}) : ${raisonPanne(erreur)}`, { cause: erreur });
+  }
+}
+
+/** Traduit une panne réseau de fetch (Node.js / undici) en phrase utile pour le journal. */
+export function raisonPanne(erreur: unknown): string {
+  const nom = erreur instanceof Error || erreur instanceof DOMException ? erreur.name : "";
+  if (nom === "TimeoutError") return "pas de réponse dans le délai";
+  if (nom === "AbortError") return "appel annulé";
+  // fetch failed : le code système est dans la cause (erreur de la couche réseau)
+  const cause = erreur instanceof Error ? (erreur.cause as { code?: string; message?: string } | undefined) : undefined;
+  switch (cause?.code) {
+    case "ENOTFOUND":
+    case "EAI_AGAIN":
+      return "nom d'hôte introuvable (le conteneur backend est-il démarré ? docker compose ps)";
+    case "ECONNREFUSED":
+      return "connexion refusée (l'API démarre encore, ou s'est arrêtée : docker compose logs backend)";
+    case "ECONNRESET":
+    case "UND_ERR_SOCKET":
+      return "connexion coupée par l'API";
+    default:
+      return cause?.message ?? (erreur instanceof Error ? erreur.message : String(erreur));
+  }
 }
 
 /** Ferme le corps d'une réponse qu'on n'utilisera pas (avant un redirect, par exemple). */
@@ -78,7 +119,7 @@ export async function messageErreur(reponse: Response): Promise<string> {
 }
 
 async function lireJson<T>(chemin: string): Promise<T> {
-  const reponse = await fetch(`${API_URL_SERVEUR}${chemin}`, { signal: AbortSignal.timeout(5000) });
+  const reponse = await fetchApi(chemin);
   if (!reponse.ok) throw new ErreurApi(reponse.status, await messageErreur(reponse));
   return (await reponse.json()) as T;
 }
@@ -129,13 +170,34 @@ export async function rechercherProduitsSiPossible(filtres: FiltresProduits): Pr
   return siPossible(() => rechercherProduits(filtres));
 }
 
+// Une page appelle le catalogue plusieurs fois (menu ordinateur, menu téléphone, pied de
+// page, contenu) : sans limite, une panne écrirait 7 lignes par page vue. On signale donc
+// le DÉBUT de la panne, une seule fois, puis son RETOUR. Pas d'horloge (Date.now()) :
+// Next.js l'interdit pendant le prérendu, où l'heure serait figée dans la page.
+let catalogueEnPanne = false;
+
+function signalerCatalogueIndisponible(erreur: unknown): void {
+  if (catalogueEnPanne) return;
+  catalogueEnPanne = true;
+  // warn et non error : la page s'affiche quand même (mode dégradé prévu), ce n'est pas un bug
+  console.warn("Catalogue indisponible, pages affichées sans catalogue :", erreur instanceof Error ? erreur.message : erreur);
+}
+
+function signalerCatalogueRetabli(): void {
+  if (!catalogueEnPanne) return;
+  catalogueEnPanne = false;
+  console.info("Catalogue de nouveau disponible.");
+}
+
 async function siPossible<T>(lire: () => Promise<T>): Promise<T | null> {
   try {
-    return await lire();
+    const resultat = await lire();
+    signalerCatalogueRetabli();
+    return resultat;
   } catch (erreur) {
     // Pendant la build, connection() interrompt volontairement le rendu : on laisse passer
     if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) throw erreur;
-    console.error("Catalogue indisponible :", erreur instanceof Error ? erreur.message : erreur);
+    signalerCatalogueIndisponible(erreur);
     return null;
   }
 }
@@ -210,10 +272,7 @@ export async function lireEtatSante(): Promise<EtatSante | null> {
 
 /** Renvoie null si le lien de suivi ne correspond à aucune commande. */
 export async function lireSuivi(jeton: string): Promise<Suivi | null> {
-  const reponse = await fetch(`${API_URL_SERVEUR}/api/commandes/suivi/${encodeURIComponent(jeton)}`, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(5000),
-  });
+  const reponse = await fetchApi(`/api/commandes/suivi/${encodeURIComponent(jeton)}`, { cache: "no-store" });
   if (reponse.status === 404 || reponse.status === 422) {
     await libererCorps(reponse); // « lien inconnu » : le corps ne sera pas lu (D-035)
     return null;

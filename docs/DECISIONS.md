@@ -46,6 +46,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-034 | Double authentification (TOTP) pour l'équipe, codes de secours, réinitialisation par l'administrateur | 2026-12-20 | Acceptée |
 | D-035 | Fermeture des ressources et gestion des erreurs : filet global avec référence d'incident, fichiers liés aux transactions, délais et corps libérés côté Next.js | 2026-12-21 | Acceptée |
 | D-036 | En-tête de la boutique : recherche sans mot, icônes nommées, menu « Tous nos produits » par rayons, liens rapides, tiroir sur téléphone ; pages Aide, Services, Promos | 2026-12-26 | Acceptée |
+| D-037 | Pannes réseau lisibles : `fetchApi` unique, cause traduite, signalement au début et au retour de la panne, frontend qui attend une API prête | 2026-12-26 | Acceptée |
 
 ---
 
@@ -921,3 +922,45 @@ L'ancienne barre listait les rayons à plat : sur téléphone elle défilait hor
 ![En-tête sur ordinateur](assets/en-tete/pc-en-tete.png)
 ![Menu « Tous nos produits », rayon Informatique](assets/en-tete/pc-menu-informatique.png)
 ![Tiroir sur téléphone](assets/en-tete/tel-menu.png)
+
+## D-037 — Pannes réseau lisibles côté Next.js
+
+> Complète D-035.
+
+**Contexte.** Le fondateur a signalé cette erreur du serveur de développement :
+
+```
+> 42 |   const reponse = await fetch(`${API_URL_SERVEUR}${chemin}`, { signal: AbortSignal.timeout(5000) });
+```
+
+Reproduite en arrêtant l'API (ou en démarrant le site avant elle), le message complet était `TypeError: fetch failed`. La vraie raison, `getaddrinfo ENOTFOUND backend` (le conteneur de l'API n'existe pas ou ne tourne pas), n'apparaissait que dans `error.cause`, dépliée au milieu du journal. La relecture a trouvé trois autres défauts :
+1. **8 appels** gardaient `AbortSignal.timeout(5000)` écrit en dur : D-035 annonçait « un délai partout » avec `avecDelai(DELAI_API)`, mais ces appels avaient échappé au remplacement (catalogue, suivi, panier, zones, connexion, contact) ;
+2. depuis D-036, une page appelle le catalogue jusqu'à 7 fois (menus ordinateur et téléphone, pied de page, contenu) : une panne écrivait **7 lignes `console.error` par page vue**, affichées en rouge par Next.js comme des bugs, alors que la page s'affichait correctement en mode dégradé ;
+3. en développement, le site démarrait dès que le **conteneur** de l'API existait (`service_started`), pas quand l'API **répondait** : les premières pages échouaient.
+
+Cause probable chez le fondateur : un conteneur `backend` arrêté, ou construit avant D-034 (bibliothèque `segno` absente, l'API s'arrête au démarrage). Correctif côté poste : `docker compose up -d --build`.
+
+**Décision.**
+1. **`fetchApi(chemin, init)`** dans `lib/api.ts` devient la porte d'entrée des appels du serveur Next.js à l'API. Elle pose le délai `DELAI_API` par défaut (l'appelant peut passer son propre signal). Une panne **réseau** (aucune réponse HTTP) devient une `ErreurApi(503, …, { cause })` dont le message dit l'adresse appelée et la raison, traduite par `raisonPanne()` :
+
+   | Code | Message |
+   |---|---|
+   | `ENOTFOUND`, `EAI_AGAIN` | nom d'hôte introuvable (le conteneur backend est-il démarré ? `docker compose ps`) |
+   | `ECONNREFUSED` | connexion refusée (l'API démarre encore, ou s'est arrêtée : `docker compose logs backend`) |
+   | `TimeoutError` | pas de réponse dans le délai |
+
+   Une réponse HTTP, même 500, n'est pas une panne réseau : elle est renvoyée telle quelle.
+2. Les 8 appels passent par `fetchApi`. Les délais courts **choisis exprès** restent : 3 s pour le proxy de session, 1,5 s pour la balise d'audience, 8 s pour la commande.
+3. **Catalogue indisponible** : signalé **une seule fois** au début de la panne (`console.warn`), puis « Catalogue de nouveau disponible. » au retour (`console.info`). `warn` et non `error` : le mode dégradé est prévu et la page fonctionne. Pas de limite « une fois par minute » : `Date.now()` est interdit pendant le prérendu (l'heure serait figée dans la page en cache), on suit donc l'**état** (en panne ou non) plutôt que l'heure.
+4. Les actions qui rattrapent la panne pour afficher « service indisponible » (connexions, contact) **écrivent la raison** au journal au lieu d'un `catch {}` muet (règle 3 de D-035).
+5. `docker-compose.yml` : le frontend attend que l'API soit **en bonne santé** (`service_healthy`), comme en production. Si l'API ne démarre pas, `docker compose up` le dit tout de suite.
+
+**Vérifié.**
+- API arrêtée, cache vide : l'accueil s'affiche sans erreur dans l'incrustation de Next.js. Le journal contient **une** ligne « Catalogue indisponible … nom d'hôte introuvable … ». `/boutique`, qui ne peut rien montrer sans catalogue, affiche sa page d'erreur et sa cause en clair.
+- API redémarrée : « Catalogue de nouveau disponible. », 8 pages en 200 sans erreur de console.
+- Parcours de l'en-tête (29 vérifications), `tsc`, `eslint`, build de production : tout passe.
+
+**Conséquences.**
+- + Une panne se diagnostique en lisant une ligne, avec la commande à lancer.
+- + Un seul endroit décide du délai et de la forme des erreurs réseau.
+- − L'état « en panne » est gardé par processus Node.js : avec plusieurs instances du site, chacune le signale une fois.

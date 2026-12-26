@@ -9,7 +9,7 @@
  */
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { API_URL_SERVEUR, libererCorps, messageErreur, TAG_CATALOGUE } from "@/lib/api";
+import { fetchApi, libererCorps, messageErreur, TAG_CATALOGUE } from "@/lib/api";
 import { cookies } from "next/headers";
 import { apiAdmin, apiAdminAction, COOKIE_ETAPE, enregistrerJetons, enTeteAdresseVisiteur, fermerSession, suiteConnexion } from "@/lib/session";
 import type { EtatFormulaire, ProduitAdmin } from "@/lib/types";
@@ -21,13 +21,13 @@ const texte = (f: FormData, cle: string) => String(f.get(cle) ?? "").trim();
 export async function seConnecter(_p: EtatFormulaire, f: FormData): Promise<EtatFormulaire> {
   let reponse: Response;
   try {
-    reponse = await fetch(`${API_URL_SERVEUR}/api/auth/connexion`, {
+    reponse = await fetchApi(`/api/auth/connexion`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(await enTeteAdresseVisiteur()) },
       body: JSON.stringify({ email: texte(f, "email"), mot_de_passe: String(f.get("mot_de_passe") ?? "") }),
-      signal: AbortSignal.timeout(5000),
     });
-  } catch {
+  } catch (erreur) {
+    console.warn("Connexion de l'équipe impossible :", erreur instanceof Error ? erreur.message : erreur);
     return { erreur: "Le service est indisponible. Réessayez dans quelques minutes." };
   }
   if (!reponse.ok) {
@@ -47,13 +47,13 @@ export async function verifierCode(_p: EtatFormulaire, f: FormData): Promise<Eta
   if (!etape) redirect("/admin/connexion");
   let reponse: Response;
   try {
-    reponse = await fetch(`${API_URL_SERVEUR}/api/auth/connexion/code`, {
+    reponse = await fetchApi(`/api/auth/connexion/code`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(await enTeteAdresseVisiteur()) },
       body: JSON.stringify({ jeton_etape: etape, code: texte(f, "code") }),
-      signal: AbortSignal.timeout(5000),
     });
-  } catch {
+  } catch (erreur) {
+    console.warn("Connexion de l'équipe impossible :", erreur instanceof Error ? erreur.message : erreur);
     return { erreur: "Le service est indisponible. Réessayez dans quelques minutes." };
   }
   if (reponse.status === 429 || reponse.status === 422) {
