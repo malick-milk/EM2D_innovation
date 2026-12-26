@@ -21,7 +21,7 @@ Logo : composant `src/components/logo.tsx` (`<Logo variante="clair|sombre" />`),
 - Connexion renforcée (D-033) : page `/admin/securite` (administrateur) ; à l'inscription, un mot de passe refusé par l'API (erreur de modèle, `loc: ["body"]`) s'affiche sous le champ (`erreurMotDePasse` dans `connexion/actions.ts`).
 - Double authentification (D-034) : si l'API répond `{"double_authentification": true, "jeton_etape": …}` au lieu des jetons, `suiteConnexion()` (`lib/session.ts`) pose le cookie `httpOnly` `em2d_etape` (5 min) et envoie vers `/admin/connexion/code` (action `verifierCode`). Les actions de *Mon compte* sont dans `src/app/admin/actions-compte.ts` ; le QR code (SVG reçu de l'API) devient une image `data:` : pas de HTML injecté, et la CSP autorise déjà `img-src data:`.
 - Erreurs et ressources (D-035) :
-  - chaque appel à l'API a un délai : `avecDelai(DELAI_API, signal?)` (10 s, `src/lib/api.ts`), `DELAI_FICHIER` (30 s) pour les PDF et Excel ;
+  - appels à l'API par `fetchApi(chemin, init)` (`src/lib/api.ts`, D-037) : délai `DELAI_API` (10 s) par défaut, panne réseau traduite en `ErreurApi` 503 lisible (« nom d'hôte introuvable », « connexion refusée »…) ; `avecDelai(ms, signal?)` pour un autre délai, `DELAI_FICHIER` (30 s) pour les PDF et Excel ;
   - un corps de réponse est **toujours** lu (`json()`, `text()`, `messageErreur()`) ou libéré (`libererCorps(reponse)`), sur chaque chemin, y compris avant `redirect()` ;
   - dans le back-office : `apiAdminSiAutorise<T>(chemin)` pour une donnée réservée à certains rôles (403 → `null`, autre erreur levée) ; `apiAdminAction(chemin, init)` quand seul le succès compte (erreur levée, corps libéré) ;
   - `redirect()` toujours **hors** des `try/catch` (il fonctionne en levant une exception) ;

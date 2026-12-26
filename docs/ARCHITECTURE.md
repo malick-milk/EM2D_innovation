@@ -355,7 +355,7 @@ requête ─▶ CORS ─▶ capturer_incidents (try/except Exception) ─▶ rou
 2. **Attraper étroit** : la classe la plus précise (`RedisError`, `OSError`, `ErreurCatalogue`). `except Exception` n'est permis qu'aux quatre endroits justifiés en commentaire (filet global, `get_db`, sonde de santé, `commandes/service.py`) et il **relance** (`raise`) ou **journalise**.
 3. **Ne jamais avaler en silence** : un `except` qui ne relance pas écrit au journal technique (`journal.warning`, ou `avertir_au_plus_toutes` pour une panne qui se répète à chaque requête).
 4. **La base fait foi, le disque la suit** : `ecrire_atomiquement` + `annuler_si_rollback` pour un nouveau fichier, `effacer_apres_commit` pour un fichier à supprimer (détail dans [DATABASE.md](DATABASE.md)).
-5. **Côté Next.js** : délai sur chaque `fetch` (`avecDelai`), corps lu ou annulé sur chaque chemin, `redirect()` hors des `try/catch`, `apiAdminAction` quand la réponse ne sert à rien d'autre qu'à savoir si c'est réussi.
+5. **Côté Next.js** : chaque appel à l'API passe par `fetchApi(chemin, init)` (`lib/api.ts`, D-037) : délai `DELAI_API` par défaut, et une panne réseau devient une `ErreurApi` 503 qui dit **pourquoi** (« nom d'hôte introuvable », « connexion refusée », « pas de réponse dans le délai ») au lieu d'un `TypeError: fetch failed` muet ; une panne du catalogue est signalée **une fois** au début, puis à son retour. Corps lu ou annulé sur chaque chemin, `redirect()` hors des `try/catch`, `apiAdminAction` quand la réponse ne sert à rien d'autre qu'à savoir si c'est réussi.
 
 ### 10.3 Journal technique
 

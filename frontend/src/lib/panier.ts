@@ -12,7 +12,7 @@
  */
 import "server-only";
 import { cookies } from "next/headers";
-import { API_URL_SERVEUR, ErreurApi, messageErreur } from "@/lib/api";
+import { ErreurApi, fetchApi, messageErreur } from "@/lib/api";
 import type { Calcul, Zone } from "@/lib/types";
 
 const COOKIE_PANIER = "em2d_panier";
@@ -65,22 +65,18 @@ export async function viderPanier() {
 
 /** Prix et totaux à jour, calculés par l'API (jamais mis en cache : prix du moment). */
 export async function calculerPanier(lignes: LignePanier[], zoneId?: number): Promise<Calcul> {
-  const reponse = await fetch(`${API_URL_SERVEUR}/api/panier/calcul`, {
+  const reponse = await fetchApi("/api/panier/calcul", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ lignes, zone_id: zoneId ?? null }),
     cache: "no-store",
-    signal: AbortSignal.timeout(5000),
   });
   if (!reponse.ok) throw new ErreurApi(reponse.status, await messageErreur(reponse));
   return (await reponse.json()) as Calcul;
 }
 
 export async function lireZones(): Promise<Zone[]> {
-  const reponse = await fetch(`${API_URL_SERVEUR}/api/zones-livraison`, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(5000),
-  });
+  const reponse = await fetchApi("/api/zones-livraison", { cache: "no-store" });
   if (!reponse.ok) throw new ErreurApi(reponse.status, await messageErreur(reponse));
   return (await reponse.json()) as Zone[];
 }

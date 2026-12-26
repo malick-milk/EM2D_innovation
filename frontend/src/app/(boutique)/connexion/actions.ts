@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { API_URL_SERVEUR, DELAI_API, libererCorps, messageErreur } from "@/lib/api";
+import { fetchApi, libererCorps, messageErreur } from "@/lib/api";
 import { enregistrerJetons, enTeteAdresseVisiteur, fermerSession, suiteConnexion, type EtapeDoubleAuth, type Jetons } from "@/lib/session";
 import type { EtatFormulaire, Utilisateur } from "@/lib/types";
 
@@ -15,13 +15,13 @@ function retourSur(f: FormData): string {
 
 async function appeler(chemin: string, corps: object): Promise<Response | null> {
   try {
-    return await fetch(`${API_URL_SERVEUR}${chemin}`, {
+    return await fetchApi(chemin, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(await enTeteAdresseVisiteur()) },
       body: JSON.stringify(corps),
-      signal: AbortSignal.timeout(5000),
     });
-  } catch {
+  } catch (erreur) {
+    console.warn("Connexion client impossible :", erreur instanceof Error ? erreur.message : erreur);
     return null;
   }
 }
@@ -47,10 +47,9 @@ export async function connecterClient(_p: EtatFormulaire, f: FormData): Promise<
   // Un membre de l'équipe qui se connecte ici est envoyé vers son back-office
   let role = "client";
   try {
-    const moi = await fetch(`${API_URL_SERVEUR}/api/auth/moi`, {
+    const moi = await fetchApi("/api/auth/moi", {
       headers: { Authorization: `Bearer ${jetons.jeton_acces}` },
       cache: "no-store",
-      signal: AbortSignal.timeout(DELAI_API),
     });
     if (moi.ok) role = ((await moi.json()) as Utilisateur).role;
     else await libererCorps(moi);

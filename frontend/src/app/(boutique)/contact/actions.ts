@@ -4,7 +4,7 @@
  * Server Action : ce code s'exécute sur le serveur Next.js, appelé par le formulaire.
  * Il fonctionne même si le JavaScript du navigateur est désactivé.
  */
-import { API_URL_SERVEUR, libererCorps, messageErreur } from "@/lib/api";
+import { fetchApi, libererCorps, messageErreur } from "@/lib/api";
 import { enTeteAdresseVisiteur } from "@/lib/session";
 import type { EtatFormulaire } from "@/lib/types";
 
@@ -28,11 +28,10 @@ export async function envoyerMessage(_precedent: EtatFormulaire, formulaire: For
   if (Object.keys(champs).length > 0) return { champs };
 
   try {
-    const reponse = await fetch(`${API_URL_SERVEUR}/api/contact`, {
+    const reponse = await fetchApi("/api/contact", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(await enTeteAdresseVisiteur()) },
       body: JSON.stringify(donnees),
-      signal: AbortSignal.timeout(5000),
     });
     if (reponse.status === 429) {
       await libererCorps(reponse);
@@ -40,7 +39,8 @@ export async function envoyerMessage(_precedent: EtatFormulaire, formulaire: For
     }
     if (!reponse.ok) return { erreur: await messageErreur(reponse) };
     await libererCorps(reponse); // succès : la réponse de l'API ne nous apprend rien de plus
-  } catch {
+  } catch (erreur) {
+    console.warn("Message de contact non transmis :", erreur instanceof Error ? erreur.message : erreur);
     return { erreur: "Le service est momentanément indisponible. Réessayez dans quelques minutes." };
   }
   return { succes: "Merci ! Votre message est bien reçu, nous vous répondons rapidement." };
