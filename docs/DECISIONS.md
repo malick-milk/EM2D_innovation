@@ -47,6 +47,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-035 | Fermeture des ressources et gestion des erreurs : filet global avec référence d'incident, fichiers liés aux transactions, délais et corps libérés côté Next.js | 2026-12-21 | Acceptée |
 | D-036 | En-tête de la boutique : recherche sans mot, icônes nommées, menu « Tous nos produits » par rayons, liens rapides, tiroir sur téléphone ; pages Aide, Services, Promos | 2026-12-26 | Acceptée |
 | D-037 | Pannes réseau lisibles : `fetchApi` unique, cause traduite, signalement au début et au retour de la panne, frontend qui attend une API prête | 2026-12-26 | Acceptée |
+| D-038 | Script de mise à jour du poste : `git pull` puis seulement la commande Docker nécessaire (Bash et PowerShell) ; fins de ligne LF pour les scripts | 2026-12-26 | Acceptée |
 
 ---
 
@@ -964,3 +965,32 @@ Cause probable chez le fondateur : un conteneur `backend` arrêté, ou construit
 - + Une panne se diagnostique en lisant une ligne, avec la commande à lancer.
 - + Un seul endroit décide du délai et de la forme des erreurs réseau.
 - − L'état « en panne » est gardé par processus Node.js : avec plusieurs instances du site, chacune le signale une fois.
+
+## D-038 — Mettre à jour le poste de développement en une commande
+
+**Contexte.** Le fondateur demandait s'il fallait, à chaque modification, tout arrêter, faire `git pull` puis `docker compose up -d --build`. Ce n'est presque jamais nécessaire : en développement, `docker-compose.yml` partage le code avec les conteneurs (volumes `./backend:/app`, `./frontend:/app`), et `uvicorn --reload` comme `next dev` rechargent tout seuls. Mais quelques modifications demandent vraiment une action, et l'oublier donne des erreurs déroutantes (D-037 : une image sans `segno` après l'ajout de la double authentification).
+
+**Options étudiées.**
+- **Toujours `docker compose up -d --build`** : simple, mais reconstruit pour rien la plupart du temps. Et il **ne suffit pas** pour `package.json` : le volume anonyme `/app/node_modules` survit à la reconstruction et garde les anciens modules (il faut `-V`). Il ne suffit pas non plus pour une migration seule : l'image ne change pas, le conteneur n'est donc pas recréé, et `alembic upgrade head` ne tourne pas.
+- **Docker Compose Watch** (`develop.watch`) : reconstruit automatiquement selon les fichiers modifiés. Mais il faut garder `docker compose watch` ouvert, et le comportement change pour tout le monde. À revoir si l'équipe grandit.
+- **Un script qui lit le `git diff`** de la mise à jour et choisit : retenu. Une commande à retenir, et chaque règle est écrite et commentée.
+
+**Décision.** `scripts/mettre_a_jour.sh` (Bash : Linux, macOS, WSL, Git Bash) et `scripts/mettre_a_jour.ps1` (Windows PowerShell 5.1 et PowerShell 7), même logique :
+1. **Vérifier** : Docker répond ; aucun fichier suivi n'est modifié (sinon : « enregistrez ou mettez de côté ») ; la branche a une branche distante.
+2. **Récupérer** : `git fetch`, puis `git pull --ff-only` seulement si la branche peut **avancer** simplement. Deux cas sans pull : commits locaux pas encore envoyés (« rien à récupérer »), branches qui ont divergé (« faites git pull vous-même »). Le script ne crée jamais de fusion et ne réécrit jamais l'historique.
+3. **Choisir** d'après les fichiers changés : dépendances ou Dockerfile → `up -d --build <service>` (`-V` pour le frontend) ; migration → `restart backend` ; `docker-compose.yml` → `up -d` ; sinon rien.
+4. Toujours `docker compose up -d` (démarre ce qui serait arrêté ; ne fait rien si tout tourne), puis **attendre** que l'API soit en bonne santé (120 s au plus). En cas d'échec, afficher les 30 dernières lignes de son journal.
+5. `--essai` / `-Essai` montre tout ce qui serait fait, sans rien changer.
+
+**Détails.**
+- `.gitattributes` : `*.sh text eol=lf`. Sous Windows avec `core.autocrlf=true`, un script enregistré en CRLF ne s'exécute plus (`$'\r': command not found`), y compris les scripts de sauvegarde copiés dans l'image Docker.
+- `mettre_a_jour.ps1` est enregistré en UTF-8 **avec BOM** : Windows PowerShell 5.1 lit un fichier UTF-8 sans BOM comme de l'ANSI, et les accents des messages deviennent illisibles. Pas de `$ErrorActionPreference = "Stop"` : sous 5.1, il transforme le `2>$null` d'une commande git en erreur fatale. On teste `$LASTEXITCODE`.
+- L'intégration continue passe aussi `shellcheck` sur `scripts/*.sh`.
+
+**Vérifié.** Banc d'essai (dépôt distant local et deux clones, Docker remplacé par `echo`), mêmes 8 scénarios pour les deux scripts : rien de neuf, code seul, dépendance + migration (en essai puis pour de vrai), migration seule, frontend + compose, fichier modifié en local (refus), commit local non envoyé, branches divergentes (refus). Puis exécution réelle sur le projet : Docker arrêté (message clair), puis Docker lancé (« API prête » en moins d'une seconde quand tout tourne). `shellcheck` propre.
+
+**Conséquences.**
+- + Une seule commande, sûre, qui explique ce qu'elle fait.
+- + Les règles (« une migration demande un redémarrage ») sont écrites une fois, dans le script, et non dans la mémoire de chacun.
+- − Deux scripts à garder identiques (Bash et PowerShell) : toute règle ajoutée à l'un doit l'être à l'autre.
+- − Le script lit les fichiers changés, pas leur contenu : une modification de `Dockerfile` qui ne change rien reconstruit quand même (c'est seulement plus lent).

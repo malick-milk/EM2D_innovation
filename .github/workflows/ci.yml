@@ -111,8 +111,9 @@ jobs:
           fi
 
   scripts:
-    name: Scripts de sauvegarde (shellcheck)
+    name: Scripts shell (shellcheck)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: shellcheck -s sh -x -P sauvegarde/scripts sauvegarde/scripts/*.sh
+      - run: shellcheck scripts/*.sh   # scripts du poste de développement (bash)

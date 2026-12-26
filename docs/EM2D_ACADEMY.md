@@ -23,6 +23,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [Intermède 7](#intermède-7--sécuriser-avant-la-mise-en-ligne-d-031-à-d-034) | — | Audit de sécurité, politique de sécurité du contenu (CSP) et prérendu partiel, défense en profondeur, sessions révocables et rotation des jetons, force brute répartie et mots de passe faibles, double authentification TOTP écrite à la main (D-031 à D-034) |
 | [Intermède 8](#intermède-8--fermer-ce-quon-ouvre-traiter-ce-qui-casse-d-035) | — | Java `finally` ↔ Python `try/finally` et `with`, gestionnaires de contexte, hiérarchie des exceptions et attrapes étroites, trois catégories d'erreurs et référence d'incident, `logging`, fichiers liés aux transactions et écriture atomique, course INCR/EXPIRE, PID 1 et `exec`, corps de réponse et délais côté Next.js, `error.digest` et `retry()`, `trap` (D-035) ; §10 bis : lire `error.cause`, `fetchApi` et pannes réseau lisibles (D-037) |
 | [Intermède 9](#intermède-9--un-en-tête-et-un-grand-menu-accessibles-d-036) | — | Maquettes dans le navigateur, motif « disclosure » (`aria-expanded`, `useId`, `hidden`), nettoyage de `useEffect`, `<dialog>` et `showModal()`, `<details name>`, `display: contents`, frontière serveur / client, `Promise.all` et `Map`, points de rupture mesurés, tests par rôle (D-036) |
+| [Intermède 10](#intermède-10--mettre-à-jour-son-poste-sans-tout-reconstruire-d-038) | — | Image, conteneur, volume ; quand reconstruire, redémarrer ou ne rien faire ; volume anonyme et `-V` ; `git fetch`, `@{u}`, `--ff-only`, `merge-base --is-ancestor` ; banc d'essai et injection de dépendance ; pièges Bash et PowerShell, fins de ligne (D-038) |
 
 ---
 
@@ -3932,4 +3933,160 @@ Si ça ne tient plus :
 1. **remonter le point de rupture** à `xl` (1280 px) : les écrans entre 1024 et 1280 px utilisent le tiroir ;
 2. **raccourcir** : icônes seules avec le nom en infobulle sous un certain seuil, ou un texte plus court (« Portables ») ;
 3. ou **retirer** un lien : 6 entrées, c'est déjà beaucoup ; « Marques » pourrait vivre dans le grand menu.
+</details>
+
+---
+
+# Intermède 10 — Mettre à jour son poste sans tout reconstruire (D-038)
+
+Question du fondateur : « À chaque nouveau changement, je dois arrêter, faire un `git pull`, puis `docker compose up -d --build` ? » La réponse courte est **non**. La réponse longue apprend comment Docker, git et les serveurs de développement travaillent ensemble.
+
+## 1. Image, conteneur, volume : qui contient quoi ?
+
+| Élément | Contenu | Quand il change |
+|---|---|---|
+| **Image** | le système, Python ou Node.js, **les bibliothèques installées** (`pip install`, `npm install`) | quand on la reconstruit (`--build`) |
+| **Conteneur** | un processus lancé à partir de l'image, avec ses variables d'environnement | quand on le recrée (`up -d` après un changement de configuration) |
+| **Volume lié** (`./backend:/app`) | **ton code**, lu directement sur ton disque | à chaque `git pull`, instantanément |
+
+En développement, le code n'est **pas** dans l'image : le conteneur lit tes fichiers. Et les serveurs surveillent ces fichiers :
+- `uvicorn --reload` redémarre l'API quand un `.py` change ;
+- `next dev` recharge la page quand un `.tsx` change.
+
+Donc, après un `git pull` qui ne touche que du code, **il n'y a rien à faire**.
+
+## 2. Les quatre cas où il faut agir
+
+| Modifié | Pourquoi le rechargement ne suffit pas | Commande |
+|---|---|---|
+| `requirements.txt`, `Dockerfile` | les bibliothèques sont dans l'**image** | `docker compose up -d --build backend` |
+| `package.json` | idem, **plus** le volume anonyme `node_modules` | `docker compose up -d --build -V frontend` |
+| une migration | `alembic upgrade head` tourne **au démarrage** du conteneur (`CMD` du Dockerfile) | `docker compose restart backend` |
+| `docker-compose.yml` | l'environnement est fixé à la **création** du conteneur | `docker compose up -d` |
+
+**Le piège du volume anonyme.** Le compose contient `- /app/node_modules` : un volume sans nom qui garde les `node_modules` de l'image, pour ne pas les mélanger avec ceux de ton PC (souvent compilés pour Windows). Mais ce volume **survit** à la reconstruction de l'image : `--build` seul laisse donc les anciens modules en place, et la nouvelle bibliothèque reste « introuvable ». `-V` (`--renew-anon-volumes`) recrée ce volume à partir de la nouvelle image.
+
+**Le piège de la migration.** `docker compose up -d --build` après une migration seule ne fait **rien** : l'image n'a pas changé, donc le conteneur n'est pas recréé, et la migration ne s'applique pas. Il faut le redémarrer.
+
+## 3. Laisser un script décider
+
+Plutôt que de retenir ce tableau, `scripts/mettre_a_jour.sh` le lit à ta place :
+
+```bash
+avant=$(git rev-parse HEAD)           # où j'en suis
+git fetch --quiet                     # ce qu'il y a sur GitHub, sans rien changer encore
+distante=$(git rev-parse '@{u}')      # @{u} = la branche distante suivie (upstream)
+fichiers=$(git diff --name-only "$avant" "$distante")   # ce que la mise à jour va toucher
+git pull --ff-only --quiet            # puis on avance
+```
+
+Puis une suite de tests sur les noms de fichiers :
+
+```bash
+touche() { grep -Eq "$1" <<<"$fichiers"; }
+touche '^backend/(requirements[^/]*\.txt|Dockerfile)$' && reconstruire_backend=true
+touche '^backend/migrations/versions/' && migration=true
+```
+
+Quatre choix de conception à remarquer :
+
+1. **Refuser plutôt que deviner.** Si des fichiers sont modifiés en local, le script s'arrête : mélanger une mise à jour et un travail en cours peut créer des conflits. Même chose si les branches ont **divergé** (des commits locaux ET des commits distants) : c'est à toi de choisir comment les réunir.
+2. **`--ff-only`** (*fast-forward only*) : le pull ne fait qu'**avancer** la branche, comme on avance une bande dessinée de quelques pages. Il ne crée jamais de commit de fusion surprise. `git merge-base --is-ancestor A B` répond « A est-il dans le passé de B ? », ce qui permet de savoir à l'avance si l'avance simple est possible.
+3. **Un mode essai** (`--essai`) qui affiche chaque commande au lieu de la lancer. On peut vérifier avant d'agir, et c'est aussi ce qui a permis de **tester** le script.
+4. **Terminer par une vérification** : attendre que l'API réponde (healthcheck), et sinon afficher son journal. Un script qui dit « terminé » alors que l'API est plantée ne sert à rien.
+
+## 4. Tester un script : le banc d'essai
+
+On ne teste pas un script qui fait des `git pull` sur le vrai projet. Le banc d'essai :
+
+```bash
+git init --bare distant.git            # un « GitHub » local
+git clone distant.git dev              # le développeur qui envoie des modifications
+git clone distant.git pc               # le poste à mettre à jour
+COMPOSE="echo [docker compose]" ATTENTE_SANTE=0 bash scripts/mettre_a_jour.sh
+```
+
+La variable `COMPOSE` remplace Docker par `echo` : le script affiche la commande au lieu de la lancer. C'est une **injection de dépendance**, la même idée que le `monkeypatch` de pytest : on remplace ce qui a des effets (Docker) pour vérifier la logique (le choix).
+
+**Leçon vécue :** pendant les tests, le script lancé **depuis un autre dossier** a agi sur le vrai dépôt, parce qu'il commence par `cd "$(dirname "$0")/.."` (« va à la racine du dépôt **où se trouve le script** »). Il s'est arrêté à la première vérification, sans dégât. C'est justement pour ça qu'on écrit des vérifications en tête de script.
+
+## 5. Bash et PowerShell : mêmes idées, autres pièges
+
+| Besoin | Bash | PowerShell |
+|---|---|---|
+| S'arrêter à la première erreur | `set -euo pipefail` | tester `$LASTEXITCODE` après chaque commande externe |
+| Option `--essai` | `case "$1" in --essai) …` | `param([switch]$Essai)` |
+| Lancer une commande en deux mots | `$COMPOSE "$@"` (découpage voulu) | `& $mots[0] @arguments` |
+| Accents | fichier UTF-8 | fichier UTF-8 **avec BOM** pour Windows PowerShell 5.1 |
+
+Trois pièges rencontrés :
+- **`grep -q` dans un tube avec `pipefail`** : `grep -q` s'arrête au premier résultat, et `printf` qui écrit encore peut recevoir une erreur « tube cassé ». Avec `pipefail`, ce faux échec fait échouer tout le test (shellcheck SC2337). `grep -q motif <<<"$texte"` n'a pas de tube.
+- **`$ErrorActionPreference = "Stop"`** sous Windows PowerShell 5.1 transforme le simple `2>$null` d'une commande externe en erreur fatale.
+- **Fins de ligne.** Sous Windows, git peut convertir les fins de ligne en CRLF (`\r\n`). Bash lit alors `\r` comme une partie de la commande : `$'\r': command not found`. Le fichier `.gitattributes` impose `eol=lf` aux scripts `.sh`.
+
+## Exercices de l'intermède 10
+
+1. **Quelle commande ?** Pour chaque mise à jour, dites ce qu'il faut faire : (a) modification de `frontend/src/app/page.tsx` ; (b) ajout de `pandas` dans `backend/requirements.txt` ; (c) nouveau fichier `backend/migrations/versions/0043_promotions.py` ; (d) ajout de `date-fns` dans `frontend/package.json` ; (e) passage de `JOURNAL_NIVEAU` à `DEBUG` dans `docker-compose.yml`.
+2. **Le module fantôme.** Après l'ajout de `date-fns` dans `package.json`, un camarade lance `docker compose up -d --build frontend` ; Next.js affiche toujours « Module not found: date-fns ». Expliquez et corrigez.
+3. **Avance simple ?** Le dépôt local est au commit `C`, la branche distante en est à `E`. Dessinez l'historique dans les trois cas suivants et dites si `git pull --ff-only` réussit : (a) `C → D → E` ; (b) `C` et `E` identiques ; (c) `B → C` en local, `B → D → E` sur GitHub.
+4. **Essai.** Pourquoi le mode `--essai` lance-t-il quand même `git fetch` ? Change-t-il quelque chose à vos fichiers ?
+5. **Bash.** Que fait `set -euo pipefail` ? Donnez pour chaque lettre un exemple de bug qu'elle évite.
+6. **Compléter le script.** Le projet ajoute un fichier `frontend/.env.development` lu par Next.js au démarrage seulement. Quelle ligne ajoutez-vous dans **chacun** des deux scripts ?
+
+<details><summary>Correction de l'exercice 1</summary>
+
+(a) rien : le rechargement à chaud de Next.js s'en charge ;
+(b) `docker compose up -d --build backend` : la bibliothèque doit être installée dans l'image ;
+(c) `docker compose restart backend` : la migration s'applique au démarrage (`alembic upgrade head`) ;
+(d) `docker compose up -d --build -V frontend` : reconstruire l'image **et** renouveler le volume `node_modules` ;
+(e) `docker compose up -d` : Compose voit que la configuration a changé et recrée le backend.
+
+Le script fait ces cinq choix tout seul.
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+L'image reconstruite contient bien `date-fns`, mais le conteneur monte toujours l'**ancien volume anonyme** `/app/node_modules`, qui masque le dossier de l'image. Le volume a été rempli à la première création, avec les anciens modules, et il survit à `--build`.
+
+Correction : `docker compose up -d --build -V frontend`. `-V` crée un volume anonyme neuf, rempli à partir de la nouvelle image.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+(a) `C` est un ancêtre de `E` : la branche **avance** de `C` à `E`. `--ff-only` réussit.
+(b) Rien à faire (« Déjà à jour »).
+(c) Les deux historiques partent de `B` et ont chacun un commit que l'autre n'a pas (`C` en local, `D → E` sur GitHub) : ils ont **divergé**. `--ff-only` refuse. Il faut choisir : `git pull --rebase` (rejouer `C` après `E`) ou `git pull --no-ff` (commit de fusion). Le script refuse de choisir à votre place.
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+Pour savoir ce qui **arriverait**, il faut connaître l'état de GitHub : `git fetch` le télécharge dans `origin/main` (les références distantes), sans toucher à votre branche ni à vos fichiers. Le `pull`, lui, n'est qu'affiché. Après un essai, vos fichiers sont exactement les mêmes.
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+- `-e` : arrêter à la première commande qui échoue. Sans lui, un `git pull` raté continuerait vers `docker compose up --build` sur un code à moitié à jour.
+- `-u` : une variable non définie est une erreur. Sans lui, une faute de frappe (`$fichers`) vaut chaîne vide, et le script croit qu'aucun fichier n'a changé.
+- `-o pipefail` : un tube échoue si **une** de ses commandes échoue, pas seulement la dernière. Sans lui, `git diff … | grep …` masquerait l'échec de `git diff`.
+</details>
+
+<details><summary>Correction de l'exercice 6</summary>
+
+Le fichier n'est lu qu'au démarrage : il faut **redémarrer** le frontend.
+
+Bash :
+```bash
+redemarrer_frontend=false   # initialisée : set -u refuse une variable inconnue
+touche '^frontend/\.env\.development$' && redemarrer_frontend=true
+# … puis plus bas :
+$redemarrer_frontend && compose restart frontend
+```
+
+PowerShell :
+```powershell
+$redemarrerFrontend = Touche '^frontend/\.env\.development$'
+if ($redemarrerFrontend) { DockerCompose @("restart", "frontend") }
+```
+
+Et la règle va aussi dans le tableau de D-038 et de `PREREQUIS_INSTALLATION.md` : c'est le prix de deux scripts.
 </details>
