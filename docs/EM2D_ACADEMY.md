@@ -22,6 +22,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [Intermède 6](#intermède-6--une-recherche-qui-pardonne-d-030) | — | pg_trgm et trigrammes, fonctions IMMUTABLE indexables, recherche en deux niveaux, seuil choisi sur les données, tri par pertinence (D-030) |
 | [Intermède 7](#intermède-7--sécuriser-avant-la-mise-en-ligne-d-031-à-d-034) | — | Audit de sécurité, politique de sécurité du contenu (CSP) et prérendu partiel, défense en profondeur, sessions révocables et rotation des jetons, force brute répartie et mots de passe faibles, double authentification TOTP écrite à la main (D-031 à D-034) |
 | [Intermède 8](#intermède-8--fermer-ce-quon-ouvre-traiter-ce-qui-casse-d-035) | — | Java `finally` ↔ Python `try/finally` et `with`, gestionnaires de contexte, hiérarchie des exceptions et attrapes étroites, trois catégories d'erreurs et référence d'incident, `logging`, fichiers liés aux transactions et écriture atomique, course INCR/EXPIRE, PID 1 et `exec`, corps de réponse et délais côté Next.js, `error.digest` et `retry()`, `trap` (D-035) |
+| [Intermède 9](#intermède-9--un-en-tête-et-un-grand-menu-accessibles-d-036) | — | Maquettes dans le navigateur, motif « disclosure » (`aria-expanded`, `useId`, `hidden`), nettoyage de `useEffect`, `<dialog>` et `showModal()`, `<details name>`, `display: contents`, frontière serveur / client, `Promise.all` et `Map`, points de rupture mesurés, tests par rôle (D-036) |
 
 ---
 
@@ -3550,4 +3551,298 @@ CMD ["sh", "-c", "python preparer.py && exec gunicorn app:app"]
 8 caractères hexadécimaux = 16⁸ = N ≈ 4,3 milliards de valeurs. Avec n = 100 incidents : p ≈ 100² / (2 × 4,3 × 10⁹) ≈ 1,2 × 10⁻⁶, environ **une chance sur 860 000**. Même avec 10 000 incidents dans la journée (une API très malade), p ≈ 1,2 %. Et la référence se cherche avec l'**heure** approximative donnée par le client, ce qui lève toute ambiguïté restante.
 
 On aurait pu prendre l'UUID entier (32 caractères) : unique en pratique, mais impossible à dicter au téléphone.
+</details>
+
+---
+
+# Intermède 9 — Un en-tête et un grand menu accessibles (D-036)
+
+Le fondateur a envoyé une capture d'un grand site marchand : « je veux un en-tête comme ça, adapté à notre style ». Cet intermède suit le chemin complet, de l'image de référence au code en production. Il montre surtout comment construire un **menu qui marche à la souris, au clavier, au toucher et au lecteur d'écran**, en laissant le navigateur faire le maximum.
+
+## 1. D'abord des maquettes, pas du code
+
+Avant d'écrire l'en-tête « pour de vrai », on a créé une **page temporaire** (`app/maquette-en-tete/`) qui utilise les vrais composants, la vraie charte et les vraies catégories, puis on l'a capturée avec Playwright sur ordinateur et téléphone. Le fondateur a validé les images ; la page a été supprimée **avant** le commit.
+
+Pourquoi pas un outil de dessin ? Parce qu'une maquette dans le navigateur montre **les vraies contraintes** : longueur réelle des noms (« Ordinateurs portables » sur 390 px), polices, couleurs exactes. La première version a d'ailleurs révélé trois défauts invisibles sur un dessin : un texte d'exemple tronqué sur téléphone, un onglet moins large que la colonne qu'il ouvre, des liens mal espacés.
+
+> **À retenir.** Une maquette se valide vite et coûte peu ; un en-tête refait après coup touche toutes les pages.
+
+## 2. Adapter, pas copier
+
+La référence ouvrait son menu **au survol**. On ne l'a pas repris :
+
+| Survol (référence) | Clic (EM2D) |
+|---|---|
+| S'ouvre quand la souris passe vers la recherche, sans le vouloir | S'ouvre quand on le demande |
+| N'existe pas au toucher (pas de survol sur un téléphone) | Même geste partout |
+| Inaccessible au clavier sans code en plus | Un `<button>` s'active avec Entrée et Espace, sans rien écrire |
+
+Le survol garde un rôle, **à l'intérieur** du menu ouvert : passer sur « Réseaux » affiche ses sous-catégories. Et le **focus clavier** fait la même chose (`onMouseEnter` **et** `onFocus`), sinon un utilisateur du clavier ne verrait jamais que le premier rayon.
+
+On n'a pas non plus repris la photo publicitaire de droite : il faudrait produire et changer des visuels. L'encart aux couleurs du rayon ne demande aucun entretien.
+
+## 3. Le motif « disclosure » (bouton + panneau)
+
+Les *ARIA Authoring Practices* (le guide du W3C) décrivent plusieurs motifs de menu. Le plus simple, et celui qui convient à une navigation de site, est la **disclosure** : un bouton qui montre ou cache un panneau.
+
+```tsx
+const [ouvert, setOuvert] = useState(false);
+const idPanneau = useId();          // identifiant unique, stable entre serveur et client
+
+<button aria-expanded={ouvert} aria-controls={idPanneau} onClick={() => setOuvert(!ouvert)}>
+  Tous nos produits
+</button>
+<div id={idPanneau} hidden={!ouvert}>…liens…</div>
+```
+
+- `aria-expanded` : le lecteur d'écran annonce « Tous nos produits, bouton, **réduit** » puis « **développé** ».
+- `aria-controls` : relie le bouton au panneau qu'il commande.
+- `hidden` : le panneau fermé est **vraiment** absent (ni affiché, ni lu, ni atteignable au Tab). Un panneau caché par `opacity: 0` resterait dans l'ordre du Tab : le clavier se perdrait dans des liens invisibles.
+- `useId()` plutôt qu'un identifiant écrit à la main : deux menus sur la même page ne se marchent pas dessus, et l'identifiant est le même au rendu serveur et à l'hydratation.
+
+> **Pourquoi pas `role="menu"` ?** Ce rôle-là est fait pour les menus d'**application** (Fichier, Édition…) : il impose les flèches du clavier, pas le Tab, et le lecteur d'écran annonce des « éléments de menu » au lieu de liens. Pour une navigation de site, ce serait plus de code pour une expérience moins familière.
+
+## 4. `useEffect` et son nettoyage : le `finally` de React
+
+Fermer avec Échap et au clic en dehors demande d'écouter **tout le document**, pas seulement le menu :
+
+```tsx
+useEffect(() => {
+  if (!ouvert) return;                       // menu fermé : rien à écouter
+  function touche(e: KeyboardEvent) {
+    if (e.key === "Escape") { setOuvert(false); bouton.current?.focus(); }
+  }
+  function clicDehors(e: PointerEvent) {
+    if (!conteneur.current?.contains(e.target as Node)) setOuvert(false);
+  }
+  document.addEventListener("keydown", touche);
+  document.addEventListener("pointerdown", clicDehors);
+  return () => {                             // ← nettoyage
+    document.removeEventListener("keydown", touche);
+    document.removeEventListener("pointerdown", clicDehors);
+  };
+}, [ouvert]);
+```
+
+La fonction renvoyée par l'effet est le **nettoyage**. React l'appelle **avant de relancer l'effet** (quand `ouvert` change) et **quand le composant disparaît**. C'est exactement l'idée du `finally` de l'intermède 8 : ce qu'on a ouvert (ici des écouteurs) est rendu, quoi qu'il arrive. Sans nettoyage, chaque ouverture ajouterait deux écouteurs de plus : au dixième clic, Échap appellerait dix fois `setOuvert`.
+
+Trois détails :
+- **Rendre le focus au bouton** après Échap : sinon le focus reste sur un lien maintenant caché, et le prochain Tab repart… du début de la page.
+- **`pointerdown` plutôt que `click`** : il couvre souris, doigt et stylet, et part avant que le clic ne fasse autre chose.
+- **`contains`** travaille sur l'arbre du DOM, pas sur l'affichage : il fonctionne même si le conteneur a `display: contents` (voir §6).
+
+## 5. Sur téléphone : le `<dialog>` natif
+
+Sur un petit écran, un tiroir qui recouvre la page est une **fenêtre modale**. Écrire une modale accessible à la main est long et fragile : il faut piéger le focus (Tab ne doit pas sortir), fermer avec Échap, rendre le reste de la page inerte, rendre le focus à la fermeture. Depuis 2022, tous les navigateurs le font **pour nous** :
+
+```tsx
+const tiroir = useRef<HTMLDialogElement>(null);
+
+<button onClick={() => tiroir.current?.showModal()} aria-haspopup="dialog">☰</button>
+<dialog ref={tiroir} aria-label="Tous nos produits" className="backdrop:bg-brun/60">…</dialog>
+```
+
+| Besoin | Écrit à la main | Avec `showModal()` |
+|---|---|---|
+| Focus piégé dans le tiroir | écouter Tab, calculer le premier et le dernier élément | automatique |
+| Échap ferme | écouteur `keydown` | automatique |
+| Page derrière inerte (clic, lecteur d'écran) | `aria-hidden` sur tout le reste, ou `inert` | automatique |
+| Focus rendu au bouton | le mémoriser, le rendre | automatique |
+| Fond assombri | une `div` en plus | pseudo-élément `::backdrop` (variante Tailwind `backdrop:`) |
+
+Attention, `showModal()` et non `show()` : `show()` ouvre une fenêtre **non modale**, sans piège à focus ni fond.
+
+Deux compléments écrits par nous :
+- **Clic sur le fond.** Le `::backdrop` fait partie du `<dialog>` : un clic dessus a pour cible le `dialog` lui-même. D'où `if (e.target === e.currentTarget) fermer()`.
+- **Bloquer le défilement** de la page derrière : une règle CSS, sans JavaScript.
+  ```css
+  html:has(dialog[open]:modal) { overflow: hidden; }
+  ```
+  `:has()` est le « sélecteur parent » : « le `html` qui **contient** une fenêtre modale ouverte ».
+
+## 6. L'accordéon sans JavaScript : `<details name>`
+
+Dans le tiroir, chaque rayon s'ouvre et se ferme : c'est un `<details>`, qui fonctionne sans une ligne de JavaScript, au clavier compris. Depuis 2024, l'attribut **`name`** groupe plusieurs `<details>` : en ouvrir un referme les autres, comme des boutons radio.
+
+```html
+<details name="rayons" open><summary>Informatique</summary>…</details>
+<details name="rayons"><summary>Réseaux</summary>…</details>
+```
+
+Tailwind permet de styler selon l'état : la classe `group` sur `<details>` et `group-open:rotate-180` sur le chevron le font tourner quand le rayon est ouvert. `[&::-webkit-details-marker]:hidden` et `list-none` retirent le petit triangle par défaut, remplacé par notre icône.
+
+Quant à `display: contents` (§4) : le panneau du grand menu est en `position: absolute` et doit faire **toute la largeur de l'en-tête**. Or il est dans un `<li>`. Avec `display: contents`, le conteneur du bouton et du panneau ne crée **aucune boîte** : le panneau se place par rapport à l'ancêtre positionné suivant, l'en-tête (`relative`). Le conteneur existe toujours dans le DOM, ce qui permet `ref` et `contains`.
+
+## 7. Serveur ou client ? Couper au bon endroit
+
+| Fichier | Où il tourne | Pourquoi |
+|---|---|---|
+| `lib/menu.ts` | serveur seulement (`import "server-only"`) | appelle l'API, en cache |
+| `lib/navigation.ts` | les deux | types et constantes, rien de secret |
+| `menu-produits.tsx`, `tiroir-produits.tsx` | client (`"use client"`) | état, écouteurs, `showModal()` |
+| `layout.tsx` | serveur | lit le menu, le passe aux composants clients |
+
+Le serveur prépare des **données simples** (noms, slugs) et les passe en props : elles sont **sérialisées** dans la page. On ne passe donc que le nécessaire, pas les produits entiers avec leurs descriptions.
+
+**Le piège rencontré.** Le formulaire de contact (client) et sa page (serveur) avaient tous deux besoin de `sujetValide()`. Première idée : l'exporter depuis `formulaire-contact.tsx`, qui commence par `"use client"`. Erreur : pour le serveur, ce qu'exporte un fichier client n'est **qu'une référence** vers du code qui tournera dans le navigateur. On peut la passer en JSX (`<FormulaireContact />`), pas l'**appeler**. La fonction a donc déménagé dans `contact/sujets.ts`, un fichier ordinaire que les deux importent.
+
+> **Règle.** Un fichier `"use client"` n'exporte que des composants. Les fonctions utilitaires partagées vont dans un fichier sans directive.
+
+## 8. Deux appels au lieu de dix, et un plan B
+
+Le menu montre, pour chaque sous-catégorie, ses 3 produits les plus récents. Version naïve : un appel à l'API par sous-catégorie, soit 10 requêtes. Version retenue :
+
+```ts
+const [categories, produits] = await Promise.all([
+  lireCategoriesSiPossible(),                                   // 1 appel
+  rechercherProduitsSiPossible({ tri: "recents", taille: 100 }), // 1 appel
+]);
+// puis on range chaque produit dans sa sous-catégorie (Map), 3 au plus
+```
+
+- `Promise.all` lance les deux appels **en même temps** : la durée est celle du plus lent, pas leur somme.
+- Une `Map<slug, produits[]>` range les produits en **un seul passage** sur la liste (complexité linéaire), au lieu de filtrer la liste entière pour chaque sous-catégorie.
+- Le compromis est écrit dans D-036 : avec un très grand catalogue, une sous-catégorie sans produit parmi les 100 plus récents n'affichera que son nom.
+
+**Plan B.** Si l'API ne répond pas, `lireMenu()` renvoie `null`, les composants reçoivent `[]` et affichent un simple lien vers `/boutique`. Le même rendu sert de **fallback** à `<Suspense>` pendant le chargement : l'en-tête est toujours là, même incomplet.
+
+## 9. Un seul en-tête, deux comportements : les points de rupture
+
+| Largeur | Barre de navigation | « Tous nos produits » |
+|---|---|---|
+| < 1024 px (téléphone, tablette) | masquée (`hidden lg:block`) | bouton ☰ → tiroir |
+| ≥ 1024 px (ordinateur) | visible, 6 entrées | onglet → grand menu |
+
+Pourquoi 1024 et pas 768 ? On a **mesuré** : à 820 px (tablette), l'onglet de 256 px et les 5 liens en majuscules ne tiennent pas sur une ligne. Le point de rupture se choisit d'après le **contenu**, pas d'après une liste d'appareils.
+
+Les deux composants sont dans la page, chacun masqué à l'autre taille : le tiroir a `lg:hidden`. Aucun JavaScript ne « détecte » l'écran : c'est le CSS qui choisit, sans clignotement au chargement.
+
+## 10. Tester comme un utilisateur
+
+Le parcours vérifié par Playwright (29 vérifications, en développement puis sur la build de production) se lit comme un mode d'emploi :
+
+```js
+const bouton = page.getByRole("button", { name: "Tous nos produits" });
+await bouton.click();
+expect(await bouton.getAttribute("aria-expanded")).toBe("true");
+await page.keyboard.press("Escape");
+// le focus est-il revenu sur le bouton ?
+```
+
+- On cherche les éléments **par leur rôle et leur nom** (`getByRole`), comme un lecteur d'écran : si le test ne trouve pas le bouton, un utilisateur aveugle non plus.
+- `exact: true` a été nécessaire : « Ordinateurs portables » trouvait aussi le lien « Voir + : Ordinateurs portables » (texte réservé aux lecteurs d'écran).
+- Un échec de test n'est pas toujours un bug : « Stockage » n'était pas visible parce que le menu se **souvenait** du dernier rayon consulté (Réseaux). C'est le bon comportement ; c'est le test qui supposait trop.
+
+## Exercices de l'intermède 9
+
+1. **Lecteur d'écran.** Qu'annonce un lecteur d'écran sur ce bouton, fermé puis ouvert ? Que manque-t-il ?
+   ```tsx
+   <div onClick={() => setOuvert(!ouvert)} className="cursor-pointer">Tous nos produits</div>
+   ```
+2. **Fuite d'écouteurs.** On retire le `return () => { … }` de l'effet du §4. Le menu est ouvert et fermé 5 fois. Combien d'écouteurs `keydown` sont attachés au document ? Que se passe-t-il quand on appuie sur Échap ?
+3. **Caché, mais pas pour tout le monde.** Le panneau fermé a `className="opacity-0 pointer-events-none"` au lieu de `hidden`. Quels utilisateurs ont un problème, et lequel ?
+4. **`show()` ou `showModal()` ?** Un collègue ouvre le tiroir avec `tiroir.current?.show()`. Citez trois différences visibles par l'utilisateur.
+5. **Accordéon.** Écrivez en HTML seul une FAQ de trois questions où une seule réponse peut être ouverte à la fois, la première ouverte au chargement.
+6. **Frontière.** Ce code échoue à l'exécution. Pourquoi, et comment le corriger ?
+   ```tsx
+   // formulaire.tsx
+   "use client";
+   export function formaterPrix(n: number) { return `${n} FCFA`; }
+   export function Formulaire() { … }
+
+   // page.tsx (composant serveur)
+   import { formaterPrix } from "./formulaire";
+   export default function Page() { return <p>{formaterPrix(65000)}</p>; }
+   ```
+7. **Ranger en un passage.** Écrivez `grouper(produits, max)` qui renvoie une `Map` de `categorie` vers au plus `max` noms, en ne parcourant la liste **qu'une fois**. Quelle est la complexité de la version « un `filter` par catégorie » avec C catégories et P produits ?
+8. **Point de rupture.** Le fondateur veut ajouter un 6ᵉ lien rapide, « Marques ». Comment savoir si 1024 px suffit encore ? Proposez deux solutions si ça ne tient plus.
+
+<details><summary>Correction de l'exercice 1</summary>
+
+Une `div` n'a ni rôle ni état : le lecteur d'écran lit « Tous nos produits », comme un texte ordinaire, et rien d'autre. Elle ne reçoit pas non plus le focus au clavier (pas de Tab) et ne réagit ni à Entrée ni à Espace.
+
+Il manque : le rôle (bouton), l'état (`aria-expanded`), le lien avec le panneau (`aria-controls`), le focus et l'activation au clavier. Un `<button type="button">` apporte gratuitement les trois derniers ; on ajoute `aria-expanded` et `aria-controls`. Annonce obtenue : « Tous nos produits, bouton, réduit », puis « développé ».
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+Sans nettoyage, chaque **ouverture** ajoute un écouteur (l'effet ne fait rien quand `ouvert` passe à `false`, grâce au `return` du début). Après 5 ouvertures : **5 écouteurs** `keydown`, plus les 5 `pointerdown`, qui restent même menu fermé.
+
+Échap appelle alors 5 fois `setOuvert(false)` et 5 fois `focus()` : ici c'est sans effet visible, mais chaque écouteur garde en mémoire une ancienne version du composant (fermeture JavaScript). Pire : un clic n'importe où sur la page exécute 5 fois `clicDehors`, pour toujours. C'est une **fuite** : sans symptôme au début, de plus en plus coûteuse ensuite.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+Pour la souris, rien ne change : le panneau est invisible et ne reçoit pas les clics.
+
+Mais les liens sont toujours **dans la page** :
+- au **clavier**, Tab passe par la vingtaine de liens invisibles du menu avant d'atteindre la suite de la page ; le focus disparaît à l'écran ;
+- le **lecteur d'écran** lit tout le menu, fermé ou non.
+
+`hidden` (ou `display: none`) retire réellement l'élément de l'affichage, de l'ordre du Tab et de l'arbre d'accessibilité. Si on veut une animation, on garde `hidden` à la fin de l'animation, ou on utilise `inert` sur le panneau fermé.
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+Avec `show()` (fenêtre non modale) :
+1. pas de fond assombri (`::backdrop` n'existe que pour une modale) ;
+2. Échap ne ferme pas le tiroir ;
+3. Tab sort du tiroir et parcourt la page derrière ; la page reste cliquable ;
+4. la fenêtre s'affiche dans le flux, pas au-dessus de tout (pas de *top layer*) : un élément en `z-index` élevé peut la recouvrir.
+
+Et notre règle CSS `dialog[open]:modal` ne s'applique pas : la page derrière défile.
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+```html
+<details name="faq" open>
+  <summary>Faut-il un compte pour commander ?</summary>
+  <p>Non, un lien de suivi est donné à la fin de la commande.</p>
+</details>
+<details name="faq">
+  <summary>Quels moyens de paiement ?</summary>
+  <p>Espèces à la livraison, Wave, Orange Money, virement, chèque.</p>
+</details>
+<details name="faq">
+  <summary>Où livrez-vous ?</summary>
+  <p>À Dakar et dans les régions.</p>
+</details>
+```
+
+Le même `name` crée le groupe exclusif ; `open` ouvre la première. Aucun JavaScript, et ça fonctionne au clavier (Tab puis Entrée ou Espace sur un `summary`). La page `/aide` utilise des `<details>` **sans** `name` : on peut y ouvrir plusieurs réponses pour les comparer.
+</details>
+
+<details><summary>Correction de l'exercice 6</summary>
+
+`formulaire.tsx` commence par `"use client"`. Pour un composant serveur, tout ce que ce fichier exporte devient une **référence client** : on peut la rendre en JSX (`<Formulaire />`), mais pas l'appeler comme une fonction. `formaterPrix(65000)` échoue donc côté serveur.
+
+Correction : déplacer `formaterPrix` dans un fichier sans directive (par exemple `lib/format.ts`), importé par `page.tsx` **et** par `formulaire.tsx`. C'est ce qui a été fait pour `contact/sujets.ts`.
+</details>
+
+<details><summary>Correction de l'exercice 7</summary>
+
+```ts
+function grouper(produits: { nom: string; categorie: string }[], max: number) {
+  const groupes = new Map<string, string[]>();
+  for (const p of produits) {
+    const liste = groupes.get(p.categorie) ?? [];
+    if (liste.length < max) liste.push(p.nom);
+    groupes.set(p.categorie, liste);
+  }
+  return groupes;
+}
+```
+
+Un seul passage : **O(P)**, chaque accès à la `Map` étant en temps constant en moyenne. Avec un `filter` par catégorie, on parcourt toute la liste C fois : **O(C × P)**. Avec 10 catégories et 100 produits, 1 000 comparaisons au lieu de 100 ; l'écart grandit avec le catalogue. C'est la même idée qu'un `GROUP BY` en SQL, ou qu'un `groupby` de pandas.
+</details>
+
+<details><summary>Correction de l'exercice 8</summary>
+
+On **mesure** : on ajoute le lien, on affiche la page à 1024 px (Playwright ou l'outil « appareils » du navigateur) et on vérifie que la barre ne passe pas sur deux lignes et ne déborde pas (`document.documentElement.scrollWidth > innerWidth`).
+
+Si ça ne tient plus :
+1. **remonter le point de rupture** à `xl` (1280 px) : les écrans entre 1024 et 1280 px utilisent le tiroir ;
+2. **raccourcir** : icônes seules avec le nom en infobulle sous un certain seuil, ou un texte plus court (« Portables ») ;
+3. ou **retirer** un lien : 6 entrées, c'est déjà beaucoup ; « Marques » pourrait vivre dans le grand menu.
 </details>

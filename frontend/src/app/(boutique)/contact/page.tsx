@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { parametre } from "@/lib/format";
 import { FormulaireContact } from "./formulaire-contact";
+import { sujetValide } from "./sujets";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -23,6 +24,7 @@ export default function PageContact({ searchParams }: PageProps<"/contact">) {
 }
 
 async function FormulaireAvecProduit({ searchParams }: { searchParams: PageProps<"/contact">["searchParams"] }) {
-  const produit = parametre((await searchParams).produit);
-  return <FormulaireContact produit={produit} />;
+  const params = await searchParams;
+  // « Devis entreprise » (menu, pied de page, page Services) arrive avec ?sujet=entreprise
+  return <FormulaireContact produit={parametre(params.produit)} sujet={sujetValide(parametre(params.sujet))} />;
 }

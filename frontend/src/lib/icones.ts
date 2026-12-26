@@ -83,6 +83,14 @@ import {
   ShieldCheck,
   ShieldX,
   UserPlus,
+  BadgePercent,
+  ChevronDown,
+  CircleHelp,
+  Laptop,
+  LayoutGrid,
+  Menu,
+  Sparkles,
+  Wrench,
 } from "lucide-react";
 import type { AppareilVisite, SourceVisite, StatutBon, StatutCommande, StatutDevis } from "@/lib/types";
 
@@ -124,6 +132,16 @@ export const ICONES = {
   entreprise: Building2,
   panierAchat: ShoppingCart,
   ajoute: Check,
+  // Navigation de la boutique (D-036)
+  menu: Menu,
+  fermer: X,
+  deplier: ChevronDown,
+  catalogue: LayoutGrid,
+  portable: Laptop,
+  nouveautes: Sparkles,
+  services: Wrench,
+  promos: BadgePercent,
+  aide: CircleHelp,
   // Documents
   pdf: FileText,
   excel: FileSpreadsheet,
