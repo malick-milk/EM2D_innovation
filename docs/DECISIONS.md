@@ -994,3 +994,10 @@ Cause probable chez le fondateur : un conteneur `backend` arrêté, ou construit
 - + Les règles (« une migration demande un redémarrage ») sont écrites une fois, dans le script, et non dans la mémoire de chacun.
 - − Deux scripts à garder identiques (Bash et PowerShell) : toute règle ajoutée à l'un doit l'être à l'autre.
 - − Le script lit les fichiers changés, pas leur contenu : une modification de `Dockerfile` qui ne change rien reconstruit quand même (c'est seulement plus lent).
+
+**Complément (même jour) : les images périmées.** Le fondateur a encore vu `API injoignable` après la fusion. La version 1 ne regardait que les fichiers changés **par le `git pull` en cours**. Or son image du backend datait d'avant D-034 (sans `segno`). Ce pull ne touchait pas `requirements.txt` : rien n'était reconstruit, et l'API continuait de s'arrêter au démarrage. Correctif :
+- le script compare l'image aux fichiers de dépendances **actuels**. Il garde, après chaque mise à jour réussie, l'**empreinte** de `backend/Dockerfile` + `backend/requirements*.txt` et de `frontend/Dockerfile` + `frontend/package*.json` (identifiants `git hash-object`, identiques sous Bash et PowerShell) dans `.git/em2d-images/`, un dossier jamais commité ;
+- empreinte différente ou absente → reconstruction. La **première utilisation** reconstruit donc les deux images une fois, et le script l'annonce ;
+- `--tout` / `-Tout` force la reconstruction des deux images.
+
+Vérifié sur le banc d'essai avec les deux scripts : essai sans enregistrement, première fois, rien de neuf, passage d'un script à l'autre sans reconstruction, empreinte périmée, dépendance ajoutée, `--tout`. Puis exécution réelle sur le projet.
