@@ -308,7 +308,7 @@ flowchart LR
 | ruff | `docker compose exec backend ruff check .` | Erreurs et style Python |
 | ESLint | `docker compose exec frontend npm run lint` | Erreurs JavaScript/TypeScript |
 | TypeScript | `docker compose exec frontend npx tsc --noEmit` | Vérification des types |
-| shellcheck | `shellcheck -s sh -x -P sauvegarde/scripts sauvegarde/scripts/*.sh` | Erreurs des scripts de sauvegarde |
+| shellcheck | `shellcheck -s sh -x -P sauvegarde/scripts sauvegarde/scripts/*.sh` puis `shellcheck scripts/*.sh` | Erreurs des scripts de sauvegarde et du poste de développement |
 | GitHub Actions | automatique à chaque envoi (`.github/workflows/ci.yml`) | Tout ce qui précède, plus la build du frontend et des images de production (D-027) |
 
 Règle de livraison (cahier 9.2) : une fonctionnalité est terminée quand ses tests passent **et** que sa documentation est à jour.

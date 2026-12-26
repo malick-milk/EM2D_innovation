@@ -1,0 +1,6 @@
+# Fins de ligne (D-038). Un script shell enregistré avec des fins de ligne Windows (CRLF)
+# ne s'exécute plus : bash lit « $'\r': command not found ». Git les garde donc en LF,
+# même sous Windows avec core.autocrlf=true.
+*.sh   text eol=lf
+# Les scripts PowerShell suivent le système (PowerShell lit les deux).
+*.ps1  text

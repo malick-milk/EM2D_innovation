@@ -242,6 +242,27 @@ Le dossier `scripts/` contient un script qui vérifie tout d'un coup :
 
 Chaque ligne affiche `[OK]`, `[MANQUANT]` ou `[A VERIFIER]` avec la version trouvée.
 
+### Mettre à jour le poste (D-038)
+
+Après de nouvelles modifications sur GitHub, **inutile d'arrêter les conteneurs** :
+
+| Système | Commande (depuis la racine du dépôt) |
+|---|---|
+| macOS / Linux / WSL / Git Bash | `bash scripts/mettre_a_jour.sh` |
+| Windows (PowerShell) | `powershell -ExecutionPolicy Bypass -File scripts\mettre_a_jour.ps1` |
+
+Le script refuse de tourner si des fichiers sont modifiés (enregistrez-les d'abord), récupère les modifications, puis choisit :
+
+| Modifié par la mise à jour | Action |
+|---|---|
+| seulement du code | rien : le rechargement à chaud s'en charge |
+| `backend/migrations/versions/` | redémarrage du backend (les migrations s'appliquent au démarrage) |
+| `backend/requirements*.txt`, `backend/Dockerfile` | reconstruction de l'image du backend |
+| `frontend/package*.json`, `frontend/Dockerfile` | reconstruction de l'image du frontend, avec `-V` (sinon le volume `node_modules` garde les anciens modules) |
+| `docker-compose.yml` | recréation des conteneurs concernés |
+
+Puis il attend que l'API réponde. `--essai` (`-Essai` sous PowerShell) montre ce qui arriverait, sans rien changer.
+
 ---
 
 ## 8. Récapitulatif — liste à cocher
