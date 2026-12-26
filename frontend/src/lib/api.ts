@@ -9,7 +9,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { connection } from "next/server";
-import type { Categorie, PageProduits, ProduitDetail, Suivi } from "@/lib/types";
+import type { Categorie, PageProduits, ProduitDetail, ReponsesGuide, ResultatGuide, Suivi } from "@/lib/types";
 import type { Tri } from "@/lib/tris";
 
 export const API_URL_SERVEUR = process.env.API_URL_INTERNE ?? "http://localhost:8000";
@@ -244,6 +244,24 @@ async function produitEnCache(slug: string): Promise<ProduitDetail | null> {
 export async function lireProduit(slug: string): Promise<ProduitDetail | null> {
   await attendreUneVisiteSiBuild();
   return produitEnCache(slug);
+}
+
+// --- Guide « Votre portable » (D-039) -------------------------------------------
+
+async function guideEnCache(reponses: ReponsesGuide): Promise<ResultatGuide[]> {
+  "use cache";
+  // Même étiquette que le catalogue : modifier un produit (prix, fiche, stock via
+  // une commande…) vide aussi ces résultats. Cinq réponses : 3 × 3 × 5 × 4 × 3 =
+  // 540 combinaisons possibles au plus, le cache reste petit.
+  cacheTag(TAG_CATALOGUE);
+  cacheLife("minutes");
+  return lireJson<ResultatGuide[]>(`/api/guide-portable?${new URLSearchParams(reponses)}`);
+}
+
+/** Les portables proposés par le guide, ou null si l'API ne répond pas. */
+export async function lireGuidePortable(reponses: ReponsesGuide): Promise<ResultatGuide[] | null> {
+  await attendreUneVisiteSiBuild();
+  return siPossible(() => guideEnCache(reponses));
 }
 
 // --- État de la plateforme (jamais en cache : on veut l'état réel) -------------------

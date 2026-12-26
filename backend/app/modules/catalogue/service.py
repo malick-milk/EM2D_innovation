@@ -13,16 +13,24 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import journaliser
 from app.core.fichiers import annuler_si_rollback, ecrire_atomiquement, effacer_apres_commit
-from app.modules.catalogue.models import Categorie, ImageProduit, Produit
+from app.modules.catalogue.models import Categorie, FichePortable, ImageProduit, Produit
 from app.modules.catalogue.schemas import (
     CategorieLecture,
+    Critere,
     ImageLecture,
     ProduitAdmin,
     ProduitCreation,
     ProduitDetail,
     ProduitModification,
     ProduitResume,
+    ReponseBudget,
+    ReponseEtat,
+    ReponseMobilite,
+    ReponseSysteme,
+    ResultatGuide,
+    Usage,
 )
+from app.modules.catalogue.schemas import FichePortable as FicheSchema
 
 
 class ErreurCatalogue(Exception):
@@ -203,11 +211,16 @@ def resume(produit: Produit) -> ProduitResume:
     )
 
 
+def _fiche(fiche: FichePortable | None) -> FicheSchema | None:
+    return FicheSchema.model_validate(fiche) if fiche else None
+
+
 def detail(produit: Produit) -> ProduitDetail:
     return ProduitDetail(
         **resume(produit).model_dump(),
         description=produit.description,
         images=[_image(i) for i in produit.images],
+        fiche_portable=_fiche(produit.fiche_portable),
     )
 
 
@@ -370,6 +383,87 @@ def produits_vendables(db: Session, ids: list[int]) -> dict[int, Produit]:
     return {produit.id: produit for produit in produits}
 
 
+# --- Guide « Votre portable » (D-039) ------------------------------------------
+
+# Plafond TTC de chaque tranche de budget (None : pas de plafond). Un portable
+# MOINS cher que la tranche remplit aussi le critère : le guide ne pousse pas à
+# dépenser plus que nécessaire, c'est l'usage qui décide de la puissance.
+PLAFONDS_BUDGET: dict[str, Decimal | None] = {
+    "0-300": Decimal("300000"),
+    "300-600": Decimal("600000"),
+    "600-1000": Decimal("1000000"),
+    "1000+": None,
+}
+# Poids maximal selon la fréquence de transport (None : le poids ne compte pas)
+POIDS_MAX: dict[str, Decimal | None] = {
+    "quotidien": Decimal("1.5"),
+    "parfois": Decimal("2.2"),
+    "bureau": None,
+}
+RESULTATS_GUIDE = 6  # au-delà, le client ne compare plus : il se perd
+
+
+class ReponsesGuide(NamedTuple):
+    etat: ReponseEtat
+    systeme: ReponseSysteme
+    usage: Usage
+    budget: ReponseBudget
+    mobilite: ReponseMobilite
+
+
+def evaluer(fiche: FicheSchema, prix: Decimal, reponses: ReponsesGuide) -> dict[Critere, bool]:
+    """Dit, critère par critère, si un portable répond aux réponses du client.
+
+    Fonction PURE : pas de base de données, le même appel donne toujours le même
+    résultat. On la teste donc directement, cas par cas, sans rien préparer.
+    """
+    plafond = PLAFONDS_BUDGET[reponses.budget]
+    poids_max = POIDS_MAX[reponses.mobilite]
+    return {
+        "etat": reponses.etat == "egal" or fiche.etat == reponses.etat,
+        "systeme": reponses.systeme == "nsp" or fiche.systeme == reponses.systeme,
+        "usage": reponses.usage in fiche.usages,
+        "budget": plafond is None or prix <= plafond,
+        # Poids inconnu : on ne PROMET pas la légèreté, le critère n'est pas rempli
+        "mobilite": poids_max is None
+        or (fiche.poids_kg is not None and fiche.poids_kg <= poids_max),
+    }
+
+
+def guide_portable(db: Session, reponses: ReponsesGuide) -> list[ResultatGuide]:
+    """Les portables vendables, du plus adapté au moins adapté.
+
+    Le classement se fait en Python et non en SQL : il porte sur quelques dizaines
+    de portables au plus, et la règle reste lisible (et testable) en un seul endroit.
+    """
+    produits = db.scalars(
+        select(Produit)
+        .join(FichePortable)  # jointure interne : seuls les produits qui ont une fiche
+        .where(Produit.publie, Produit.actif, Produit.stock_actuel > 0)
+    ).all()
+    resultats = []
+    for produit in produits:
+        fiche = FicheSchema.model_validate(produit.fiche_portable)
+        lecture = resume(produit)
+        criteres = evaluer(fiche, lecture.prix_ttc, reponses)
+        resultats.append(
+            ResultatGuide(
+                produit=lecture, fiche=fiche, criteres=criteres, score=sum(criteres.values())
+            )
+        )
+    # Clé de tri en tuple, comparée élément par élément :
+    # 1. le plus de critères remplis ;
+    # 2. à égalité, ceux qui conviennent à l'USAGE d'abord : un portable trop faible
+    #    pour le travail demandé est un mauvais conseil, même s'il est léger
+    #    (False < True, d'où le « not ») ;
+    # 3. puis le moins cher (« Notre conseil ») ;
+    # 4. puis le nom : un ordre TOTAL, sinon deux appels pourraient différer.
+    resultats.sort(
+        key=lambda r: (-r.score, not r.criteres["usage"], r.produit.prix_ttc, r.produit.nom)
+    )
+    return resultats[:RESULTATS_GUIDE]
+
+
 # --- Produits : back-office --------------------------------------------------
 
 # Champs dont le changement est noté dans le journal d'audit (prix surtout)
@@ -389,11 +483,36 @@ def _verifier_categorie(db: Session, categorie_id: int) -> None:
         raise ErreurCatalogue("Catégorie inconnue")
 
 
+def _fiche_journal(fiche: FichePortable | None) -> dict | None:
+    """La fiche sous une forme que le journal d'audit (JSON) sait enregistrer."""
+    if fiche is None:
+        return None
+    return FicheSchema.model_validate(fiche).model_dump(mode="json")
+
+
+def _ecrire_fiche(produit: Produit, fiche: FicheSchema | None) -> None:
+    """Crée, remplace ou (None) supprime la fiche portable d'un produit."""
+    if fiche is None:
+        produit.fiche_portable = None  # delete-orphan : la ligne est supprimée
+        return
+    # model_dump passe par le sérialiseur : usages devient une liste dans l'ordre du guide
+    valeurs = fiche.model_dump()
+    if produit.fiche_portable is None:
+        produit.fiche_portable = FichePortable(**valeurs)
+    else:
+        for champ, valeur in valeurs.items():
+            setattr(produit.fiche_portable, champ, valeur)
+
+
 def creer_produit(db: Session, donnees: ProduitCreation, auteur_id: int) -> Produit:
     _verifier_categorie(db, donnees.categorie_id)
     if db.scalar(select(Produit.id).where(Produit.reference == donnees.reference)):
         raise ConflitReference
-    produit = Produit(**donnees.model_dump(), slug=_slug_unique(db, donnees.nom))
+    produit = Produit(
+        **donnees.model_dump(exclude={"fiche_portable"}), slug=_slug_unique(db, donnees.nom)
+    )
+    if donnees.fiche_portable:
+        _ecrire_fiche(produit, donnees.fiche_portable)
     db.add(produit)
     db.flush()
     journaliser(
@@ -401,7 +520,7 @@ def creer_produit(db: Session, donnees: ProduitCreation, auteur_id: int) -> Prod
         action="produit.cree",
         entite="produits",
         entite_id=produit.id,
-        apres=_etat(produit),
+        apres=_etat(produit) | {"fiche_portable": _fiche_journal(produit.fiche_portable)},
         utilisateur_id=auteur_id,
     )
     db.commit()
@@ -412,7 +531,7 @@ def modifier_produit(
     db: Session, produit: Produit, donnees: ProduitModification, auteur_id: int
 ) -> Produit:
     # exclude_unset : seulement les champs réellement envoyés par le client
-    changements = donnees.model_dump(exclude_unset=True)
+    changements = donnees.model_dump(exclude_unset=True, exclude={"fiche_portable"})
     if changements.get("categorie_id") is not None:
         _verifier_categorie(db, changements["categorie_id"])
     avant = _etat(produit)
@@ -438,6 +557,22 @@ def modifier_produit(
             apres={k: v for k, v in apres.items() if avant[k] != v},
             utilisateur_id=auteur_id,
         )
+    # model_fields_set : les champs que le client a ENVOYÉS, même à null
+    if "fiche_portable" in donnees.model_fields_set:
+        fiche_avant = _fiche_journal(produit.fiche_portable)
+        _ecrire_fiche(produit, donnees.fiche_portable)
+        db.flush()
+        fiche_apres = _fiche_journal(produit.fiche_portable)
+        if fiche_avant != fiche_apres:
+            journaliser(
+                db,
+                action="produit.fiche_portable_modifiee",
+                entite="produits",
+                entite_id=produit.id,
+                avant=fiche_avant,
+                apres=fiche_apres,
+                utilisateur_id=auteur_id,
+            )
     db.commit()
     return produit
 

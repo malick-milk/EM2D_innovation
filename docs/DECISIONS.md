@@ -48,6 +48,7 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-036 | En-tête de la boutique : recherche sans mot, icônes nommées, menu « Tous nos produits » par rayons, liens rapides, tiroir sur téléphone ; pages Aide, Services, Promos | 2026-12-26 | Acceptée |
 | D-037 | Pannes réseau lisibles : `fetchApi` unique, cause traduite, signalement au début et au retour de la panne, frontend qui attend une API prête | 2026-12-26 | Acceptée |
 | D-038 | Script de mise à jour du poste : `git pull` puis seulement la commande Docker nécessaire (Bash et PowerShell) ; fins de ligne LF pour les scripts | 2026-12-26 | Acceptée |
+| D-039 | Page « Votre portable » : hero « Garantie 2 ans sur le neuf », guide en 5 étapes (formulaire GET), fiche portable 1-1 dans le back-office, classement par critères remplis puis usage, prix, nom | 2026-12-26 | Acceptée |
 
 ---
 
@@ -1001,3 +1002,57 @@ Cause probable chez le fondateur : un conteneur `backend` arrêté, ou construit
 - `--tout` / `-Tout` force la reconstruction des deux images.
 
 Vérifié sur le banc d'essai avec les deux scripts : essai sans enregistrement, première fois, rien de neuf, passage d'un script à l'autre sans reconstruction, empreinte périmée, dépendance ajoutée, `--tout`. Puis exécution réelle sur le projet.
+
+---
+
+## D-039 — « Votre portable » : un guide d'achat en 5 étapes sur les vrais produits
+
+**Contexte.** Le lien rapide « Votre portable » (D-036) menait à `/boutique?categorie=ordinateurs-portables` : une liste filtrée, avec la colonne des catégories. Le fondateur a demandé une page à part : sans la colonne des catégories, un grand hero « Garantie 2 ans pour tous les ordinateurs PC et Mac », puis « Trouver l'ordinateur portable idéal en 5 étapes » avec des réponses illustrées comme des cartes produit. Maquettes faites dans le navigateur, avec les vrais composants, puis validées avant l'intégration.
+
+**Choix du fondateur (questions posées avant les maquettes).**
+- **Résultats : les vraies fiches.** Le guide montre les portables **en stock**, du plus adapté au moins adapté, et non des conseils génériques. Cela demande des caractéristiques que la table `produits` n'a pas.
+- **Garantie : 2 ans sur le neuf seulement.** Le hero dit « sur tous les ordinateurs PC et Mac **neufs** ». La durée de garantie des reconditionnés n'est **pas** affichée.
+- **Illustrations du site** (icônes Lucide sur fond pastel, comme les rayons et les services) plutôt que des photos à produire.
+- **Questions 4 et 5 : budget puis mobilité.**
+
+**Les 5 questions.**
+
+| # | Question | Réponses | Critère rempli si… |
+|---|---|---|---|
+| 1 | Neuf ou reconditionné ? | Neuf · Reconditionné · Peu importe | même état, ou « peu importe » |
+| 2 | Plutôt PC ou Mac ? | PC · Mac · Je ne sais pas | même système, ou « je ne sais pas » |
+| 3 | Principalement pour… | Gaming · La maison, la famille · Bureau et études · Création de contenu · Données lourdes | l'usage figure dans la fiche |
+| 4 | Budget (TTC) | < 300 000 · 300 000–600 000 · 600 000–1 000 000 · > 1 000 000 FCFA | prix ≤ plafond de la tranche (un portable **moins cher** compte) |
+| 5 | Vous le transportez souvent ? | Tous les jours · De temps en temps · Il reste au bureau | poids ≤ 1,5 kg · ≤ 2,2 kg · toujours. Poids inconnu : non rempli |
+
+« Peu importe » et « Bureau et études » ont été ajoutés aux réponses citées par le fondateur, et signalés lors de la présentation des maquettes.
+
+**Options étudiées pour les données.**
+- **Cinq colonnes facultatives sur `produits`** : vides pour 95 % des produits, et rien n'empêche un « usage » sur un routeur.
+- **Un attribut libre (JSON)** : souple, mais ni contraintes dans la base ni requête simple.
+- **Une table `fiches_portables` liée 1-1** (la clé primaire est la clé étrangère) : retenu. Les règles sont des contraintes `CHECK` (état, système, liste des usages, poids > 0, autonomie de 1 à 48 h).
+
+**Options étudiées pour le guide.**
+- **Composant client avec état React** : fluide, mais l'adresse ne garde rien (pas de retour arrière, pas de lien à partager), et du code de plus à envoyer au téléphone.
+- **Un formulaire GET par étape, rendu par le serveur** : retenu. Les réponses sont dans l'adresse (`?etat=neuf&systeme=pc&…`), les précédentes voyagent en champs cachés, `?etape=usage` rouvre une question (bouton Précédent, pastilles « modifier »). Le retour arrière du navigateur marche, et l'adresse des résultats s'envoie par WhatsApp.
+
+**Décision.**
+- **Base** : migration `0010_fiches_portables.py`. **API** : `GET /api/guide-portable?etat=&systeme=&usage=&budget=&mobilite=` (public, 5 paramètres obligatoires à valeurs fermées, 422 sinon) renvoie au plus 6 portables publiés, actifs et en stock, avec `criteres` (vrai/faux par critère) et `score` (0 à 5). `fiche_portable` est ajoutée à `ProduitDetail`, et acceptée par la création et la modification d'un produit : absente = inchangée, objet = créée ou remplacée, `null` = supprimée (journal d'audit `produit.fiche_portable_modifiee`).
+- **Classement** : (1) le plus de critères remplis ; (2) à égalité, ceux qui conviennent à l'**usage** d'abord, car un portable trop faible pour le travail demandé est un mauvais conseil même s'il est léger ; (3) le moins cher ; (4) le nom, pour un ordre **total** (deux appels donnent toujours le même ordre). Le premier porte « Notre conseil » s'il remplit au moins 4 critères.
+- **Page** `/votre-portable` : hero statique (prérendu), guide sous `<Suspense>`, aucune colonne des catégories, lien « Voir tous les ordinateurs portables » en bas. `LIENS_RAPIDES` pointe vers elle.
+- **Fiche produit** : badge « Neuf · Garantie 2 ans » ou « Reconditionné et testé par nos techniciens », bloc « Caractéristiques » (système, état, poids, autonomie, usages conseillés).
+- **Back-office** : section repliable « Ordinateur portable : fiche du guide » dans le formulaire produit ; décocher « Proposer ce produit dans le guide » supprime la fiche. Messages clairs en français **avant** l'appel à l'API.
+
+**Vérifié.**
+- 30 tests (318 au total), dont la règle de score sans base de données, les 422, la contrainte `CHECK` seule, les trois cas du PATCH et le classement.
+- 25 vérifications dans le navigateur : guide parcouru au clic, Précédent, pastille « modifier », adresse retouchée, carte vers la fiche produit, téléphone sans défilement horizontal.
+- 9 vérifications du back-office, jusqu'au guide public mis à jour aussitôt (`updateTag`).
+- Build de production.
+
+**Limite constatée.** Sans JavaScript, la partie sous `<Suspense>` reste **cachée**. Le streaming de Next.js envoie ce contenu plus loin dans la page, et c'est un petit script qui le met à sa place. Le guide est donc concerné, comme les produits de `/boutique` (vérifié : 12 produits présents dans le HTML, 0 visible). Ce n'est pas propre au guide ; à traiter, si besoin, pour tout le site (les navigateurs en mode « économie de données » qui coupent le JavaScript).
+
+**Conséquences.**
+- + Le client est guidé vers des produits **réellement disponibles**, avec la raison de chaque proposition (critère par critère).
+- + Les libellés vivent dans un seul fichier (`lib/guide-portable.ts`), lu par la page, la fiche produit et le back-office. Les valeurs sont écrites dans trois langages, au même endroit dans chacun : `Literal` Python, type TypeScript, `CHECK` SQL.
+- − Les fiches se remplissent à la main pour chaque portable : sans fiche, un portable n'apparaît pas dans le guide (il reste dans la boutique).
+- − Les seuils (1,5 kg, 2,2 kg, tranches de budget) sont des choix à revoir avec les ventes réelles.

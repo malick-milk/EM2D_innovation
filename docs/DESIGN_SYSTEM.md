@@ -616,3 +616,57 @@ Le panneau a les coins bas arrondis (`rounded-b-2xl`) et une ombre forte (`shado
 ![Page Aide](assets/en-tete/page-aide.png)
 ![Page Services](assets/en-tete/page-services.png)
 ![Page Promos](assets/en-tete/page-promos.png)
+
+---
+
+## 17. « Votre portable » (D-039)
+
+Maquettes validées par le fondateur avant l'intégration. Pas de colonne des catégories : la page guide, elle ne liste pas.
+
+### 17.1 Le hero
+
+| Ordinateur | Téléphone |
+|---|---|
+| ![Hero sur ordinateur](assets/votre-portable/pc-hero.png) | ![Hero sur téléphone](assets/votre-portable/tel-hero.png) |
+
+| Élément | Règle |
+|---|---|
+| Bloc | `bg-brun`, `rounded-3xl`, grand cercle décoratif `brun-800` en haut à droite (le cercle bas de la maquette a été retiré : il heurtait l'illustration) |
+| Pastille | « Votre portable » en `bg-sable text-brun`, majuscules `text-xs` |
+| Titre (`h1`) | « Garantie **2 ans** sur tous les ordinateurs PC et Mac neufs », `text-3xl` → `sm:text-5xl`, « 2 ans » en `orange-clair`. Largeur `max-w-2xl` : deux lignes sur ordinateur |
+| Boutons | « Trouver mon ordinateur » (primaire, ancre `#guide`) et « Voir tous les modèles » (pilule blanche) |
+| Engagements | 3 icônes `orange-clair` + texte `white/80` : garantie, conseil, paiement |
+| Illustration (≥ 1024 px) | `ICONES.portable` 288 px trait 0,9 en `orange-clair/90`, macaron rond 128 px `orange-700` « 2 ans garantie » cerclé de `brun` (`ring-8`) |
+
+### 17.2 Les questions : des réponses illustrées comme des cartes produit
+
+![Question 4 sur ordinateur](assets/votre-portable/pc-question.png)
+
+| Élément | Règle |
+|---|---|
+| Progression | 5 segments de 6 px : `orange-700` pour les étapes faites et en cours, `border` ensuite ; pastille numérotée (`brun` en cours, `orange-700` + ✓ faite). Sur téléphone, seuls les numéros se voient (les mots restent lus). Une étape faite est un lien qui la rouvre |
+| Carte réponse | `rounded-2xl`, bord 2 px `border` ; « image » en `aspect-[4/3]` au fond pastel avec une grande icône (trait 1,25) à son accent (couples §9.2) ; titre gras + phrase `ink-muted` |
+| Choisie | bord `orange-700`, ombre, rond ✓ plein `orange-700` en haut à droite. **CSS seul** : `has-checked:` sur la carte (elle contient un radio coché), `group-has-checked:` sur le rond |
+| Focus clavier | contour 2 px `orange-700` décalé (`has-focus-visible:`) ; le radio, caché visuellement (`sr-only`), reste focalisable et se pilote aux flèches |
+| Grille | 2 colonnes sur téléphone, puis 3, 4 ou 5 selon le nombre de réponses (`lg:`) |
+| Actions | filet, « Précédent » (secondaire) à gauche, « Suivant » / « Voir mes ordinateurs » (primaire) à droite |
+
+![Question sur téléphone](assets/votre-portable/tel-question.png)
+
+### 17.3 Les résultats
+
+![Résultats](assets/votre-portable/pc-resultats.png)
+
+- Carte blanche « Vos réponses » : titre annoncé (`role="status"`) selon le cas : « 2 ordinateurs correspondent à tous vos critères », « Aucun ordinateur ne remplit tous vos critères », catalogue indisponible, aucun portable en stock. Bouton « Recommencer » et une **pastille par réponse** (`bg-creme`, crayon `orange-700`) qui rouvre la question.
+- Carte produit : bord 2 px `orange-700` et badge « Notre conseil » pour la première ; badge blanc Neuf / Reconditionné ; « Correspond à N critères sur 5 » (`success` si 5) ; **les 5 critères**, ✓ `success` ou − `ink-muted`, avec « Critère rempli / non rempli » lu par les lecteurs d'écran (jamais la couleur seule) ; disponibilité, prix, « Voir le produit ».
+- Encadré `orange-100` « Un doute ? Nos techniciens vous conseillent gratuitement » → contact.
+
+### 17.4 Fiche produit et back-office
+
+| Fiche produit | Back-office |
+|---|---|
+| ![Fiche d'un portable](assets/votre-portable/fiche-produit.png) | ![Fiche du guide dans le formulaire produit](assets/votre-portable/admin-fiche.png) |
+
+- Sous le titre : pilule « Neuf · Garantie 2 ans » (`orange-100` / `orange-700`, bouclier) ou « Reconditionné et testé par nos techniciens » (`vert-100` / `success`).
+- « Caractéristiques » : liste de définitions (`<dl>`) en grille à filets, puis « Conseillé pour » en pastilles `creme` avec l'icône de l'usage.
+- Back-office : `<details>` sur fond `creme`, ouvert seulement si le produit a une fiche ; groupes `fieldset` + `legend` pour l'état, le système et les usages.

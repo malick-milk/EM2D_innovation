@@ -108,6 +108,7 @@ La boutique passe en premier, pour avoir des ventes réelles le plus tôt possib
 | 6 quinquies ✓ | Sécurité avant la mise en ligne : politique de sécurité du contenu (D-031), sessions révocables avec rotation des jetons (D-032), échecs comptés par compte, mots de passe courants refusés, page Sécurité (D-033), double authentification TOTP pour l'équipe avec codes de secours (D-034) | Un mot de passe deviné, volé ou une session copiée ne suffit plus |
 | 6 sexies ✓ | Robustesse : ressources toujours fermées (`with`, `finally`), erreurs en trois catégories, 500 avec **référence d'incident** et journal technique, fichiers liés aux transactions, délais et corps de réponse libérés côté Next.js, arrêt propre des conteneurs (D-035) | Plus de pièce justificative perdue ; une erreur signalée se retrouve en une commande |
 | 6 septies ✓ | En-tête de la boutique : recherche épurée, icônes nommées, menu « Tous nos produits » (rayons, sous-catégories, produits), liens rapides Votre portable, Nouveautés, Services, Promos, Aide ; tiroir sur téléphone ; pages Aide, Services et Promos (D-036) | Tout le catalogue à un clic, sur ordinateur comme au téléphone |
+| 6 octies ✓ | « Votre portable » : hero « Garantie 2 ans sur tous les PC et Mac neufs », guide en 5 étapes (état, système, usage, budget, mobilité) qui classe les portables en stock, fiche portable dans le back-office et sur la fiche produit (D-039) | Le client trouve le bon portable sans connaître les fiches techniques |
 
 ### V2 et suite
 

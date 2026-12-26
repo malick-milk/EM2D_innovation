@@ -24,6 +24,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [Intermède 8](#intermède-8--fermer-ce-quon-ouvre-traiter-ce-qui-casse-d-035) | — | Java `finally` ↔ Python `try/finally` et `with`, gestionnaires de contexte, hiérarchie des exceptions et attrapes étroites, trois catégories d'erreurs et référence d'incident, `logging`, fichiers liés aux transactions et écriture atomique, course INCR/EXPIRE, PID 1 et `exec`, corps de réponse et délais côté Next.js, `error.digest` et `retry()`, `trap` (D-035) ; §10 bis : lire `error.cause`, `fetchApi` et pannes réseau lisibles (D-037) |
 | [Intermède 9](#intermède-9--un-en-tête-et-un-grand-menu-accessibles-d-036) | — | Maquettes dans le navigateur, motif « disclosure » (`aria-expanded`, `useId`, `hidden`), nettoyage de `useEffect`, `<dialog>` et `showModal()`, `<details name>`, `display: contents`, frontière serveur / client, `Promise.all` et `Map`, points de rupture mesurés, tests par rôle (D-036) |
 | [Intermède 10](#intermède-10--mettre-à-jour-son-poste-sans-tout-reconstruire-d-038) | — | Image, conteneur, volume ; quand reconstruire, redémarrer ou ne rien faire ; volume anonyme et `-V` ; `git fetch`, `@{u}`, `--ff-only`, `merge-base --is-ancestor` ; banc d'essai et injection de dépendance ; pièges Bash et PowerShell, fins de ligne (D-038) |
+| [Intermède 11](#intermède-11--un-guide-dachat-qui-conseille-vraiment-d-039) | — | Modéliser à partir des questions du client (table 1-1, tableau PostgreSQL, `CHECK`), `Literal` et `get_args`, `set` et `@field_serializer`, PATCH à trois états (`model_fields_set`), fonction pure et tri par tuple, formulaire GET en plusieurs étapes, `has-checked:`, ce que le streaming cache sans JavaScript (D-039) |
 
 ---
 
@@ -4118,4 +4119,241 @@ Et la règle va aussi dans le tableau de D-038 et de `PREREQUIS_INSTALLATION.md`
 Le script ne sait pas que l'image vient d'être reconstruite : l'empreinte gardée est l'ancienne (ou absente). Il la reconstruit donc une fois de plus. Docker réutilise son cache de construction : c'est rapide, et le résultat est juste. Mieux vaut une reconstruction de trop qu'une de moins.
 
 Si les empreintes étaient enregistrées **avant** la vérification de santé, un échec de construction ou une API qui plante seraient tout de même notés « à jour ». Au lancement suivant, le script croirait l'image bonne et ne la reconstruirait plus. On enregistre donc l'état **seulement après** avoir constaté qu'il est bon (« API prête »), comme un `commit` après des opérations réussies.
+</details>
+
+---
+
+# Intermède 11 — Un guide d'achat qui conseille vraiment (D-039)
+
+Demande du fondateur : une page « Votre portable » avec un grand hero « Garantie 2 ans », puis « Trouver l'ordinateur portable idéal en 5 étapes » : neuf ou reconditionné, PC ou Mac, usage, budget, mobilité. Les réponses sont illustrées comme des cartes produit. Les maquettes ont été validées avant d'écrire la moindre ligne du site.
+
+Une question a tout décidé : le guide montre-t-il des **conseils** (« pour le gaming, prenez une carte graphique ») ou de **vrais produits en stock** ? Le fondateur a choisi les vrais produits. Il faut donc des données que la base n'avait pas, et une règle pour classer.
+
+## 1. Partir des questions du client, pas des tables
+
+On écrit d'abord ce que le guide doit savoir de chaque portable, question par question :
+
+| Question | Donnée nécessaire | Existait ? |
+|---|---|---|
+| Neuf ou reconditionné ? | l'état | non |
+| PC ou Mac ? | le système | non |
+| Pour quel usage ? | les usages conseillés (souvent plusieurs) | non |
+| Budget ? | le prix TTC | **oui** (`prix_vente_ht`, `taux_tva`) |
+| Mobilité ? | le poids (et l'autonomie, pour l'afficher) | non |
+
+Quatre données nouvelles, **seulement pour les portables**. Trois façons de les ranger :
+
+1. Cinq colonnes sur `produits` : vides pour un routeur, une souris, un kit d'irrigation… et rien n'empêche d'y écrire « gaming ».
+2. Une colonne JSON libre : souple, mais la base ne vérifie plus rien.
+3. **Une table à part, liée 1-1** : retenu.
+
+```sql
+CREATE TABLE fiches_portables (
+    produit_id  bigint PRIMARY KEY REFERENCES produits (id) ON DELETE CASCADE,
+    etat        text NOT NULL CHECK (etat IN ('neuf', 'reconditionne')),
+    systeme     text NOT NULL CHECK (systeme IN ('pc', 'mac')),
+    usages      text[] NOT NULL CHECK (
+        cardinality(usages) >= 1
+        AND usages <@ ARRAY['gaming', 'maison', 'bureau', 'creation', 'donnees']
+    ),
+    poids_kg    numeric(3, 1) CHECK (poids_kg > 0),
+    autonomie_h smallint CHECK (autonomie_h BETWEEN 1 AND 48)
+);
+```
+
+- **`PRIMARY KEY` + `REFERENCES` sur la même colonne** : la fiche a pour identifiant celui du produit. Deux fiches pour un même produit sont donc impossibles : c'est ce qui fait une relation **1-1**.
+- **`text[]`** : un tableau PostgreSQL. Un portable de création convient aussi au bureau : une liste, dans une seule colonne.
+- **`<@`** se lit « est contenu dans » : chaque usage doit faire partie de la liste permise. **`cardinality`** compte les éléments.
+
+Côté SQLAlchemy :
+
+```python
+fiche_portable: Mapped["FichePortable | None"] = relationship(
+    lazy="selectin", uselist=False, cascade="all, delete-orphan"
+)
+```
+
+`uselist=False` : un objet, pas une liste. `delete-orphan` : une fiche détachée de son produit n'a plus de raison d'exister, donc `produit.fiche_portable = None` **supprime** la ligne.
+
+## 2. `Literal` : une liste fermée, écrite à trois endroits
+
+```python
+from typing import Literal, get_args
+
+Usage = Literal["gaming", "maison", "bureau", "creation", "donnees"]
+
+get_args(Usage)   # ('gaming', 'maison', 'bureau', 'creation', 'donnees')
+```
+
+`Literal` dit à Pydantic **les seules valeurs permises** : `?usage=cuisine` reçoit un 422, et la documentation `/docs` affiche la liste. `get_args` relit cette liste dans le code : on s'en sert pour remettre les usages dans l'ordre du guide.
+
+La même liste existe en TypeScript (`type Usage = "gaming" | …`) et en SQL (`CHECK`). C'est voulu, on appelle cela **la défense en profondeur** :
+
+| Barrière | Ce qu'elle arrête |
+|---|---|
+| La page (`lireReponses`) | une adresse retouchée : la question est reposée au lieu d'une erreur |
+| L'API (`Literal`) | un appel direct à l'API, sans passer par le site |
+| La base (`CHECK`) | un `INSERT` écrit à la main, un futur script mal écrit |
+
+Le test `test_la_base_refuse_aussi_une_fiche_invalide` contourne exprès les deux premières barrières pour vérifier la troisième.
+
+## 3. Un `set` n'a pas d'ordre
+
+```python
+class FichePortable(BaseModel):
+    usages: Annotated[set[Usage], Field(min_length=1)]
+
+    @field_serializer("usages")
+    def _dans_l_ordre_du_guide(self, usages: set[Usage]) -> list[Usage]:
+        return [u for u in get_args(Usage) if u in usages]
+```
+
+`set` supprime les doublons : `["creation", "bureau", "creation"]` devient `{"creation", "bureau"}`. Mais un `set` **n'a pas d'ordre** : le JSON pourrait sortir `["creation", "bureau"]` un jour et `["bureau", "creation"]` le lendemain. Pour l'utilisateur, ce n'est pas grave. Pour un test qui compare deux listes, ou pour le journal d'audit qui compare « avant » et « après », un faux changement apparaîtrait. `@field_serializer` décide de la forme **en sortie** : toujours l'ordre du guide.
+
+## 4. Un PATCH à trois états
+
+Le formulaire du back-office envoie `fiche_portable`. Trois cas sont possibles, et ils ne veulent pas dire la même chose :
+
+| Le client envoie | Sens |
+|---|---|
+| rien (pas de clé `fiche_portable`) | ne touche pas à la fiche |
+| un objet | crée ou remplace la fiche |
+| `null` | **supprime** la fiche |
+
+Avec `fiche_portable: FichePortable | None = None`, les cas 1 et 3 donnent tous deux `None`. Pour les distinguer, Pydantic garde la liste des champs **réellement envoyés** :
+
+```python
+if "fiche_portable" in donnees.model_fields_set:   # envoyé, même à null
+    _ecrire_fiche(produit, donnees.fiche_portable)  # None → suppression
+```
+
+C'est la même idée que `model_dump(exclude_unset=True)`, déjà utilisé pour les autres champs du PATCH.
+
+## 5. Le score : une fonction pure, puis un tri par tuple
+
+```python
+def evaluer(fiche, prix, reponses) -> dict[Critere, bool]:
+    plafond = PLAFONDS_BUDGET[reponses.budget]
+    poids_max = POIDS_MAX[reponses.mobilite]
+    return {
+        "etat": reponses.etat == "egal" or fiche.etat == reponses.etat,
+        "systeme": reponses.systeme == "nsp" or fiche.systeme == reponses.systeme,
+        "usage": reponses.usage in fiche.usages,
+        "budget": plafond is None or prix <= plafond,
+        "mobilite": poids_max is None or (fiche.poids_kg is not None and fiche.poids_kg <= poids_max),
+    }
+```
+
+Elle est **pure** : pas de base de données, pas d'horloge, le même appel donne toujours le même résultat. On la teste donc directement, cas par cas, avec `@pytest.mark.parametrize` : 1,5 kg pour « tous les jours » → vrai ; 1,6 kg → faux ; poids inconnu → faux (on ne promet pas la légèreté).
+
+Le score est `sum(criteres.values())` : en Python, `True` vaut 1 et `False` vaut 0.
+
+Puis le classement :
+
+```python
+resultats.sort(
+    key=lambda r: (-r.score, not r.criteres["usage"], r.produit.prix_ttc, r.produit.nom)
+)
+```
+
+Python compare les **tuples élément par élément** : le deuxième ne sert qu'en cas d'égalité sur le premier, et ainsi de suite.
+- `-r.score` : le tri est croissant, donc le signe moins met les meilleurs scores en tête.
+- `not r.criteres["usage"]` : `False < True`. Les portables adaptés à l'usage (`not True` = `False`) passent devant. Cette règle est venue en **regardant les vrais résultats** : à 4 critères sur 5, un petit portable léger mais trop faible pour le montage vidéo passait avant un portable de création un peu lourd. C'était un mauvais conseil.
+- `prix_ttc`, puis `nom` : le test du classement échouait **une fois sur deux**. Deux portables avaient le même score et le même prix, et leur ordre dépendait de la base. Ajouter le nom rend l'ordre **total** : il n'y a jamais d'égalité parfaite.
+
+## 6. Un formulaire GET en plusieurs étapes
+
+Le guide n'a **aucun état React**. Chaque question est un formulaire :
+
+```tsx
+<form action="/votre-portable#guide" method="get">
+  <input type="hidden" name="etat" value="neuf" />     {/* réponses précédentes */}
+  <input type="hidden" name="systeme" value="pc" />
+  <input type="radio" name="usage" value="gaming" required />  {/* question en cours */}
+  …
+  <button type="submit">Suivant</button>
+</form>
+```
+
+Envoyer ce formulaire ouvre `/votre-portable?etat=neuf&systeme=pc&usage=gaming#guide`. Le serveur lit l'adresse, trouve la première question sans réponse et l'affiche. `#guide` dans `action` fait ouvrir la page **sur le guide**, pas en haut du hero.
+
+- **Précédent** est un simple lien qui ajoute `?etape=systeme` : la question 2 s'affiche, réponse pré-cochée (`defaultChecked`).
+- `required` sur les radios : le navigateur refuse « Suivant » sans réponse, et le dit lui-même.
+- Le style « carte choisie » ne demande aucun JavaScript. `has-checked:border-orange-700` utilise le sélecteur CSS `:has()` : la carte **contient** un radio coché.
+
+L'adresse garde tout : le retour arrière du navigateur marche, et les résultats se partagent par WhatsApp.
+
+## 7. Ce que le streaming cache sans JavaScript
+
+On voulait aussi vérifier le guide avec le JavaScript **désactivé**. Résultat : rien ne s'affiche. La page `/boutique` montre le même problème (12 produits dans le HTML, 0 visible). L'explication :
+
+1. La partie sous `<Suspense>` dépend de l'adresse : elle n'est prête qu'à la requête.
+2. Next.js envoie d'abord le reste de la page, puis, **plus loin dans le même HTML**, le contenu attendu, dans un bloc caché (`hidden`).
+3. Un petit `<script>` en ligne déplace ce bloc à la place du « Chargement… ».
+
+Sans JavaScript, l'étape 3 n'a jamais lieu. Ce n'est pas propre au guide, c'est le prix du streaming. La limite est notée dans D-039, pour tout le site, au lieu d'être cachée. Leçon : **un test qui échoue n'accuse pas toujours le code qu'on vient d'écrire**. On vérifie d'abord si le problème existait avant (ici sur `/boutique`).
+
+## Exercices de l'intermède 11
+
+**Exercice 1 — Lire la contrainte.** Lesquelles de ces valeurs de `usages` la base accepte-t-elle ? `{bureau}`, `{}`, `{bureau,bureau}`, `{Bureau}`, `NULL`.
+
+**Exercice 2 — Le tri à la main.** Classe ces trois portables avec la clé de tri de la §5 :
+- A : score 4, usage rempli, 650 000 FCFA
+- B : score 4, usage non rempli, 300 000 FCFA
+- C : score 5, usage rempli, 900 000 FCFA
+
+**Exercice 3 — PATCH.** Dis ce que fait l'API pour chacun de ces corps envoyés à `PATCH /api/admin/produits/7` : `{"nom": "Portable 2"}`, `{"fiche_portable": null}`, `{"fiche_portable": {"etat": "neuf"}}`.
+
+**Exercice 4 — Un critère de plus.** Le fondateur veut une 6ᵉ question : « Écran : petit (13-14") ou grand (15-17") ? ». Liste **tous** les fichiers à modifier, de la base à la page.
+
+**Exercice 5 — `True` vaut 1.** Que renvoie `sum({"a": True, "b": False, "c": True}.values())` ? Et pourquoi `not r.criteres["usage"]` et pas `r.criteres["usage"]` dans la clé de tri ?
+
+**Exercice 6 — Adresse retouchée.** Que montre la page pour `/votre-portable?etat=neuf&systeme=linux&usage=gaming` ? Suis le code de `lireReponses` puis de `questionAffichee`.
+
+<details><summary>Correction de l'exercice 1</summary>
+
+- `{bureau}` : acceptée.
+- `{}` : refusée (`cardinality` vaut 0).
+- `{bureau,bureau}` : **acceptée** par la base (chaque élément est dans la liste, et il y en a au moins un). Le doublon est supprimé plus tôt, par le `set` de Pydantic : c'est pour cela que l'API n'en écrit jamais.
+- `{Bureau}` : refusée (la comparaison respecte les majuscules).
+- `NULL` : refusée par `NOT NULL`.
+</details>
+
+<details><summary>Correction de l'exercice 2</summary>
+
+Les clés : A = `(-4, False, 650000)`, B = `(-4, True, 300000)`, C = `(-5, False, 900000)`.
+
+Ordre : **C, A, B**. C a le meilleur score (-5 < -4). A et B sont à égalité sur le score ; A remplit l'usage (`False < True`) : il passe devant B, même si B est moins cher.
+</details>
+
+<details><summary>Correction de l'exercice 3</summary>
+
+- `{"nom": "Portable 2"}` : `fiche_portable` n'est pas dans `model_fields_set`, la fiche ne change pas.
+- `{"fiche_portable": null}` : la fiche est **supprimée** et le journal d'audit note `produit.fiche_portable_modifiee` (avant : la fiche, après : `null`).
+- `{"fiche_portable": {"etat": "neuf"}}` : **422**, car `systeme` et `usages` sont obligatoires dans une fiche. Rien n'est modifié.
+</details>
+
+<details><summary>Correction de l'exercice 4</summary>
+
+1. Migration `0011` : colonne `ecran` (`CHECK (ecran IN ('petit', 'grand'))`), facultative pour les fiches existantes.
+2. `models.py` : la colonne dans `FichePortable`.
+3. `schemas.py` : `Ecran = Literal[...]`, le champ dans `FichePortable`, `ReponseEcran`, et `"ecran"` dans `Critere`.
+4. `service.py` : `ReponsesGuide`, `evaluer()` (et que faire d'un écran inconnu ?).
+5. `routes.py` : le paramètre `ecran`.
+6. Tests : la règle, le 422, le classement.
+7. `lib/types.ts`, `lib/guide-portable.ts` (la question), `ICONES_GUIDE` (le compilateur l'exige grâce à `satisfies`), `resultats.tsx` (la ligne du critère), `fiche-portable.tsx`, `formulaire-produit.tsx` et `actions.ts`.
+8. Les textes « 5 étapes » : hero, titre du guide, métadonnées. `QUESTIONS.length` règle le reste tout seul.
+9. La documentation : D-039 (ou une nouvelle décision), DATABASE, DESIGN_SYSTEM, l'Academy.
+</details>
+
+<details><summary>Correction de l'exercice 5</summary>
+
+`2` : `True + False + True` = 1 + 0 + 1.
+
+Le tri est **croissant**, et `False < True`. Avec `r.criteres["usage"]`, les portables adaptés (`True`) passeraient **après** les autres. `not` inverse : adapté → `False` → devant.
+</details>
+
+<details><summary>Correction de l'exercice 6</summary>
+
+`lireReponses` garde `etat=neuf` et `usage=gaming`, mais ignore `systeme=linux` (absent de la liste des choix). `questionAffichee` cherche la première question sans réponse : `systeme`, la question 2. La page affiche donc « Question 2 sur 5 », sans erreur. En envoyant le formulaire, le client renvoie `etat` et `usage` en champs cachés avec son vrai choix : rien n'est perdu.
 </details>

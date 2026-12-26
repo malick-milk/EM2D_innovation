@@ -1,15 +1,42 @@
 """Formats d'entrée et de sortie de l'API Catalogue."""
 
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_serializer
 
 # Types réutilisables : la règle est écrite une seule fois
 Reference = Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}-[0-9]{4,}$")]
 Montant = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
 Taux = Annotated[Decimal, Field(ge=0, le=100, max_digits=5, decimal_places=2)]
 Texte = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+# --- Guide « Votre portable » (D-039) -----------------------------------------
+# Literal : la liste fermée des valeurs permises. Pydantic refuse toute autre valeur
+# (422) et la documentation OpenAPI affiche la liste : une seule source de vérité,
+# recopiée dans la contrainte CHECK de la migration 0010.
+EtatPortable = Literal["neuf", "reconditionne"]
+Systeme = Literal["pc", "mac"]
+Usage = Literal["gaming", "maison", "bureau", "creation", "donnees"]
+
+
+class FichePortable(BaseModel):
+    """Caractéristiques d'un portable, en lecture comme en écriture."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    etat: EtatPortable
+    systeme: Systeme
+    # set : pas de doublon ; min_length=1 : au moins un usage
+    usages: Annotated[set[Usage], Field(min_length=1)]
+    poids_kg: Annotated[Decimal, Field(gt=0, max_digits=3, decimal_places=1)] | None = None
+    autonomie_h: Annotated[int, Field(ge=1, le=48)] | None = None
+
+    @field_serializer("usages")
+    def _dans_l_ordre_du_guide(self, usages: set[Usage]) -> list[Usage]:
+        # Un set n'a pas d'ordre : sans cela, le JSON pourrait varier d'un appel à l'autre
+        return [u for u in get_args(Usage) if u in usages]
 
 
 class CategorieLecture(BaseModel):
@@ -51,6 +78,7 @@ class ProduitResume(BaseModel):
 class ProduitDetail(ProduitResume):
     description: str | None
     images: list[ImageLecture]
+    fiche_portable: FichePortable | None = None  # D-039 : seulement les portables
 
 
 class ProduitAdmin(ProduitDetail):
@@ -92,6 +120,7 @@ class ProduitCreation(BaseModel):
     taux_tva: Taux = Decimal("0")  # pas de TVA pour le moment (D-015)
     seuil_alerte: int = Field(default=5, ge=0)
     publie: bool = False
+    fiche_portable: FichePortable | None = None
 
 
 class ProduitModification(BaseModel):
@@ -106,3 +135,23 @@ class ProduitModification(BaseModel):
     taux_tva: Taux | None = None
     seuil_alerte: int | None = Field(default=None, ge=0)
     publie: bool | None = None
+    # Trois cas, distingués grâce à model_fields_set : absent (on ne touche pas à la
+    # fiche), un objet (on la crée ou la remplace), null (on la supprime).
+    fiche_portable: FichePortable | None = None
+
+
+# Réponses du guide : « egal » (peu importe) et « nsp » (je ne sais pas) acceptent tout
+ReponseEtat = Literal["neuf", "reconditionne", "egal"]
+ReponseSysteme = Literal["pc", "mac", "nsp"]
+ReponseBudget = Literal["0-300", "300-600", "600-1000", "1000+"]
+ReponseMobilite = Literal["quotidien", "parfois", "bureau"]
+Critere = Literal["etat", "systeme", "usage", "budget", "mobilite"]
+
+
+class ResultatGuide(BaseModel):
+    """Un portable proposé par le guide, avec le détail des critères remplis."""
+
+    produit: ProduitResume
+    fiche: FichePortable
+    criteres: dict[Critere, bool]
+    score: int  # nombre de critères remplis, de 0 à 5

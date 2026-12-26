@@ -16,12 +16,12 @@ export type SousCategorieMenu = { slug: string; nom: string; produits: ProduitMe
 export type RayonMenu = { slug: string; nom: string; sousCategories: SousCategorieMenu[]; produits: ProduitMenu[] };
 
 /**
- * Les liens rapides de la barre de navigation, dans l'ordre affiché. Les adresses
- * réutilisent ce qui existe : « Votre portable » est un filtre de la boutique,
- * « Nouveautés » un tri.
+ * Les liens rapides de la barre de navigation, dans l'ordre affiché. « Votre portable »
+ * a sa page, avec le guide en 5 étapes (D-039) ; « Nouveautés » réutilise un tri
+ * de la boutique.
  */
 export const LIENS_RAPIDES = [
-  { nom: "Votre portable", href: "/boutique?categorie=ordinateurs-portables", icone: ICONES.portable },
+  { nom: "Votre portable", href: "/votre-portable", icone: ICONES.portable },
   { nom: "Nouveautés", href: "/boutique?tri=recents", icone: ICONES.nouveautes },
   { nom: "Services", href: "/services", icone: ICONES.services },
   { nom: "Promos", href: "/promos", icone: ICONES.promos },
