@@ -11,7 +11,7 @@ import { Resultats } from "./resultats";
 export const metadata: Metadata = {
   title: "Votre portable",
   description:
-    "Garantie 2 ans sur tous les ordinateurs PC et Mac neufs. Trouvez l'ordinateur portable idéal en 5 étapes : état, système, usage, budget, mobilité.",
+    "Garantie 2 ans sur tous les ordinateurs PC et Mac neufs. Trouvez l'ordinateur portable idéal en 4 étapes : état, système, usage, mobilité.",
 };
 
 const LIEN_TOUS = "/boutique?categorie=ordinateurs-portables";
@@ -29,11 +29,11 @@ export default function VotrePortable({ searchParams }: PageProps<"/votre-portab
         <div className="max-w-2xl">
           <p className="text-sm font-semibold tracking-wide text-orange-700 uppercase">Le guide EM2D</p>
           <h2 id="titre-guide" className="mt-2 text-2xl font-bold sm:text-3xl">
-            Trouvez l&apos;ordinateur portable idéal en 5 étapes
+            Trouvez l&apos;ordinateur portable idéal en 4 étapes
           </h2>
           <p className="mt-3 text-ink-muted">
-            Répondez à cinq questions simples : nous vous montrons les ordinateurs en stock qui correspondent à votre usage et à
-            votre budget, du plus adapté au moins adapté. Moins d&apos;une minute, sans inscription.
+            Répondez à quatre questions simples : nous vous montrons tous les ordinateurs en stock adaptés à votre
+            usage, du moins cher au plus cher. Moins d&apos;une minute, sans inscription.
           </p>
         </div>
         <Suspense fallback={<p className="mt-8 text-ink-muted">Chargement du guide…</p>}>
@@ -58,7 +58,7 @@ export default function VotrePortable({ searchParams }: PageProps<"/votre-portab
 async function Guide({ searchParams }: { searchParams: PageProps<"/votre-portable">["searchParams"] }) {
   const reponses = lireReponses(await searchParams);
   // Les questions s'affichent jusqu'à la première sans réponse ; toutes, puis les
-  // résultats, quand les cinq sont remplies.
+  // résultats, quand les quatre sont remplies.
   const premiereVide = QUESTIONS.findIndex((q) => reponses[q.cle] === undefined);
   const affichees = premiereVide === -1 ? QUESTIONS.length : premiereVide + 1;
   const cible = premiereVide === -1 ? "resultats" : `q-${QUESTIONS[premiereVide].cle}`;

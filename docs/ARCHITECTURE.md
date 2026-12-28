@@ -227,7 +227,7 @@ Conventions (principe 7.3-3) :
 | Listes paginées | `GET /api/produits?page=2&taille=20` |
 | Une route qui ne doit jamais gêner le client répond 204, quoi qu'il arrive | `POST /api/mesure` (D-029 : une mesure ratée est ignorée) |
 | Tri et filtres en paramètres, valeurs fermées | `GET /api/produits?tri=prix_asc&disponible=true` (D-028 ; valeur inconnue → 422). Sans `tri` : `pertinence` s'il y a une recherche `q`, sinon `recents` ; la réponse dit `approchee: true` si ce sont des résultats ressemblants (D-030) |
-| Réponses d'un questionnaire en paramètres, toutes obligatoires | `GET /api/guide-portable?etat=neuf&systeme=pc&usage=bureau&budget=300-600&mobilite=quotidien` (D-039) |
+| Réponses d'un questionnaire en paramètres, toutes obligatoires | `GET /api/guide-portable?etat=neuf&systeme=pc&usage=bureau&mobilite=quotidien` (D-039, D-040) |
 | Montants en texte décimal dans le JSON | `"prix_vente": "65000.00"` (évite les erreurs d'arrondi JavaScript) |
 | Erreurs au format FastAPI | `{"detail": "Stock insuffisant"}` |
 
@@ -409,6 +409,7 @@ lib/menu.ts (import "server-only")
 
 - **L'état vit dans l'adresse**, pas dans React. Un clic sur une réponse envoie le formulaire de la question avec `<Form>` de `next/form` : navigation **côté client** (pas de rechargement), le serveur renvoie la page avec la question suivante ajoutée dessous. Les seuls composants client sont `FormulaireQuestion` (envoi au clic) et `DefilementAuto` (défilement doux et focus), dans `formulaire-question.tsx`.
 - **Une seule source des libellés** : `lib/guide-portable.ts` (questions, réponses, couleurs) et `ICONES_GUIDE` dans `lib/icones.ts`, typé par les réponses (une réponse sans icône ne compile pas). La fiche produit (`components/fiche-portable.tsx`) et le back-office (`formulaire-produit.tsx`) lisent les mêmes listes.
-- **Cache** : `lireGuidePortable` est en cache quelques minutes avec l'étiquette du catalogue. Enregistrer un produit (`updateTag(TAG_CATALOGUE)`) vide aussi les résultats du guide. 540 combinaisons de réponses au plus.
+- **Cache** : `lireGuidePortable` est en cache quelques minutes avec l'étiquette du catalogue. Enregistrer un produit (`updateTag(TAG_CATALOGUE)`) vide aussi les résultats du guide. 135 combinaisons de réponses au plus (D-040), et seules les combinaisons **valides** arrivent au cache.
+- **Résultats (D-040)** : l'API renvoie **tous** les portables qui remplissent les 4 critères, du moins cher au plus cher ; s'il n'y en a aucun, ceux qui ont le meilleur score. Garde-fou : 60 au plus (`PLAFOND_RESULTATS_GUIDE`).
 - **API en panne** : `siPossible` renvoie `null`, et la page l'annonce (« catalogue momentanément indisponible ») au lieu de planter.
 - **Sans JavaScript**, tout ce qui est sous `<Suspense>` reste caché (streaming de Next.js) : voir la limite notée dans D-039.

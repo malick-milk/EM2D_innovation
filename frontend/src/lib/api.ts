@@ -251,8 +251,9 @@ export async function lireProduit(slug: string): Promise<ProduitDetail | null> {
 async function guideEnCache(reponses: ReponsesGuide): Promise<ResultatGuide[]> {
   "use cache";
   // Même étiquette que le catalogue : modifier un produit (prix, fiche, stock via
-  // une commande…) vide aussi ces résultats. Cinq réponses : 3 × 3 × 5 × 4 × 3 =
-  // 540 combinaisons possibles au plus, le cache reste petit.
+  // une commande…) vide aussi ces résultats. Quatre réponses : 3 × 3 × 5 × 3 =
+  // 135 combinaisons possibles au plus : lireReponses écarte toute valeur hors
+  // liste AVANT d'arriver ici, un visiteur ne peut donc pas remplir le cache.
   cacheTag(TAG_CATALOGUE);
   cacheLife("minutes");
   return lireJson<ResultatGuide[]>(`/api/guide-portable?${new URLSearchParams(reponses)}`);

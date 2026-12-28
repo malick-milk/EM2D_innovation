@@ -23,7 +23,6 @@ from app.modules.catalogue.schemas import (
     ProduitDetail,
     ProduitModification,
     ProduitResume,
-    ReponseBudget,
     ReponseEtat,
     ReponseMobilite,
     ReponseSysteme,
@@ -385,45 +384,35 @@ def produits_vendables(db: Session, ids: list[int]) -> dict[int, Produit]:
 
 # --- Guide « Votre portable » (D-039) ------------------------------------------
 
-# Plafond TTC de chaque tranche de budget (None : pas de plafond). Un portable
-# MOINS cher que la tranche remplit aussi le critère : le guide ne pousse pas à
-# dépenser plus que nécessaire, c'est l'usage qui décide de la puissance.
-PLAFONDS_BUDGET: dict[str, Decimal | None] = {
-    "0-300": Decimal("300000"),
-    "300-600": Decimal("600000"),
-    "600-1000": Decimal("1000000"),
-    "1000+": None,
-}
 # Poids maximal selon la fréquence de transport (None : le poids ne compte pas)
 POIDS_MAX: dict[str, Decimal | None] = {
     "quotidien": Decimal("1.5"),
     "parfois": Decimal("2.2"),
     "bureau": None,
 }
-RESULTATS_GUIDE = 6  # au-delà, le client ne compare plus : il se perd
+# Garde-fou, pas une règle métier : le guide montre TOUS les portables adaptés,
+# mais une réponse d'API publique ne doit jamais grossir sans limite avec le catalogue.
+PLAFOND_RESULTATS_GUIDE = 60
 
 
 class ReponsesGuide(NamedTuple):
     etat: ReponseEtat
     systeme: ReponseSysteme
     usage: Usage
-    budget: ReponseBudget
     mobilite: ReponseMobilite
 
 
-def evaluer(fiche: FicheSchema, prix: Decimal, reponses: ReponsesGuide) -> dict[Critere, bool]:
+def evaluer(fiche: FicheSchema, reponses: ReponsesGuide) -> dict[Critere, bool]:
     """Dit, critère par critère, si un portable répond aux réponses du client.
 
     Fonction PURE : pas de base de données, le même appel donne toujours le même
     résultat. On la teste donc directement, cas par cas, sans rien préparer.
     """
-    plafond = PLAFONDS_BUDGET[reponses.budget]
     poids_max = POIDS_MAX[reponses.mobilite]
     return {
         "etat": reponses.etat == "egal" or fiche.etat == reponses.etat,
         "systeme": reponses.systeme == "nsp" or fiche.systeme == reponses.systeme,
         "usage": reponses.usage in fiche.usages,
-        "budget": plafond is None or prix <= plafond,
         # Poids inconnu : on ne PROMET pas la légèreté, le critère n'est pas rempli
         "mobilite": poids_max is None
         or (fiche.poids_kg is not None and fiche.poids_kg <= poids_max),
@@ -431,7 +420,10 @@ def evaluer(fiche: FicheSchema, prix: Decimal, reponses: ReponsesGuide) -> dict[
 
 
 def guide_portable(db: Session, reponses: ReponsesGuide) -> list[ResultatGuide]:
-    """Les portables vendables, du plus adapté au moins adapté.
+    """Tous les portables vendables adaptés aux réponses (tous les critères remplis).
+
+    Si aucun ne l'est, les plus proches : ceux qui ont le meilleur score. Le client
+    n'a donc jamais une page vide alors que le magasin a des portables en stock.
 
     Le classement se fait en Python et non en SQL : il porte sur quelques dizaines
     de portables au plus, et la règle reste lisible (et testable) en un seul endroit.
@@ -445,7 +437,7 @@ def guide_portable(db: Session, reponses: ReponsesGuide) -> list[ResultatGuide]:
     for produit in produits:
         fiche = FicheSchema.model_validate(produit.fiche_portable)
         lecture = resume(produit)
-        criteres = evaluer(fiche, lecture.prix_ttc, reponses)
+        criteres = evaluer(fiche, reponses)
         resultats.append(
             ResultatGuide(
                 produit=lecture, fiche=fiche, criteres=criteres, score=sum(criteres.values())
@@ -456,12 +448,16 @@ def guide_portable(db: Session, reponses: ReponsesGuide) -> list[ResultatGuide]:
     # 2. à égalité, ceux qui conviennent à l'USAGE d'abord : un portable trop faible
     #    pour le travail demandé est un mauvais conseil, même s'il est léger
     #    (False < True, d'où le « not ») ;
-    # 3. puis le moins cher (« Notre conseil ») ;
+    # 3. puis le moins cher (« Notre conseil » : à besoins égaux, on ne fait pas
+    #    dépenser plus que nécessaire) ;
     # 4. puis le nom : un ordre TOTAL, sinon deux appels pourraient différer.
     resultats.sort(
         key=lambda r: (-r.score, not r.criteres["usage"], r.produit.prix_ttc, r.produit.nom)
     )
-    return resultats[:RESULTATS_GUIDE]
+    if not resultats:
+        return []
+    meilleur = resultats[0].score  # le maximum, puisque la liste est triée
+    return [r for r in resultats if r.score == meilleur][:PLAFOND_RESULTATS_GUIDE]
 
 
 # --- Produits : back-office --------------------------------------------------

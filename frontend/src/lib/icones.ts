@@ -221,7 +221,6 @@ export const ICONES_GUIDE = {
   etat: { neuf: PackageCheck, reconditionne: Recycle, egal: Sparkles },
   systeme: { pc: LaptopMinimal, mac: Apple, nsp: CircleHelp },
   usage: { gaming: Gamepad2, maison: House, bureau: Briefcase, creation: Clapperboard, donnees: Database },
-  budget: { "0-300": Wallet, "300-600": Wallet, "600-1000": Wallet, "1000+": Wallet },
   mobilite: { quotidien: Backpack, parfois: Footprints, bureau: Monitor },
 } as const satisfies { [Q in keyof ReponsesGuide]: Record<ReponsesGuide[Q], LucideIcon> };
 

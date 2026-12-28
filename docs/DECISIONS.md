@@ -48,7 +48,8 @@ Une décision n'est jamais effacée. Si elle change, on ajoute une nouvelle entr
 | D-036 | En-tête de la boutique : recherche sans mot, icônes nommées, menu « Tous nos produits » par rayons, liens rapides, tiroir sur téléphone ; pages Aide, Services, Promos | 2026-12-26 | Acceptée |
 | D-037 | Pannes réseau lisibles : `fetchApi` unique, cause traduite, signalement au début et au retour de la panne, frontend qui attend une API prête | 2026-12-26 | Acceptée |
 | D-038 | Script de mise à jour du poste : `git pull` puis seulement la commande Docker nécessaire (Bash et PowerShell) ; fins de ligne LF pour les scripts | 2026-12-26 | Acceptée |
-| D-039 | Page « Votre portable » : hero « Garantie 2 ans sur le neuf », guide en 5 étapes (formulaire GET), fiche portable 1-1 dans le back-office, classement par critères remplis puis usage, prix, nom | 2026-12-26 | Acceptée |
+| D-039 | Page « Votre portable » : hero « Garantie 2 ans sur le neuf », guide en 5 étapes (formulaire GET), fiche portable 1-1 dans le back-office, classement par critères remplis puis usage, prix, nom | 2026-12-26 | Acceptée, modifiée par D-040 |
+| D-040 | Guide « Votre portable » sans question budget : 4 étapes, **tous** les portables adaptés (du moins cher au plus cher), sinon les plus proches ; garde-fou de 60 résultats ; audit de sécurité du guide | 2026-12-28 | Acceptée |
 
 ---
 
@@ -1062,3 +1063,33 @@ Vérifié sur le banc d'essai avec les deux scripts : essai sans enregistrement,
 - Un clic envoie le formulaire de la question avec `<Form>` de `next/form` : c'est toujours un GET, l'adresse garde les réponses (lien partageable, retour arrière), mais **sans recharger la page**. `scroll={false}` garde la position, puis `DefilementAuto` descend doucement vers la question apparue et y place le focus. Il ne bouge rien à l'ouverture d'un lien partagé.
 - Clavier : envoyer à chaque flèche ferait changer de question en parcourant les réponses. Seul un choix **au pointeur** (souris, doigt) part tout de suite. Au clavier, on part avec Entrée ou le bouton « Valider ce choix », qui apparaît au focus.
 - Vérifié : 22 vérifications dans le navigateur. Les questions apparaissent dessous et viennent en haut de l'écran, il n'y a pas de rechargement (un marqueur JavaScript survit), les 5 questions restent au-dessus des résultats, une réponse changée plus haut garde les autres, et le clavier fonctionne. Également : lien partagé sans défilement forcé, téléphone au toucher, build de production.
+
+## D-040 — Guide « Votre portable » sans budget : tous les portables adaptés
+
+**Contexte.** Demande du fondateur : « On supprime la question du budget. Une fois le formulaire validé, on présente toutes les machines adaptées à sa demande ; on n'a pas besoin de connaître son budget. » Le guide de D-039 posait 5 questions et montrait au plus 6 portables, classés par nombre de critères remplis, budget compris.
+
+**Décision.**
+- **4 questions** : état, système, usage, mobilité. La question budget, son critère (`PLAFONDS_BUDGET`) et le paramètre `budget` de l'API disparaissent. Un ancien lien partagé qui contient encore `budget=` marche toujours : le paramètre est ignoré par la page comme par l'API.
+- **Tous les portables adaptés** : l'API renvoie ceux qui remplissent les 4 critères, triés du moins cher au plus cher (puis par nom : ordre total). Le premier porte « Notre conseil » : à besoins égaux, inutile de payer plus. Plus de limite à 6.
+- **Aucun adapté ?** L'API renvoie les plus proches : ceux qui ont le meilleur score, ceux qui conviennent à l'usage d'abord. Le titre le dit (« Aucun ordinateur ne remplit tous vos critères »). Le client n'a jamais une page vide alors que le magasin a des portables en stock.
+- **Garde-fou** `PLAFOND_RESULTATS_GUIDE = 60` : ce n'est pas une règle métier, c'est une limite de sécurité. Une réponse d'API publique ne doit jamais grossir sans borne avec le catalogue.
+
+**Audit de sécurité du guide** (demandé en même temps) :
+
+| Risque | Défense | Vérifié par |
+|---|---|---|
+| Valeur inventée ou injection SQL dans l'adresse (`?etat=neuf' OR '1'='1`) | La page ignore toute valeur hors liste (`lireReponses`) ; l'API la refuse (`Literal` → 422) **avant** toute requête ; l'ORM n'assemble jamais de SQL avec du texte reçu ; la base a ses `CHECK` | test pytest + navigateur |
+| Script dans l'adresse (`?usage="><img onerror=…>`) | La valeur est écartée avant l'affichage ; React échappe de toute façon le texte ; CSP avec nonce (D-031) | navigateur : rien d'injecté, aucune alerte |
+| Remplir le cache avec des milliers d'adresses différentes | Seules les combinaisons valides arrivent au cache : 3 × 3 × 5 × 3 = **135** au plus | lecture du code |
+| Réponse énorme (catalogue qui grossit) | Garde-fou de 60 résultats | test pytest |
+| Fuite d'informations internes | La réponse ne contient ni prix d'achat ni stock exact (seulement « Plus que 2 en stock ») ; seuls les produits publiés, actifs et en stock | tests pytest + navigateur |
+| Attaque directe de l'API | Non publiée en production : Caddy n'expose que Next.js (D-027) | `caddy/Caddyfile` |
+| Formulaire envoyé par un autre site (CSRF) | Le guide **lit** seulement (GET) : il n'écrit rien, ne connaît personne, ne pose aucun cookie | lecture du code |
+
+Pas de limiteur de débit sur cette page, et c'est voulu. Elle ne sert que des données publiques, mises en cache, et n'a aucun secret à deviner (le limiteur de D-033 protège la connexion, où un essai répété **est** une attaque).
+
+**Conséquences.**
+- \+ Le client voit tout ce qui lui convient ; le guide ne cache plus un bon portable parce qu'il dépasse une tranche de prix choisie au hasard.
+- \+ Un critère de moins, donc moins de « presque adaptés » ; le classement reste lisible.
+- − Si le catalogue grossit, une longue liste peut lasser : on pourra alors ajouter un tri ou un filtre de prix **dans** les résultats, sans revenir à une question.
+- Vérifié : 320 tests backend (dont 5 nouveaux : prix ignoré, plus proches, tous montrés, garde-fou, ancien lien), 27 vérifications dans le navigateur (parcours en 4 questions, ordre des prix, 6 adresses piégées, champs cachés, API, téléphone).

@@ -17,7 +17,7 @@ export type RayonMenu = { slug: string; nom: string; sousCategories: SousCategor
 
 /**
  * Les liens rapides de la barre de navigation, dans l'ordre affiché. « Votre portable »
- * a sa page, avec le guide en 5 étapes (D-039) ; « Nouveautés » réutilise un tri
+ * a sa page, avec le guide en 4 étapes (D-039) ; « Nouveautés » réutilise un tri
  * de la boutique.
  */
 export const LIENS_RAPIDES = [

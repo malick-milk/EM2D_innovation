@@ -3,7 +3,8 @@ import { ICONES_GUIDE } from "@/lib/icones";
 import type { FichePortable, ReponsesGuide, Usage } from "@/lib/types";
 
 /**
- * Guide « Votre portable » (D-039) : les cinq questions, dans l'ordre.
+ * Guide « Votre portable » (D-039) : les quatre questions, dans l'ordre. Pas de question
+ * sur le budget : le guide montre TOUS les portables adaptés, quel que soit leur prix.
  *
  * Fichier ordinaire (ni « use client » ni « server-only ») : la page du guide, la
  * fiche produit et le formulaire du back-office lisent les MÊMES libellés. Les
@@ -33,7 +34,7 @@ const VERT = { fond: "bg-vert-100", accent: "text-success" };
 const SABLE = { fond: "bg-sable", accent: "text-brun" };
 const SABLE_DOUX = { fond: "bg-sable-100", accent: "text-orange-800" };
 
-const { etat, systeme, usage, budget, mobilite } = ICONES_GUIDE;
+const { etat, systeme, usage, mobilite } = ICONES_GUIDE;
 
 export const QUESTIONS: Question[] = [
   {
@@ -72,18 +73,6 @@ export const QUESTIONS: Question[] = [
     ],
   },
   {
-    cle: "budget",
-    etiquette: "Budget",
-    titre: "Quel est votre budget ?",
-    aide: "Prix TTC. Un budget plus large n'est pas toujours nécessaire : un ordinateur moins cher qui suffit à votre usage compte comme adapté.",
-    choix: [
-      { valeur: "0-300", titre: "Moins de 300 000 FCFA", texte: "L'essentiel pour Internet et la bureautique", icone: budget["0-300"], ...VERT },
-      { valeur: "300-600", titre: "300 000 à 600 000 FCFA", texte: "Le bon équilibre pour la plupart des usages", icone: budget["300-600"], ...SABLE },
-      { valeur: "600-1000", titre: "600 000 à 1 000 000 FCFA", texte: "Puissant, confortable et durable", icone: budget["600-1000"], ...SABLE_DOUX },
-      { valeur: "1000+", titre: "Plus de 1 000 000 FCFA", texte: "Haut de gamme, gaming et création", icone: budget["1000+"], ...ORANGE },
-    ],
-  },
-  {
     cle: "mobilite",
     etiquette: "Mobilité",
     titre: "Vous le transportez souvent ?",
@@ -112,7 +101,7 @@ export function lireReponses(params: Record<string, string | string[] | undefine
   return reponses as ReponsesPartielles;
 }
 
-/** Vrai quand les cinq questions ont une réponse : on peut afficher les résultats. */
+/** Vrai quand les quatre questions ont une réponse : on peut afficher les résultats. */
 export function estComplet(reponses: ReponsesPartielles): reponses is ReponsesGuide {
   return QUESTIONS.every((q) => reponses[q.cle] !== undefined);
 }

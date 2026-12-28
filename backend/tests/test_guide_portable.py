@@ -1,7 +1,5 @@
 """Guide « Votre portable » (D-039) : fiches des portables, score, classement."""
 
-from decimal import Decimal
-
 import pytest
 from sqlalchemy import select, text
 
@@ -15,7 +13,6 @@ REPONSES = {
     "etat": "neuf",
     "systeme": "pc",
     "usage": "bureau",
-    "budget": "300-600",
     "mobilite": "quotidien",
 }
 
@@ -23,12 +20,9 @@ REPONSES = {
 # --- La règle de score, sans base de données (fonction pure) -------------------
 
 
-def _evaluer(fiche=None, prix="395000", **reponses) -> dict[str, bool]:
-    return evaluer(
-        FichePortable.model_validate(fiche or FICHE),
-        Decimal(prix),
-        ReponsesGuide(**(REPONSES | reponses)),
-    )
+def _evaluer(fiche=None, **reponses) -> dict[str, bool]:
+    fiche_lue = FichePortable.model_validate(fiche or FICHE)
+    return evaluer(fiche_lue, ReponsesGuide(**(REPONSES | reponses)))
 
 
 def test_tous_les_criteres_remplis():
@@ -41,26 +35,18 @@ def test_tous_les_criteres_remplis():
         ({"etat": "reconditionne"}, "etat"),
         ({"systeme": "mac"}, "systeme"),
         ({"usage": "gaming"}, "usage"),
-        ({"budget": "0-300"}, "budget"),
     ],
 )
 def test_un_critere_manque(reponses, critere):
     resultat = _evaluer(**reponses)
     assert resultat[critere] is False
-    assert sum(resultat.values()) == 4
+    assert sum(resultat.values()) == 3
 
 
 def test_peu_importe_et_je_ne_sais_pas_acceptent_tout():
     fiche = FICHE | {"etat": "reconditionne", "systeme": "mac"}
     resultat = _evaluer(fiche, etat="egal", systeme="nsp")
     assert resultat["etat"] and resultat["systeme"]
-
-
-def test_budget_moins_cher_que_la_tranche_compte_comme_rempli():
-    # Ne pas pousser à dépenser plus : 395 000 FCFA convient à « 600 000 à 1 000 000 »
-    assert _evaluer(budget="600-1000")["budget"]
-    assert _evaluer(prix="1500000", budget="1000+")["budget"]  # pas de plafond
-    assert _evaluer(prix="600000", budget="300-600")["budget"]  # plafond inclus
 
 
 @pytest.mark.parametrize(
@@ -185,21 +171,30 @@ def _guide(client, **reponses):
     return reponse.json()
 
 
-def test_classement_du_plus_adapte_au_moins_adapte(client, portable):
-    portable("Lourd", poids_kg="2.5")  # 4 critères (mobilité manque)
-    portable("Mac", systeme="mac")  # 4 critères
-    portable("Idéal")  # 5 critères
-    portable("Idéal moins cher", prix="350000")  # 5 critères, moins cher
+def test_seuls_les_portables_adaptes_du_moins_cher_au_plus_cher(client, portable):
+    portable("Lourd", poids_kg="2.5")  # 3 critères (mobilité manque) : écarté
+    portable("Mac", systeme="mac")  # 3 critères : écarté
+    portable("Idéal", prix="900000")  # 4 critères
+    portable("Idéal moins cher", prix="350000")  # 4 critères, moins cher
     resultats = _guide(client)
-    assert [r["produit"]["nom"] for r in resultats] == ["Idéal moins cher", "Idéal", "Lourd", "Mac"]
-    assert [r["score"] for r in resultats] == [5, 5, 4, 4]
-    assert resultats[2]["criteres"] == {
-        "etat": True,
-        "systeme": True,
-        "usage": True,
-        "budget": True,
-        "mobilite": False,
-    }
+    assert [r["produit"]["nom"] for r in resultats] == ["Idéal moins cher", "Idéal"]
+    assert [r["score"] for r in resultats] == [4, 4]
+    assert all(resultats[0]["criteres"].values())
+    assert set(resultats[0]["criteres"]) == {"etat", "systeme", "usage", "mobilite"}
+
+
+def test_le_prix_ne_compte_plus(client, portable):
+    """Plus de question budget : un portable cher mais adapté est montré."""
+    portable("Très cher", prix="3000000")
+    assert [r["produit"]["nom"] for r in _guide(client)] == ["Très cher"]
+
+
+def test_aucun_adapte_les_plus_proches(client, portable):
+    portable("Lourd", poids_kg="2.5")  # 3 critères
+    portable("Mac lourd", systeme="mac", poids_kg="2.5")  # 2 critères
+    resultats = _guide(client)
+    assert [(r["produit"]["nom"], r["score"]) for r in resultats] == [("Lourd", 3)]
+    assert resultats[0]["criteres"]["mobilite"] is False
 
 
 def test_seuls_les_portables_vendables(client, gestionnaire, portable, creer_produit):  # noqa: F811
@@ -215,21 +210,40 @@ def test_a_score_egal_l_usage_passe_avant(client, portable):
     portable("Léger mais trop faible", prix="300000", usages=["maison"])  # usage manque
     portable("Adapté mais lourd", prix="500000", poids_kg="2.6")  # mobilité manque
     resultats = _guide(client)
-    assert [r["score"] for r in resultats] == [4, 4]
+    assert [r["score"] for r in resultats] == [3, 3]
     assert resultats[0]["produit"]["nom"] == "Adapté mais lourd"
 
 
-def test_au_plus_six_resultats(client, portable):
+def test_tous_les_adaptes_sont_montres(client, portable):
     for i in range(8):
         portable(f"Portable {i}")
-    assert len(_guide(client)) == 6
+    assert len(_guide(client)) == 8  # plus de limite à 6
+
+
+def test_garde_fou_sur_la_taille_de_la_reponse(client, portable, monkeypatch):
+    from app.modules.catalogue import service
+
+    monkeypatch.setattr(service, "PLAFOND_RESULTATS_GUIDE", 3)
+    for i in range(5):
+        portable(f"Portable {i}")
+    assert len(_guide(client)) == 3
 
 
 def test_reponse_hors_liste_refusee(client):
     hors_liste = REPONSES | {"usage": "cuisine"}
     assert client.get("/api/guide-portable", params=hors_liste).status_code == 422
-    sans_budget = {k: v for k, v in REPONSES.items() if k != "budget"}
-    assert client.get("/api/guide-portable", params=sans_budget).status_code == 422
+    sans_usage = {k: v for k, v in REPONSES.items() if k != "usage"}
+    assert client.get("/api/guide-portable", params=sans_usage).status_code == 422
+    # Injection SQL dans un paramètre : refusée par la liste fermée avant toute requête
+    injection = REPONSES | {"etat": "neuf' OR '1'='1"}
+    assert client.get("/api/guide-portable", params=injection).status_code == 422
+
+
+def test_un_ancien_lien_avec_budget_marche_encore(client, portable):
+    """Les liens partagés avant la suppression de la question : budget est ignoré."""
+    portable("Portable")
+    reponse = client.get("/api/guide-portable", params=REPONSES | {"budget": "0-300"})
+    assert reponse.status_code == 200 and len(reponse.json()) == 1
 
 
 def test_le_guide_ne_divulgue_pas_le_prix_d_achat(client, portable):

@@ -25,10 +25,15 @@ export function Question({ index, reponses }: { index: number; reponses: Reponse
         ))}
         {/* fieldset + aria-labelledby : le lecteur d'écran annonce la question avec chaque réponse */}
         <fieldset aria-labelledby={`titre-${question.cle}`} aria-describedby={`aide-${question.cle}`}>
-          <p className={cn("flex items-center gap-1.5 text-sm font-semibold", repondue ? "text-success" : "text-orange-700")}>
+          <p className={cn("flex flex-wrap items-center gap-x-1.5 text-sm font-semibold", repondue ? "text-success" : "text-orange-700")}>
             {repondue && <ICONES.ajoute aria-hidden className="size-4" />}
             Question {index + 1} sur {QUESTIONS.length}
-            {repondue && <span className="font-normal text-ink-muted"> · cliquez sur une autre réponse pour la changer</span>}
+            {/* Sur téléphone, l'aide passe à la ligne au lieu de se couper en deux colonnes */}
+            {repondue && (
+              <span className="font-normal text-ink-muted max-sm:basis-full">
+                <span className="max-sm:hidden">· </span>cliquez sur une autre réponse pour la changer
+              </span>
+            )}
           </p>
           {/* tabIndex -1 + data-titre : DefilementAuto y place le focus quand la question apparaît */}
           <h3 id={`titre-${question.cle}`} data-titre tabIndex={-1} className="mt-1 text-xl font-bold outline-none sm:text-2xl">
@@ -84,7 +89,7 @@ function CarteChoix({ nom, choix, coche }: { nom: string; choix: Choix; coche: b
 /** La barre de progression : une étape faite renvoie à sa question, plus haut. */
 export function Progression({ actuelle, reponses }: { actuelle: number; reponses: ReponsesPartielles }) {
   return (
-    <ol className="mt-8 grid grid-cols-5 gap-2" aria-label="Étapes du guide">
+    <ol className="mt-8 grid grid-cols-4 gap-2" aria-label="Étapes du guide">
       {QUESTIONS.map((q, i) => {
         const faite = reponses[q.cle] !== undefined;
         const enCours = i === actuelle;

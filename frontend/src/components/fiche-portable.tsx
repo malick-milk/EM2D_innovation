@@ -53,7 +53,7 @@ export function CaracteristiquesPortable({ fiche }: { fiche: FichePortable }) {
       <p className="mt-3 text-sm text-ink-muted">
         Vous hésitez entre plusieurs modèles ?{" "}
         <Link href="/votre-portable#guide" className="font-semibold text-orange-700 underline underline-offset-4">
-          Trouvez le portable idéal en 5 étapes
+          Trouvez le portable idéal en 4 étapes
         </Link>
       </p>
     </section>

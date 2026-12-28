@@ -722,7 +722,7 @@ CHECK (
 
 **Pourquoi une table à part ?** Seuls les portables ont ces données. Cinq colonnes sur `produits` resteraient vides presque partout, et rien n'empêcherait de donner un « usage » à un routeur. La relation SQLAlchemy est `uselist=False` (un objet, pas une liste) avec `cascade="all, delete-orphan"` : `produit.fiche_portable = None` **supprime** la ligne.
 
-**Où se lit la fiche ?** Le guide (`GET /api/guide-portable`) fait une **jointure interne** : seuls les produits qui ont une fiche, publiés, actifs et en stock. Le score est calculé en Python sur ces quelques lignes (voir D-039 pour la règle).
+**Où se lit la fiche ?** Le guide (`GET /api/guide-portable`) fait une **jointure interne** : seuls les produits qui ont une fiche, publiés, actifs et en stock. Le guide renvoie tous ceux qui remplissent les 4 critères (D-040). Le score est calculé en Python sur ces quelques lignes (voir D-039 pour la règle).
 
 **Vérifié :**
 - 30 tests, dont un `UPDATE` écrit à la main, refusé par la contrainte `CHECK` ;
