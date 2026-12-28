@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { classesBouton } from "@/components/ui/classes";
-import { parametre } from "@/lib/format";
-import { estComplet, lireReponses, questionAffichee } from "@/lib/guide-portable";
+import { estComplet, lireReponses, QUESTIONS } from "@/lib/guide-portable";
 import { ICONES } from "@/lib/icones";
-import { Etape } from "./etape";
+import { DefilementAuto } from "./formulaire-question";
+import { Progression, Question } from "./question";
 import { Resultats } from "./resultats";
 
 export const metadata: Metadata = {
@@ -56,11 +56,24 @@ export default function VotrePortable({ searchParams }: PageProps<"/votre-portab
 }
 
 async function Guide({ searchParams }: { searchParams: PageProps<"/votre-portable">["searchParams"] }) {
-  const params = await searchParams;
-  const reponses = lireReponses(params);
-  const index = questionAffichee(reponses, parametre(params.etape));
-  if (index === -1 && estComplet(reponses)) return <Resultats reponses={reponses} />;
-  return <Etape index={index} reponses={reponses} />;
+  const reponses = lireReponses(await searchParams);
+  // Les questions s'affichent jusqu'à la première sans réponse ; toutes, puis les
+  // résultats, quand les cinq sont remplies.
+  const premiereVide = QUESTIONS.findIndex((q) => reponses[q.cle] === undefined);
+  const affichees = premiereVide === -1 ? QUESTIONS.length : premiereVide + 1;
+  const cible = premiereVide === -1 ? "resultats" : `q-${QUESTIONS[premiereVide].cle}`;
+  return (
+    <>
+      <Progression actuelle={premiereVide} reponses={reponses} />
+      <div className="mt-8 space-y-6">
+        {QUESTIONS.slice(0, affichees).map((q, i) => (
+          <Question key={q.cle} index={i} reponses={reponses} />
+        ))}
+      </div>
+      {estComplet(reponses) && <Resultats reponses={reponses} />}
+      <DefilementAuto key={cible} cible={cible} />
+    </>
+  );
 }
 
 const ENGAGEMENTS = [

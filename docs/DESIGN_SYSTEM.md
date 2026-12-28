@@ -640,7 +640,7 @@ Maquettes validées par le fondateur avant l'intégration. Pas de colonne des ca
 
 ### 17.2 Les questions : des réponses illustrées comme des cartes produit
 
-![Question 4 sur ordinateur](assets/votre-portable/pc-question.png)
+![Questions empilées : les réponses données restent au-dessus](assets/votre-portable/pc-enchaine.png)
 
 | Élément | Règle |
 |---|---|
@@ -649,7 +649,9 @@ Maquettes validées par le fondateur avant l'intégration. Pas de colonne des ca
 | Choisie | bord `orange-700`, ombre, rond ✓ plein `orange-700` en haut à droite. **CSS seul** : `has-checked:` sur la carte (elle contient un radio coché), `group-has-checked:` sur le rond |
 | Focus clavier | contour 2 px `orange-700` décalé (`has-focus-visible:`) ; le radio, caché visuellement (`sr-only`), reste focalisable et se pilote aux flèches |
 | Grille | 2 colonnes sur téléphone, puis 3, 4 ou 5 selon le nombre de réponses (`lg:`) |
-| Actions | filet, « Précédent » (secondaire) à gauche, « Suivant » / « Voir mes ordinateurs » (primaire) à droite |
+| Enchaînement | **pas de bouton Suivant** : un clic (ou un toucher) sur une réponse fait apparaître la question suivante **dessous**, et la page y descend doucement (`scroll-mt-6`, animation coupée si `prefers-reduced-motion`). Les questions répondues restent au-dessus, la réponse cochée ; leur en-tête passe en `success` avec ✓ et « cliquez sur une autre réponse pour la changer » |
+| Clavier | les flèches parcourent les réponses sans rien envoyer ; Entrée, ou le bouton « Valider ce choix » (visible seulement quand il a le focus), envoie |
+| Survol | la carte monte de 2 px et son icône grossit (`scale-110`) : elle invite au clic |
 
 ![Question sur téléphone](assets/votre-portable/tel-question.png)
 

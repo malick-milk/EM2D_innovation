@@ -117,29 +117,6 @@ export function estComplet(reponses: ReponsesPartielles): reponses is ReponsesGu
   return QUESTIONS.every((q) => reponses[q.cle] !== undefined);
 }
 
-/**
- * La question à afficher : celle demandée par ?etape= (bouton Précédent, pastille
- * « modifier ») si toutes les précédentes ont une réponse, sinon la première sans réponse.
- * Renvoie -1 quand tout est répondu (résultats).
- */
-export function questionAffichee(reponses: ReponsesPartielles, etape?: string): number {
-  const premiereVide = QUESTIONS.findIndex((q) => reponses[q.cle] === undefined);
-  const demandee = QUESTIONS.findIndex((q) => q.cle === etape);
-  if (demandee !== -1 && (premiereVide === -1 || demandee <= premiereVide)) return demandee;
-  return premiereVide;
-}
-
-/** Adresse du guide avec ces réponses ; `etape` rouvre une question déjà répondue. */
-export function lienGuide(reponses: ReponsesPartielles, etape?: keyof ReponsesGuide): string {
-  const params = new URLSearchParams();
-  for (const q of QUESTIONS) {
-    const valeur = reponses[q.cle];
-    if (valeur) params.set(q.cle, valeur);
-  }
-  if (etape) params.set("etape", etape);
-  return `/votre-portable${params.size ? `?${params}` : ""}#guide`;
-}
-
 /** Le choix (titre, icône…) correspondant à une réponse. */
 export function choixDe(cle: keyof ReponsesGuide, valeur: string): Choix | undefined {
   return QUESTIONS.find((q) => q.cle === cle)?.choix.find((c) => c.valeur === valeur);
