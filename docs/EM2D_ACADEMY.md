@@ -4263,7 +4263,7 @@ Python compare les **tuples élément par élément** : le deuxième ne sert qu'
 
 ## 6. Un formulaire GET en plusieurs étapes
 
-Le guide n'a **aucun état React**. Chaque question est un formulaire :
+Le guide n'a **aucun état React** : les réponses vivent dans l'adresse. Chaque question est un formulaire (version 1, avec un bouton) :
 
 ```tsx
 <form action="/votre-portable#guide" method="get">
@@ -4282,6 +4282,41 @@ Envoyer ce formulaire ouvre `/votre-portable?etat=neuf&systeme=pc&usage=gaming#g
 - Le style « carte choisie » ne demande aucun JavaScript. `has-checked:border-orange-700` utilise le sélecteur CSS `:has()` : la carte **contient** un radio coché.
 
 L'adresse garde tout : le retour arrière du navigateur marche, et les résultats se partagent par WhatsApp.
+
+## 6 bis. Sans bouton : la question suivante vient dessous
+
+Retour du fondateur après la mise en ligne : « pas besoin de cliquer sur Suivant ». Trois changements, sans toucher à l'idée de départ (l'état dans l'adresse) :
+
+**1. Empiler au lieu de remplacer.** Le serveur affiche toutes les questions jusqu'à la première sans réponse :
+
+```tsx
+const premiereVide = QUESTIONS.findIndex((q) => reponses[q.cle] === undefined);
+const affichees = premiereVide === -1 ? QUESTIONS.length : premiereVide + 1;
+QUESTIONS.slice(0, affichees).map((q, i) => <Question key={q.cle} index={i} reponses={reponses} />)
+```
+
+Chaque question garde son propre formulaire, avec les **autres** réponses en champs cachés. Changer la question 1 quand les cinq sont remplies renvoie donc les quatre autres : les résultats se recalculent sans rien perdre.
+
+**2. Envoyer au clic, sans recharger.** `<Form>` de `next/form` fait comme `<form method="get">`, mais la navigation se fait côté client : React reçoit la nouvelle page du serveur et ne remplace que ce qui change. La position de défilement, le reste de la page, et même une variable JavaScript (le test le vérifie) survivent.
+
+```tsx
+<Form action="/votre-portable" scroll={false}
+      onChange={(e) => e.currentTarget.requestSubmit()}>   {/* simplifié : voir le clavier */}
+```
+
+`requestSubmit()` envoie le formulaire **comme un clic sur un bouton d'envoi** : l'événement `submit` part, et `required` est vérifié. `submit()`, lui, envoie sans rien de tout cela.
+
+**3. Le clavier.** Dans un groupe de boutons radio, les flèches **changent la sélection** : `onChange` partirait à chaque flèche, et l'utilisateur au clavier ne pourrait jamais atteindre la troisième réponse. On retient donc comment le choix a été fait :
+
+```tsx
+onPointerDown={() => (auPointeur.current = true)}   // souris, doigt
+onKeyDown={() => (auPointeur.current = false)}      // clavier
+onChange={(e) => { if (auPointeur.current) e.currentTarget.requestSubmit(); }}
+```
+
+Au clavier, on part avec Entrée, ou avec le bouton « Valider ce choix ». Ce bouton est caché par `sr-only`, et réapparaît par `focus:not-sr-only` quand la touche Tab l'atteint. `useRef` garde une valeur entre deux rendus **sans** en provoquer un nouveau : c'est exactement ce qu'il faut pour un drapeau.
+
+**Faire défiler, mais pas toujours.** `<DefilementAuto key={cible}>` descend vers la question qui vient d'apparaître. La `key` change avec la cible, donc React recrée le composant et `useEffect` se relance. À l'ouverture d'un lien partagé, la page ne doit pas sauter toute seule au milieu : une variable **de module** retient l'heure du dernier choix fait dans l'onglet, et le défilement n'a lieu que juste après un choix.
 
 ## 7. Ce que le streaming cache sans JavaScript
 
@@ -4308,7 +4343,7 @@ Sans JavaScript, l'étape 3 n'a jamais lieu. Ce n'est pas propre au guide, c'est
 
 **Exercice 5 — `True` vaut 1.** Que renvoie `sum({"a": True, "b": False, "c": True}.values())` ? Et pourquoi `not r.criteres["usage"]` et pas `r.criteres["usage"]` dans la clé de tri ?
 
-**Exercice 6 — Adresse retouchée.** Que montre la page pour `/votre-portable?etat=neuf&systeme=linux&usage=gaming` ? Suis le code de `lireReponses` puis de `questionAffichee`.
+**Exercice 6 — Adresse retouchée.** Que montre la page pour `/votre-portable?etat=neuf&systeme=linux&usage=gaming` ? Suis le code de `lireReponses`, puis le calcul de `premiereVide` dans `page.tsx`.
 
 <details><summary>Correction de l'exercice 1</summary>
 
@@ -4355,5 +4390,14 @@ Le tri est **croissant**, et `False < True`. Avec `r.criteres["usage"]`, les por
 
 <details><summary>Correction de l'exercice 6</summary>
 
-`lireReponses` garde `etat=neuf` et `usage=gaming`, mais ignore `systeme=linux` (absent de la liste des choix). `questionAffichee` cherche la première question sans réponse : `systeme`, la question 2. La page affiche donc « Question 2 sur 5 », sans erreur. En envoyant le formulaire, le client renvoie `etat` et `usage` en champs cachés avec son vrai choix : rien n'est perdu.
+`lireReponses` garde `etat=neuf` et `usage=gaming`, mais ignore `systeme=linux` (absent de la liste des choix). La première question sans réponse est `systeme`, la question 2 : la page affiche les questions 1 et 2 (la 1 cochée « Neuf »), sans erreur. Quand le client choisit son système, le formulaire de la question 2 renvoie `etat` et `usage` en champs cachés. La question 3 apparaît alors déjà cochée « Gaming », suivie de la question 4 : rien n'est perdu.
+</details>
+
+**Exercice 7 — Pourquoi pas `onClick` ?** On aurait pu envoyer le formulaire dans un `onClick` sur chaque carte au lieu d'un `onChange` sur le formulaire. Cite deux raisons de préférer la solution retenue.
+
+<details><summary>Correction de l'exercice 7</summary>
+
+- **Un seul écouteur** sur le formulaire : l'événement `change` d'un radio **remonte** (bulle) jusqu'au `<form>`. Les cartes restent des composants serveur, sans code envoyé au navigateur.
+- `change` ne part que si la sélection **change vraiment**. Recliquer sur la réponse déjà cochée ne renvoie rien, alors qu'un `onClick` relancerait une navigation pour rien.
+- Bonus : un clic sur le `<label>` déclenche aussi un clic sur le radio. Avec `onClick` sur la carte, il faudrait faire attention à ne pas envoyer deux fois.
 </details>

@@ -397,16 +397,17 @@ lib/menu.ts (import "server-only")
  ├─ Hero                                   ← statique : prérendu une fois pour toutes
  └─ <Suspense>
       └─ Guide → lireReponses(params)      ← lib/guide-portable.ts : valeurs inconnues ignorées
-               → questionAffichee(…)       ← ?etape=usage rouvre une question déjà répondue
-               ├─ <Etape>     : <form method="get" action="/votre-portable#guide">
-               │                réponses précédentes en champs cachés, radios required
+               ├─ <Question> × n : questions 1 à la première sans réponse, empilées
+               │    └─ <FormulaireQuestion> (client) : <Form> de next/form, GET sans
+               │         rechargement ; un clic sur une réponse envoie (requestSubmit)
+               ├─ <DefilementAuto key={cible}> (client) : défile vers la question apparue
                └─ <Resultats> : lireGuidePortable(réponses)   ← « use cache », TAG_CATALOGUE
                                 → GET /api/guide-portable
                                      catalogue/service.py : evaluer() (fonction pure)
                                                           + guide_portable() (tri)
 ```
 
-- **L'état vit dans l'adresse**, pas dans React : aucun composant client pour le guide. « Suivant » est un vrai envoi de formulaire, « Précédent » un lien.
+- **L'état vit dans l'adresse**, pas dans React. Un clic sur une réponse envoie le formulaire de la question avec `<Form>` de `next/form` : navigation **côté client** (pas de rechargement), le serveur renvoie la page avec la question suivante ajoutée dessous. Les seuls composants client sont `FormulaireQuestion` (envoi au clic) et `DefilementAuto` (défilement doux et focus), dans `formulaire-question.tsx`.
 - **Une seule source des libellés** : `lib/guide-portable.ts` (questions, réponses, couleurs) et `ICONES_GUIDE` dans `lib/icones.ts`, typé par les réponses (une réponse sans icône ne compile pas). La fiche produit (`components/fiche-portable.tsx`) et le back-office (`formulaire-produit.tsx`) lisent les mêmes listes.
 - **Cache** : `lireGuidePortable` est en cache quelques minutes avec l'étiquette du catalogue. Enregistrer un produit (`updateTag(TAG_CATALOGUE)`) vide aussi les résultats du guide. 540 combinaisons de réponses au plus.
 - **API en panne** : `siPossible` renvoie `null`, et la page l'annonce (« catalogue momentanément indisponible ») au lieu de planter.

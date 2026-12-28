@@ -4,7 +4,7 @@ import { classesBouton } from "@/components/ui/classes";
 import { VisuelProduit } from "@/components/visuel-produit";
 import { lireGuidePortable } from "@/lib/api";
 import { formatMontant } from "@/lib/format";
-import { choixDe, formatPoids, LIBELLES_SYSTEME, lienGuide, QUESTIONS } from "@/lib/guide-portable";
+import { choixDe, formatPoids, LIBELLES_SYSTEME, QUESTIONS } from "@/lib/guide-portable";
 import { ICONES } from "@/lib/icones";
 import type { ReponsesGuide, ResultatGuide } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -31,13 +31,13 @@ export async function Resultats({ reponses }: { reponses: ReponsesGuide }) {
   }
 
   return (
-    <div className="mt-8">
+    <div id="resultats" className="mt-10 scroll-mt-6">
       <div className="rounded-2xl bg-white p-5 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold text-orange-700">Vos réponses</p>
+            <p className="text-sm font-semibold text-orange-700">Vos résultats</p>
             {/* role=status : annoncé par les lecteurs d'écran à l'arrivée sur les résultats */}
-            <h3 role="status" className="mt-1 text-xl font-bold sm:text-2xl">
+            <h3 role="status" data-titre tabIndex={-1} className="mt-1 text-xl font-bold outline-none sm:text-2xl">
               {titre}
             </h3>
             {sousTitre && <p className="mt-1 text-ink-muted">{sousTitre}</p>}
@@ -50,15 +50,15 @@ export async function Resultats({ reponses }: { reponses: ReponsesGuide }) {
         <ul className="mt-4 flex flex-wrap gap-2" aria-label="Vos réponses, modifiables">
           {QUESTIONS.map((q) => (
             <li key={q.cle}>
-              <Link
-                href={lienGuide(reponses, q.cle)}
+              <a
+                href={`#q-${q.cle}`}
                 className="inline-flex items-center gap-2 rounded-full bg-creme px-3 py-1.5 text-sm transition-colors hover:bg-orange-100"
               >
                 <span className="text-ink-muted">{q.etiquette} :</span>
                 <span className="font-semibold">{choixDe(q.cle, reponses[q.cle])?.titre}</span>
                 <ICONES.modifier aria-hidden className="size-3.5 text-orange-700" />
                 <span className="sr-only">(modifier)</span>
-              </Link>
+              </a>
             </li>
           ))}
         </ul>
