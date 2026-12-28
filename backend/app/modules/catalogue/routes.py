@@ -20,7 +20,6 @@ from app.modules.catalogue.schemas import (
     ProduitCreation,
     ProduitDetail,
     ProduitModification,
-    ReponseBudget,
     ReponseEtat,
     ReponseMobilite,
     ReponseSysteme,
@@ -95,14 +94,14 @@ def guide_portable(
     etat: ReponseEtat,
     systeme: ReponseSysteme,
     usage: Usage,
-    budget: ReponseBudget,
     mobilite: ReponseMobilite,
 ) -> list[ResultatGuide]:
-    """Guide « Votre portable » (D-039) : les portables en stock, du plus adapté au moins adapté.
+    """Guide « Votre portable » (D-039) : tous les portables en stock adaptés aux réponses.
 
-    Les cinq réponses sont obligatoires ; une valeur hors liste est refusée (422).
+    Les quatre réponses sont obligatoires ; une valeur hors liste est refusée (422).
+    Si aucun portable ne remplit tous les critères, renvoie les plus proches.
     """
-    reponses = service.ReponsesGuide(etat, systeme, usage, budget, mobilite)
+    reponses = service.ReponsesGuide(etat, systeme, usage, mobilite)
     return service.guide_portable(db, reponses)
 
 

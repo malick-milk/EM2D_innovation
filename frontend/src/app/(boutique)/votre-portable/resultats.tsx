@@ -9,10 +9,11 @@ import { ICONES } from "@/lib/icones";
 import type { ReponsesGuide, ResultatGuide } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/** Résultats du guide : les portables en stock, classés par l'API (D-039). */
+/** Résultats du guide : tous les portables adaptés, ou à défaut les plus proches (D-039). */
 export async function Resultats({ reponses }: { reponses: ReponsesGuide }) {
   const resultats = await lireGuidePortable(reponses);
-  const parfaits = resultats?.filter((r) => r.score === QUESTIONS.length).length ?? 0;
+  // L'API renvoie soit TOUS les portables adaptés, soit (s'il n'y en a aucun) les plus proches
+  const adaptes = resultats?.[0]?.score === QUESTIONS.length;
 
   let titre: string;
   let sousTitre: string | undefined;
@@ -22,12 +23,13 @@ export async function Resultats({ reponses }: { reponses: ReponsesGuide }) {
   } else if (resultats.length === 0) {
     titre = "Aucun ordinateur portable en stock pour le moment";
     sousTitre = "Nos techniciens peuvent vous en proposer un selon vos réponses.";
-  } else if (parfaits > 0) {
-    titre = `${parfaits} ordinateur${parfaits > 1 ? "s correspondent" : " correspond"} à tous vos critères`;
-    if (resultats.length > parfaits) sousTitre = "Suivis des plus proches, du plus adapté au moins adapté.";
+  } else if (adaptes) {
+    const n = resultats.length;
+    titre = `${n} ordinateur${n > 1 ? "s adaptés" : " adapté"} à votre demande`;
+    sousTitre = n > 1 ? "Du moins cher au plus cher : à besoins égaux, inutile de payer plus." : undefined;
   } else {
     titre = "Aucun ordinateur ne remplit tous vos critères";
-    sousTitre = "Voici les plus proches, du plus adapté au moins adapté.";
+    sousTitre = "Voici les plus proches. Nos techniciens peuvent aussi vous en commander un.";
   }
 
   return (
@@ -67,7 +69,7 @@ export async function Resultats({ reponses }: { reponses: ReponsesGuide }) {
       {resultats && resultats.length > 0 && (
         <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {resultats.map((r, i) => (
-            <CarteResultat key={r.produit.id} resultat={r} reponses={reponses} conseil={i === 0 && r.score >= QUESTIONS.length - 1} />
+            <CarteResultat key={r.produit.id} resultat={r} reponses={reponses} conseil={i === 0 && adaptes && resultats.length > 1} />
           ))}
         </ul>
       )}
@@ -110,11 +112,6 @@ function lignes({ fiche, criteres }: ResultatGuide, reponses: ReponsesGuide): Li
       cle: "usage",
       rempli: criteres.usage,
       texte: `${criteres.usage ? "Adapté" : "Moins adapté"} : ${usage}`,
-    },
-    {
-      cle: "budget",
-      rempli: criteres.budget,
-      texte: criteres.budget ? "Dans votre budget" : "Au-dessus de votre budget",
     },
     { cle: "mobilite", rempli: criteres.mobilite, texte: mobilite },
   ];

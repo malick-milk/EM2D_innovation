@@ -24,7 +24,7 @@ Le journal d'apprentissage du projet (cahier, section 9). Chaque étape livrée 
 | [Intermède 8](#intermède-8--fermer-ce-quon-ouvre-traiter-ce-qui-casse-d-035) | — | Java `finally` ↔ Python `try/finally` et `with`, gestionnaires de contexte, hiérarchie des exceptions et attrapes étroites, trois catégories d'erreurs et référence d'incident, `logging`, fichiers liés aux transactions et écriture atomique, course INCR/EXPIRE, PID 1 et `exec`, corps de réponse et délais côté Next.js, `error.digest` et `retry()`, `trap` (D-035) ; §10 bis : lire `error.cause`, `fetchApi` et pannes réseau lisibles (D-037) |
 | [Intermède 9](#intermède-9--un-en-tête-et-un-grand-menu-accessibles-d-036) | — | Maquettes dans le navigateur, motif « disclosure » (`aria-expanded`, `useId`, `hidden`), nettoyage de `useEffect`, `<dialog>` et `showModal()`, `<details name>`, `display: contents`, frontière serveur / client, `Promise.all` et `Map`, points de rupture mesurés, tests par rôle (D-036) |
 | [Intermède 10](#intermède-10--mettre-à-jour-son-poste-sans-tout-reconstruire-d-038) | — | Image, conteneur, volume ; quand reconstruire, redémarrer ou ne rien faire ; volume anonyme et `-V` ; `git fetch`, `@{u}`, `--ff-only`, `merge-base --is-ancestor` ; banc d'essai et injection de dépendance ; pièges Bash et PowerShell, fins de ligne (D-038) |
-| [Intermède 11](#intermède-11--un-guide-dachat-qui-conseille-vraiment-d-039) | — | Modéliser à partir des questions du client (table 1-1, tableau PostgreSQL, `CHECK`), `Literal` et `get_args`, `set` et `@field_serializer`, PATCH à trois états (`model_fields_set`), fonction pure et tri par tuple, formulaire GET en plusieurs étapes, `has-checked:`, ce que le streaming cache sans JavaScript (D-039) |
+| [Intermède 11](#intermède-11--un-guide-dachat-qui-conseille-vraiment-d-039) | — | Modéliser à partir des questions du client (table 1-1, tableau PostgreSQL, `CHECK`), `Literal` et `get_args`, `set` et `@field_serializer`, PATCH à trois états (`model_fields_set`), fonction pure et tri par tuple, formulaire GET en plusieurs étapes, `has-checked:`, ce que le streaming cache sans JavaScript, retirer une question et auditer la sécurité d'une page publique (D-039, D-040) |
 
 ---
 
@@ -4232,6 +4232,7 @@ C'est la même idée que `model_dump(exclude_unset=True)`, déjà utilisé pour 
 ## 5. Le score : une fonction pure, puis un tri par tuple
 
 ```python
+# Version D-039, avec le budget (retiré en D-040 : voir §8)
 def evaluer(fiche, prix, reponses) -> dict[Critere, bool]:
     plafond = PLAFONDS_BUDGET[reponses.budget]
     poids_max = POIDS_MAX[reponses.mobilite]
@@ -4328,6 +4329,36 @@ On voulait aussi vérifier le guide avec le JavaScript **désactivé**. Résulta
 
 Sans JavaScript, l'étape 3 n'a jamais lieu. Ce n'est pas propre au guide, c'est le prix du streaming. La limite est notée dans D-039, pour tout le site, au lieu d'être cachée. Leçon : **un test qui échoue n'accuse pas toujours le code qu'on vient d'écrire**. On vérifie d'abord si le problème existait avant (ici sur `/boutique`).
 
+## 8. Retirer une question, puis vérifier la sécurité (D-040)
+
+Le fondateur : « on n'a pas besoin de connaître son budget, montrez-lui **toutes** les machines adaptées ». Retirer une question est le chemin inverse de l'exercice 4. Le compilateur et les tests servent de liste de contrôle :
+
+1. `schemas.py` : on retire `ReponseBudget` et `"budget"` de `Critere`. Python ne se plaint pas encore…
+2. … mais **ruff** et **pytest** si : `ReponseBudget` importé et inutilisé, `ReponsesGuide(budget=…)` qui n'existe plus. On suit les erreurs une à une.
+3. Côté TypeScript, on retire `budget` du type `ReponsesGuide`. `tsc` signale alors **chaque** endroit qui l'utilisait encore : `ICONES_GUIDE` (grâce à `satisfies`), la question, la ligne « Dans votre budget » des résultats.
+
+**Tous les adaptés, sinon les plus proches.** Une fois la liste triée, le premier élément a le meilleur score. On garde tous ceux qui ont ce score-là :
+
+```python
+meilleur = resultats[0].score
+return [r for r in resultats if r.score == meilleur][:PLAFOND_RESULTATS_GUIDE]
+```
+
+Si `meilleur` vaut 4, ce sont **tous** les portables adaptés. Sinon, ce sont les plus proches : le client n'a jamais une page vide.
+
+**Pourquoi garder une limite (60) si l'on veut « tout » montrer ?** Ce n'est pas une règle de vente, c'est une protection. Une API publique dont la réponse grossit sans fin avec la base finit par coûter cher : mémoire, temps, bande passante sur un téléphone. On choisit une borne très au-dessus de l'usage normal, et un test la vérifie (`monkeypatch` la baisse à 3 pour ne pas créer 61 produits).
+
+**L'audit de sécurité, méthode.** Pour une page publique, on se pose quatre questions et on **teste** chaque réponse :
+
+| Question | Pour le guide |
+|---|---|
+| Qu'est-ce qui entre ? | 4 paramètres d'adresse, écrits par n'importe qui |
+| Où ces données vont-elles ? | Dans la page (risque de script), dans le cache (risque de le remplir), dans une requête SQL (risque d'injection) |
+| Qu'est-ce qui sort ? | Des produits : vérifier que rien d'interne ne fuit (prix d'achat, stock exact, produits cachés) |
+| Combien ça coûte ? | Taille de la réponse, nombre d'entrées du cache |
+
+La défense principale tient en une idée : **une liste fermée, vérifiée le plus tôt possible**. `lireReponses` jette toute valeur inconnue avant qu'elle n'atteigne l'affichage, le cache ou l'API. Le test du navigateur envoie 6 adresses piégées (`<script>`, `onerror`, `' OR '1'='1`, paramètre en double, 5 000 caractères, ancien lien) et vérifie que la page répond 200 sans rien injecter.
+
 ## Exercices de l'intermède 11
 
 **Exercice 1 — Lire la contrainte.** Lesquelles de ces valeurs de `usages` la base accepte-t-elle ? `{bureau}`, `{}`, `{bureau,bureau}`, `{Bureau}`, `NULL`.
@@ -4377,7 +4408,7 @@ Ordre : **C, A, B**. C a le meilleur score (-5 < -4). A et B sont à égalité s
 5. `routes.py` : le paramètre `ecran`.
 6. Tests : la règle, le 422, le classement.
 7. `lib/types.ts`, `lib/guide-portable.ts` (la question), `ICONES_GUIDE` (le compilateur l'exige grâce à `satisfies`), `resultats.tsx` (la ligne du critère), `fiche-portable.tsx`, `formulaire-produit.tsx` et `actions.ts`.
-8. Les textes « 5 étapes » : hero, titre du guide, métadonnées. `QUESTIONS.length` règle le reste tout seul.
+8. Les textes « 4 étapes » (qui deviendraient « 5 étapes ») : hero, titre du guide, métadonnées, fiche produit. `QUESTIONS.length` règle le reste tout seul.
 9. La documentation : D-039 (ou une nouvelle décision), DATABASE, DESIGN_SYSTEM, l'Academy.
 </details>
 
@@ -4400,4 +4431,23 @@ Le tri est **croissant**, et `False < True`. Avec `r.criteres["usage"]`, les por
 - **Un seul écouteur** sur le formulaire : l'événement `change` d'un radio **remonte** (bulle) jusqu'au `<form>`. Les cartes restent des composants serveur, sans code envoyé au navigateur.
 - `change` ne part que si la sélection **change vraiment**. Recliquer sur la réponse déjà cochée ne renvoie rien, alors qu'un `onClick` relancerait une navigation pour rien.
 - Bonus : un clic sur le `<label>` déclenche aussi un clic sur le radio. Avec `onClick` sur la carte, il faudrait faire attention à ne pas envoyer deux fois.
+</details>
+
+**Exercice 8 — Le garde-fou.** Un collègue propose de remplacer `[:PLAFOND_RESULTATS_GUIDE]` par une pagination (`?page=2`). Quels nouveaux risques et quel nouveau travail cela apporte-t-il ? Est-ce utile aujourd'hui ?
+
+<details><summary>Correction de l'exercice 8</summary>
+
+- Un paramètre de plus à valider (`page` entier, ≥ 1, borné), et des combinaisons de cache multipliées par le nombre de pages.
+- Une interface à construire (boutons, adresse, focus), et une question : que voit le client si le stock change entre la page 1 et la page 2 ?
+- Aujourd'hui le magasin a 6 portables : le garde-fou de 60 ne sera jamais atteint. On applique la règle « ne construis pas ce dont tu n'as pas besoin » ; la limite protège, et la décision D-040 note qu'un tri ou un filtre de prix **dans** les résultats viendra si la liste devient longue.
+</details>
+
+**Exercice 9 — Audit.** Applique la méthode des quatre questions à la page `/boutique?q=…` (recherche). Qu'est-ce qui entre, où cela va-t-il, que faut-il vérifier ?
+
+<details><summary>Correction de l'exercice 9</summary>
+
+- **Entre** : un texte libre (`q`), pas une liste fermée. On ne peut donc pas tout rejeter : on borne sa **longueur** et on le passe à SQL comme **paramètre lié** (jamais collé dans la requête), ce que fait déjà SQLAlchemy (D-030).
+- **Va** : dans la page (« Résultats pour … ») → React échappe le texte ; dans la requête de similarité `pg_trgm` → paramètre lié ; dans le cache → une entrée par recherche différente, d'où l'intérêt d'une durée de vie courte.
+- **Sort** : seulement des produits publiés et actifs, sans prix d'achat.
+- **Coût** : une recherche par trigrammes coûte plus qu'une lecture simple ; l'index GIN (D-030) la garde rapide.
 </details>

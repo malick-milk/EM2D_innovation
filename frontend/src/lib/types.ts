@@ -48,12 +48,11 @@ export type FichePortable = {
   autonomie_h: number | null;
 };
 
-/** Les cinq réponses du guide ; « egal » (peu importe) et « nsp » (je ne sais pas) acceptent tout. */
+/** Les quatre réponses du guide ; « egal » (peu importe) et « nsp » (je ne sais pas) acceptent tout. */
 export type ReponsesGuide = {
   etat: EtatPortable | "egal";
   systeme: Systeme | "nsp";
   usage: Usage;
-  budget: "0-300" | "300-600" | "600-1000" | "1000+";
   mobilite: "quotidien" | "parfois" | "bureau";
 };
 

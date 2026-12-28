@@ -659,8 +659,8 @@ Maquettes validées par le fondateur avant l'intégration. Pas de colonne des ca
 
 ![Résultats](assets/votre-portable/pc-resultats.png)
 
-- Carte blanche « Vos réponses » : titre annoncé (`role="status"`) selon le cas : « 2 ordinateurs correspondent à tous vos critères », « Aucun ordinateur ne remplit tous vos critères », catalogue indisponible, aucun portable en stock. Bouton « Recommencer » et une **pastille par réponse** (`bg-creme`, crayon `orange-700`) qui rouvre la question.
-- Carte produit : bord 2 px `orange-700` et badge « Notre conseil » pour la première ; badge blanc Neuf / Reconditionné ; « Correspond à N critères sur 5 » (`success` si 5) ; **les 5 critères**, ✓ `success` ou − `ink-muted`, avec « Critère rempli / non rempli » lu par les lecteurs d'écran (jamais la couleur seule) ; disponibilité, prix, « Voir le produit ».
+- Carte blanche « Vos réponses » : titre annoncé (`role="status"`) selon le cas : « 5 ordinateurs adaptés à votre demande » (sous-titre « Du moins cher au plus cher »), « Aucun ordinateur ne remplit tous vos critères » (les plus proches suivent), catalogue indisponible, aucun portable en stock. Bouton « Recommencer » et une **pastille par réponse** (`bg-creme`, crayon `orange-700`) qui rouvre la question.
+- Carte produit : bord 2 px `orange-700` et badge « Notre conseil » pour la première (la moins chère, s'il y a plusieurs portables adaptés) ; badge blanc Neuf / Reconditionné ; « Correspond à N critères sur 4 » (`success` si 4) ; **les 4 critères** (D-040 : plus de budget), ✓ `success` ou − `ink-muted`, avec « Critère rempli / non rempli » lu par les lecteurs d'écran (jamais la couleur seule) ; disponibilité, prix, « Voir le produit ».
 - Encadré `orange-100` « Un doute ? Nos techniciens vous conseillent gratuitement » → contact.
 
 ### 17.4 Fiche produit et back-office

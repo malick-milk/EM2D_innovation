@@ -143,9 +143,8 @@ class ProduitModification(BaseModel):
 # Réponses du guide : « egal » (peu importe) et « nsp » (je ne sais pas) acceptent tout
 ReponseEtat = Literal["neuf", "reconditionne", "egal"]
 ReponseSysteme = Literal["pc", "mac", "nsp"]
-ReponseBudget = Literal["0-300", "300-600", "600-1000", "1000+"]
 ReponseMobilite = Literal["quotidien", "parfois", "bureau"]
-Critere = Literal["etat", "systeme", "usage", "budget", "mobilite"]
+Critere = Literal["etat", "systeme", "usage", "mobilite"]
 
 
 class ResultatGuide(BaseModel):
@@ -154,4 +153,4 @@ class ResultatGuide(BaseModel):
     produit: ProduitResume
     fiche: FichePortable
     criteres: dict[Critere, bool]
-    score: int  # nombre de critères remplis, de 0 à 5
+    score: int  # nombre de critères remplis, de 0 à 4
